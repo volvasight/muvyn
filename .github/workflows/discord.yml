@@ -1,7 +1,7 @@
 name: discord
 
 # Posts each new release to the Discord server's change-logs channel, with its notes, as the channel's own webhook
-# (its name and picture). Mac betas are pre-releases and are skipped. "Run workflow" posts a release again by its tag.
+# (its name and picture). Pre-releases are skipped. "Run workflow" posts a release again by its tag.
 on:
   # MUVYN is Android-first: manual runs only, nothing builds or releases under the old name.
   workflow_dispatch:

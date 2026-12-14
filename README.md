@@ -17,8 +17,7 @@ contributors; MUVYN keeps their work under the same licence (see [LICENSE](LICEN
 - Offline saves, music already on your phone, import a public Spotify playlist from a link.
 - No ads, no account.
 
-Android first: the desktop and iOS code from upstream is still in this repo but is not built
-or released for now.
+Android only.
 
 ## Download
 

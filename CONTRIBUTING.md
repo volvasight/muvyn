@@ -8,13 +8,12 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 Open an [issue](../../issues/new/choose) with:
 
-- which app: Android, Linux, Windows or Mac
-- the MUVYN version (Settings → About) and your Android version or operating system
+- the MUVYN version (Settings → About) and your Android version
 - what you did, what you expected and what happened instead
 - for a song that won't play or sounds wrong, the song's name, and whether it's a download, a saved song or a stream
 - for a radio station, the station's name and country
 - a screenshot or short screen recording if it's something you can see
-- on Android, the error log: Settings → About → Copy error log, then paste it in
+- the error log: Settings → About → Copy error log, then paste it in
 
 ## Before you start on a change
 
@@ -22,15 +21,14 @@ For anything bigger than a small fix, open an issue first and say what you plan 
 
 ## Building and testing
 
-The Android app, the desktop app and the code they share are one Gradle project. In short:
+The Android app and the code it shares are one Gradle project. In short:
 
 ```sh
 ./gradlew :app:assembleDebug          # the Android app
-./gradlew :desktop:run                # the desktop app (needs mpv installed)
-./gradlew :shared:test :app:testDebugUnitTest :desktop:test
+./gradlew :shared:jvmTest :app:testDebugUnitTest
 ```
 
-The desktop app plays music with mpv, so install it first. The Android tests run on your computer and need no phone. If the tests fail with a message about loading a native library, your `/tmp` may be full; point `java.io.tmpdir` at another folder.
+The Android tests run on your computer and need no phone. If the tests fail with a message about loading a native library, your `/tmp` may be full; point `java.io.tmpdir` at another folder.
 
 To try a change on a phone, install a debug build with `adb install`. Don't clear the app's data on a phone that has your own music saved.
 
@@ -39,11 +37,8 @@ All tests must pass before a pull request is merged. A change to how something b
 ## Where things live
 
 - `app/`: the Android app (Jetpack Compose). Screens are in `ui/`, playback in `player/`.
-- `desktop/`: the Linux, Windows and Mac app (Compose Desktop, playing through mpv).
-- `shared/`: plain Kotlin both apps use: songs, search sources, playlists, settings, radio. Keep it free of Android and desktop code, so both can use it.
+- `shared/`: plain Kotlin the app uses: songs, search sources, playlists, settings, radio. Keep it free of Android UI code, so it stays testable on the JVM.
 - `site/`: the website.
-
-When a feature exists on both the phone and the desktop, put the logic in `shared/` and keep only the screens in `app/` and `desktop/`.
 
 ## Things to keep in mind
 
