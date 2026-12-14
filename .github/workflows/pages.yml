@@ -41,7 +41,7 @@ jobs:
           gh api "repos/${{ github.repository }}/releases?per_page=100" \
             --jq '[.[] | {tag_name, name, body, draft, prerelease, published_at, html_url, assets: [.assets[] | {name, size, browser_download_url, download_count}]}]' \
             > site/download/releases.json
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: site
       - id: deploy
