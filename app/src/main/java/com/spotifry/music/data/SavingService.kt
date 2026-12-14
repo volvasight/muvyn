@@ -73,7 +73,7 @@ class SavingService : Service() {
             val open = PendingIntent.getActivity(context, 0, context.packageManager.getLaunchIntentForPackage(context.packageName), PendingIntent.FLAG_IMMUTABLE)
             return NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setColor(0xFFFF8A3D.toInt()) // the logo's orange; without it some phones fill the icon's circle with their own blue
+                .setColor(0xFFC6FF3D.toInt()) // the logo's neon lime; without it some phones fill the icon's circle with their own blue
                 .setContentTitle(if (count == 1) "Saving 1 song" else "Saving $count songs")
                 .setContentText(listOfNotNull(song, "$percent%").joinToString(" · "))
                 .setProgress(100, percent, false)

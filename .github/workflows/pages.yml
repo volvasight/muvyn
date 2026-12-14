@@ -1,12 +1,7 @@
 name: site
 
 on:
-  push:
-    branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml"]
-  # A new release puts its version and download links into the page.
-  release:
-    types: [published]
+  # MUVYN is Android-first: manual runs only, nothing builds or releases under the old name.
   workflow_dispatch:
 
 permissions:

@@ -109,7 +109,7 @@ fun ShareSongSheet(song: Song, onPicture: () -> Unit, onDismiss: () -> Unit) {
         }
         if (song.isLocal) Option(Icons.Link, "Send a link", "This song is a file on your phone, so there's no link", enabled = false) {}
         else {
-            Option(Icons.Link, "Send a link", "The song's name and its YouTube link. Anyone can open it, with or without Spotifry.") { sendText(context, ShareText.song(song)); onDismiss() }
+            Option(Icons.Link, "Send a link", "The song's name and its YouTube link. Anyone can open it, with or without MUVYN.") { sendText(context, ShareText.song(song)); onDismiss() }
             Message(ShareText.song(song))
         }
         Option(Icons.Picture, "Make a picture", "Cover, name and one line of the lyrics, for a story or a chat.", Modifier.padding(top = 6.dp)) { onPicture(); onDismiss() }
@@ -132,9 +132,10 @@ fun SharePlaylistSheet(
     ShareSheet(onDismiss) {
         Text("Share \"${target.title}\"", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(target.subtitle, Modifier.padding(start = 24.dp, end = 24.dp, top = 2.dp, bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Short playlist links need a share server of our own; MUVYN does not use the upstream one.
         Option(
-            Icons.Link, if (making) "Making the link…" else "Send a link",
-            "A short link to this playlist. Friends with Spotifry open it in the app; anyone else sees the songs on a web page.", enabled = !making,
+            Icons.Link, "Send a link",
+            "Playlist links are off in MUVYN for now. Send a picture instead, or share songs one by one.", enabled = false,
         ) {
             making = true; error = null
             scope.launch {

@@ -14,11 +14,11 @@ class ExportPlace(val folder: String, val mime: String, val collection: ExportTo
 enum class ExportTo { Music, Downloads }
 
 fun exportPlace(ext: String): ExportPlace = when (ext.lowercase()) {
-    "flac" -> ExportPlace("Music/Spotifry", "audio/flac", ExportTo.Music)
-    "m4a" -> ExportPlace("Music/Spotifry", "audio/mp4", ExportTo.Music)
-    "mp3" -> ExportPlace("Music/Spotifry", "audio/mpeg", ExportTo.Music)
-    "webm" -> ExportPlace("Download/Spotifry", "video/webm", ExportTo.Downloads)
-    else -> ExportPlace("Download/Spotifry", "application/octet-stream", ExportTo.Downloads)
+    "flac" -> ExportPlace("Music/MUVYN", "audio/flac", ExportTo.Music)
+    "m4a" -> ExportPlace("Music/MUVYN", "audio/mp4", ExportTo.Music)
+    "mp3" -> ExportPlace("Music/MUVYN", "audio/mpeg", ExportTo.Music)
+    "webm" -> ExportPlace("Download/MUVYN", "video/webm", ExportTo.Downloads)
+    else -> ExportPlace("Download/MUVYN", "application/octet-stream", ExportTo.Downloads)
 }
 
 /** Copying into the shared Music and Download folders needs no permission only from Android 10; before that the menu hides the option. */
@@ -88,7 +88,7 @@ private fun copyOut(context: Context, path: String, title: String, artist: Strin
 }
 
 /** Where an Opus song goes once it is a real Opus file. */
-private const val OPUS_FOLDER = "Music/Spotifry"
+private const val OPUS_FOLDER = "Music/MUVYN"
 
 /**
  * The .webm's Opus sound written into an Ogg Opus file in Music/Spotifry by Android's own muxer (Android 10 and up),

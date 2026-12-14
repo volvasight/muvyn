@@ -434,7 +434,7 @@ private fun Intro(s: SpotifriedStats, name: String, calm: Boolean, still: Boolea
                     drawRoundRect(accent, Offset(x.dp.toPx(), y.dp.toPx()), Size(w, size.height - y.dp.toPx()), CornerRadius(w / 2))
                 }
             }
-            Text("Spotifry", style = plain(17, 22, FontWeight.Bold))
+            Text("MUVYN", style = plain(17, 22, FontWeight.Bold))
         }
         Text(greeting(name, s.period), Modifier.padding(top = 40.dp).rise(1, calm), soft, style = Cap)
         // the words take what room is left once the sun has its least, 190 dp, 20 dp clear of the words

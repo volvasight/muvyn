@@ -130,7 +130,7 @@ fun NowPlayingContent(
     /** The quality label between the times: opens the Audio pipeline sheet. */
     onQuality: () -> Unit = {},
     /** Milliseconds this song's lyrics run earlier (negative: later), set in lyrics mode. */
-    lyricsShift: Int = 0, onLyricsShift: (Int) -> Unit = {}, onLyricsSource: () -> Unit = {},
+    lyricsShift: Int = 0, onLyricsShift: (Int) -> Unit = {}, onLyricsSource: () -> Unit = {}, lyricsTranslate: Boolean = true,
     /** The listener's note on this song, one quiet line under the artist; tapping it edits it. */
     note: String? = null, onNote: () -> Unit = {},
     /** The output button in the bottom row: opens the Audio output sheet. */
@@ -225,7 +225,7 @@ fun NowPlayingContent(
                     Tools(m, output, onMode, onOutput, Modifier.padding(top = 16.dp), live)
                 }
             } else ModeView(
-                m, state, lyrics, onRetryLyrics, position, speed, lyricsShift, onLyricsShift, onLyricsSource, onSeek, onTrim, onQuality,
+                m, state, lyrics, onRetryLyrics, position, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onSeek, onTrim, onQuality,
                 onToggle, onNext, onPrev, onShuffle, onRepeat, onMore, onMode, output, onOutput, saved, onPick, onSuggestionMore, onMove, onRemove, top,
             )
         }
@@ -427,7 +427,7 @@ private class Hider : NestedScrollConnection {
 @Composable
 private fun ModeView(
     mode: NowPlayingMode, state: PlayerUiState, lyrics: LyricsUi, onRetry: () -> Unit, position: () -> Long, speed: Float,
-    shift: Int, onShift: (Int) -> Unit, onSource: () -> Unit, onSeek: (Long) -> Unit, onTrim: () -> Unit, onQuality: () -> Unit,
+    shift: Int, onShift: (Int) -> Unit, onSource: () -> Unit, translate: Boolean, onSeek: (Long) -> Unit, onTrim: () -> Unit, onQuality: () -> Unit,
     onToggle: () -> Unit, onNext: () -> Unit, onPrev: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onMore: () -> Unit,
     onMode: (NowPlayingMode) -> Unit, output: OutputInfo, onOutput: () -> Unit,
     saved: Set<String>, onPick: (Int) -> Unit, onSuggestionMore: (Int) -> Unit, onMove: (Int, Int) -> Unit, onRemove: (Int) -> Unit, rowColor: Color,
@@ -467,7 +467,7 @@ private fun ModeView(
         }
         Box(Modifier.weight(1f).fillMaxWidth().fadeEdges().nestedScroll(hider)) {
             if (mode == NowPlayingMode.Lyrics) {
-                if (ready != null) LyricsLines(state, position, ready, onSeek, speed = speed, shift = shift, onReading = { if (!it) hider.hidden = false })
+                if (ready != null) LyricsLines(state, position, ready, onSeek, speed = speed, shift = shift, translate = translate, onReading = { if (!it) hider.hidden = false })
                 else Column(Modifier.fillMaxWidth().padding(24.dp)) {
                     Text(
                         when (lyrics) { LyricsUi.Loading -> "Looking for lyrics…"; LyricsUi.Failed -> "Couldn't load lyrics. Check your connection."; else -> "No lyrics for this song." },

@@ -53,7 +53,7 @@ fun StorageScreen(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, mo
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Text(size(total), style = MaterialTheme.typography.headlineMedium, color = scheme.onSurface)
                 Text(
-                    if (s.phoneTotal > 0) "used by Spotifry · ${"%.1f".format(total * 100.0 / s.phoneTotal)}% of this phone's ${size(s.phoneTotal)}" else "used by Spotifry",
+                    if (s.phoneTotal > 0) "used by MUVYN · ${"%.1f".format(total * 100.0 / s.phoneTotal)}% of this phone's ${size(s.phoneTotal)}" else "used by MUVYN",
                     style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
                 )
                 Row(Modifier.padding(top = 14.dp).fillMaxWidth().height(14.dp).clip(CircleShape).background(scheme.surfaceContainerHigh)) {

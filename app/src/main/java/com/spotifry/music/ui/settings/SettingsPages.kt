@@ -190,7 +190,15 @@ fun PhoneSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
 @Composable
 fun LyricsSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
     val lyricsOff by vm.settings.lyricsOff.collectAsStateWithLifecycle()
+    val translate by vm.settings.lyricsTranslate.collectAsStateWithLifecycle()
     Page("Lyrics", onBack, bottomInset) {
+        Group("Translation") {
+            SwitchItem(
+                "Translate lyrics automatically",
+                "Each line translated into your phone's language, italic under it. Uses Google Translate; lines already in your language stay as they are.",
+                translate, vm.settings::setLyricsTranslate,
+            )
+        }
         Group("Sources") {
             Lyrics.SOURCES.forEach { name ->
                 val on = name !in lyricsOff
@@ -245,7 +253,7 @@ fun AboutSettings(updates: com.spotifry.music.data.Updates, errorLog: com.spotif
     Page("About", onBack, bottomInset) {
         Group("") {
             Item(
-                "Spotifry",
+                "MUVYN",
                 "Version ${BuildConfig.VERSION_NAME}" + when (update) {
                     is UpdateState.Downloading -> " · downloading ${newer!!.version}…"
                     UpdateState.None -> ""
@@ -263,19 +271,16 @@ fun AboutSettings(updates: com.spotifry.music.data.Updates, errorLog: com.spotif
                 },
                 onClick = updates::check,
             )
+            Item("Move with Music", "A fork of Spotifry by Alnyz, free software under the GPL-3.0 licence. Not affiliated with Spotify or YouTube.")
             Item("Music from YouTube", "Through NewPipe Extractor ${BuildConfig.NEWPIPE_VERSION}.")
             Item("Lyrics", "Each source gets the song's title, artist and length; YouTube Music gets the song's YouTube id.")
             if (BUILT_IN_LOGOS) Item("Artist logos", "Official logos from fanart.tv.")
-        }
-        val links = androidx.compose.ui.platform.LocalUriHandler.current
-        Group("Community") {
-            Item("Discord server", "Questions, bug reports and ideas.", onClick = { runCatching { links.openUri("https://discord.gg/HXEdru9u2y") } })
         }
         ErrorLogGroup(errorLog)
     }
 }
 
-/** Spotifry carries its own fanart.tv key, so official logos need nothing from the listener. */
+/** A build may carry its own fanart.tv key, so official logos need nothing from the listener. */
 private val BUILT_IN_LOGOS = BuildConfig.FANART_PROJECT_KEY.isNotEmpty()
 
 /** Copies what went wrong lately, for a bug report. Nothing leaves the phone unless the person pastes it somewhere. */
@@ -289,7 +294,7 @@ internal fun ErrorLogGroup(errorLog: com.spotifry.music.data.ErrorLog) {
             if (empty) "Nothing went wrong lately." else "What went wrong lately, with your app and Android version, to paste into a bug report. It stays on this phone.",
             onClick = {
                 val system = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}"
-                val clip = android.content.ClipData.newPlainText("Spotifry error log", errorLog.report(BuildConfig.VERSION_NAME, BuildConfig.NEWPIPE_VERSION, system))
+                val clip = android.content.ClipData.newPlainText("MUVYN error log", errorLog.report(BuildConfig.VERSION_NAME, BuildConfig.NEWPIPE_VERSION, system))
                 context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
                 // Android 13 and newer show their own note when something is copied
                 if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()

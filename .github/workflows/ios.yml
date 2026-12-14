@@ -4,9 +4,7 @@ name: ios
 # .ipa, then starts the app in a simulator, takes pictures and checks that a song plays. All are kept under "Artifacts"
 # on the run's page.
 on:
-  push:
-    branches: [main, ios]
-    paths: ["shared/**", "ios/**", "gradle/**", "*.kts", ".github/workflows/ios.yml"]
+  # MUVYN is Android-first: manual runs only, nothing builds or releases under the old name.
   workflow_dispatch:
     inputs:
       release:

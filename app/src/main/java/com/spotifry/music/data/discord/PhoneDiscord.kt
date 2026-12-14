@@ -220,7 +220,7 @@ class PhoneDiscord(private val client: OkHttpClient, dir: File) {
                     }
                     // the same capabilities and intents Discord's Social SDK asks for, less friends' presence
                     send(2, JSONObject().put("token", "Bearer $token").put("capabilities", 69680).put("intents", 944508928)
-                        .put("properties", JSONObject().put("os", "Android").put("browser", "Spotifry").put("device", "Android")))
+                        .put("properties", JSONObject().put("os", "Android").put("browser", "MUVYN").put("device", "Android")))
                 }
                 11 -> answered = true
                 1 -> send(1, sequence)

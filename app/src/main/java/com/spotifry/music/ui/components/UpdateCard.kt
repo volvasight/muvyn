@@ -41,11 +41,11 @@ fun UpdateCard(state: UpdateState, onUpdate: () -> Unit, onLater: () -> Unit, mo
         }
         Column(Modifier.weight(1f)) {
             val (title, body) = when (state) {
-                is UpdateState.Available -> "Spotifry ${state.release.version} is out" to state.release.headline
+                is UpdateState.Available -> "MUVYN ${state.release.version} is out" to state.release.headline
                 is UpdateState.Downloading -> "Downloading ${state.release.version}…" to
                     "${size(state.doneBytes)} of ${size(state.release.sizeBytes)}. You can keep listening."
                 is UpdateState.Failed -> "Couldn't download ${state.release.version}" to "Check your connection, then try again."
-                is UpdateState.Ready -> "Spotifry ${state.release.version} is ready" to "Tap Install, then confirm on Android's screen."
+                is UpdateState.Ready -> "MUVYN ${state.release.version} is ready" to "Tap Install, then confirm on Android's screen."
                 UpdateState.None -> return@Row
             }
             Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))

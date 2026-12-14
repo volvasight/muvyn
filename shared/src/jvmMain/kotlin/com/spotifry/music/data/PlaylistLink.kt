@@ -18,7 +18,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-/** Short playlist links: a playlist is stored on the share server and sent as one link with a 7-character code. */
+/**
+ * Short playlist links: a playlist is stored on a share server and sent as one link with a 7-character code.
+ * MUVYN has no share server of its own yet, so making new links is off (the default [BASE] is the upstream
+ * Spotifry server and must not be written to); links people already have can still be opened.
+ */
 object PlaylistLink {
     const val BASE = "https://spotifry.alnyz-co.workers.dev"
 
@@ -36,6 +40,7 @@ object PlaylistLink {
     fun codeIn(text: String): String? = inText.find(text)?.groupValues?.get(1)
 
     suspend fun make(client: OkHttpClient, name: String, songs: List<Song>, base: String = BASE): Made {
+        require(base != BASE) { "Playlist links are off in MUVYN for now." }
         val (phone, all) = songs.partition { it.isLocal }
         require(all.isNotEmpty()) { "None of these songs have a link." }
         val linkable = all.take(MAX_SONGS)

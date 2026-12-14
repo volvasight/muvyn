@@ -139,7 +139,7 @@ internal fun drawWatermark(c: Canvas, font: Typeface?, em: Float, side: Float, t
         val x = side + i * .34f * wmEm
         c.drawRoundRect(x, mid + .45f * wmEm - .9f * wmEm * k, x + .2f * wmEm, mid + .45f * wmEm, .1f * wmEm, .1f * wmEm, bars)
     }
-    c.drawText("Spotifry", side + 3 * .2f * wmEm + 2 * .14f * wmEm + .4f * wmEm, top - fm.ascent, wm)
+    c.drawText("MUVYN", side + 3 * .2f * wmEm + 2 * .14f * wmEm + .4f * wmEm, top - fm.ascent, wm)
     return top + fm.descent - fm.ascent
 }
 
@@ -214,7 +214,7 @@ suspend fun savePicture(context: Context, bitmap: Bitmap, name: String) = withCo
     val values = android.content.ContentValues().apply {
         put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "$name.png")
         put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
-        put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_PICTURES}/Spotifry")
+        put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_PICTURES}/MUVYN")
         put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
     }
     val uri = files.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("Couldn't save the picture")

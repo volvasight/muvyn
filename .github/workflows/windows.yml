@@ -3,9 +3,7 @@ name: windows
 # Builds Spotifry for desktop on a Windows machine GitHub lends for a few minutes, runs the tests there, starts the
 # packaged app and takes a picture of it. The installer and the pictures are kept under "Artifacts" on the run's page.
 on:
-  push:
-    branches: [desktop]
-    paths: ["desktop/**", "shared/**", "buildSrc/**", "gradle/**", "*.kts", "gradle.properties", ".github/workflows/windows.yml"]
+  # MUVYN is Android-first: manual runs only, nothing builds or releases under the old name.
   workflow_dispatch:
 
 concurrency:

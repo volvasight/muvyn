@@ -161,7 +161,7 @@ internal fun SpotifriedGate(year: Int, onClick: () -> Unit, modifier: Modifier =
         BoxWithConstraints(
             modifier.fillMaxWidth().graphicsLayer { scaleX = give; scaleY = give }.clip(RoundedCornerShape(24.dp)).background(StoryBlack)
                 .heightIn(min = 48.dp).clickable(source, indication = null, role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = "Spotifried $year, reveal my year" },
+                .semantics { contentDescription = "Muvyn Wrapped $year, reveal my year" },
         ) {
             val digits = maxWidth.value * (110f / CARD)
             val room = maxWidth * (104f / CARD)
@@ -209,7 +209,7 @@ internal fun SpotifriedGate(year: Int, onClick: () -> Unit, modifier: Modifier =
                 }
                 Spacer(Modifier.matchParentSize().drawWithCache { grain(grain) })
                 Column(Modifier.padding(start = 20.dp, top = 22.dp, end = 20.dp).clearAndSetSemantics { }) {
-                    Text("Spotifried", style = TextStyle(fontFamily = Albert, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = .14.sp, color = Color.White))
+                    Text("Muvyn Wrapped", style = TextStyle(fontFamily = Albert, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = .14.sp, color = Color.White))
                     Text(
                         "YOUR YEAR, IN MUSIC.", Modifier.padding(top = 6.dp),
                         style = TextStyle(

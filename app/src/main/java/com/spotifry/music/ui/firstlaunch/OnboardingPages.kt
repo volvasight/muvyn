@@ -121,7 +121,7 @@ import kotlin.math.pow
 
 /*
  * Welcome is drawn as a cut-out collage (design/onboarding-mockup-3.html, option N): a record, black-and-white prints of the
- * starter artists' photos on paper, an orange circle, a squiggle, a round sticker. Everything is drawn in a 390 dp wide
+ * starter artists' photos on paper, a neon-lime circle, a squiggle, a round sticker. Everything is drawn in a 390 dp wide
  * space and scaled to the screen. The entrance runs once; the record and the sticker's text keep turning slowly.
  * The Name page is a one-ink record sleeve (design/name-page-mockup-4b.html): a black-and-white photo that takes the accent
  * colour as the name is typed, with the name set as its title. With the system's "remove animations" on, nothing moves.
@@ -131,8 +131,8 @@ private val Paper = Color(0xFFE9E4D4)
 private val Vinyl = Color(0xFF0E0F12)
 private const val ART_W = 390f
 
-/** The welcome heading, "Spotifry." in [accent]; the splash writes the same words. */
-internal fun welcomeHeading(accent: Color) = buildAnnotatedString { append("Welcome to\n"); withStyle(SpanStyle(color = accent)) { append("Spotifry.") } }
+/** The welcome heading, "MUVYN." in [accent]; the splash writes the same words. */
+internal fun welcomeHeading(accent: Color) = buildAnnotatedString { append("Welcome to\n"); withStyle(SpanStyle(color = accent)) { append("MUVYN.") } }
 internal const val WELCOME_QUESTION = "Do you have a backup to bring back?"
 
 /** Welcome: restore a backup, or start fresh. [starters] only lend their photos to the collage. */
@@ -155,7 +155,7 @@ internal fun WelcomeStep(starters: List<Starter>, onFresh: () -> Unit, onRestore
     }
 }
 
-/** Name: a name or nickname, kept on the phone and shown once, on the Spotifried listener card. */
+/** Name: a name or nickname, kept on the phone and shown once, on the Muvyn Wrapped listener card. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NameStep(name: String, onName: (String) -> Unit, stepLabel: String, onContinue: () -> Unit, onSkip: () -> Unit) {
@@ -387,7 +387,7 @@ private fun Welcome(starters: List<Starter>, intro: Entrance) {
 private fun List<Starter>.photoAt(i: Int) = getOrNull(i)?.photo
 private fun List<Starter>.nameAt(i: Int) = getOrNull(i)?.name ?: "artist $i"
 
-/** The record: rings, a slow sheen and an orange label; turns once every 16 seconds. */
+/** The record: rings, a slow sheen and a neon-lime label; turns once every 16 seconds. */
 @Composable
 private fun Record(x: Int, y: Int, diameter: Int, intro: Entrance) {
     val still = rememberStill()
@@ -450,14 +450,14 @@ private fun Modifier.grey() = drawWithContent {
     }
 }
 
-/** The round sticker: "just between us" turning round an arrow. */
+/** The round sticker: "move with music" turning round an arrow. */
 @Composable
 private fun Sticker(x: Int, y: Int, intro: Entrance) {
     val still = rememberStill()
     val turn = if (still) 0f else rememberInfiniteTransition(label = "sticker").animateFloat(0f, 360f, infiniteRepeatable(tween(22000, easing = LinearEasing), RepeatMode.Restart), label = "ring").value
     val fill = MaterialTheme.colorScheme.primary
     val ink = MaterialTheme.colorScheme.onPrimary
-    val text = "just between us · just between us ·"
+    val text = "move with music · move with music ·"
     // Each letter is a filled outline placed round the ring once; turning and scaling then stay sharp (letters drawn as text blurred while moving).
     val letters = remember {
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD; textSize = 8.6f }

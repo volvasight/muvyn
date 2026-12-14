@@ -67,7 +67,7 @@ class AppContainer(private val context: Context) {
         losslessReady = { if (settings.monochrome.value) playbackSession.get() },
     )
     val source: MusicSource = choosing
-    private val apiUserAgent = "Spotifry/${BuildConfig.VERSION_NAME} (https://github.com/Alnyz/spotifry)"
+    private val apiUserAgent = "MUVYN/${BuildConfig.VERSION_NAME} (https://github.com/volvasight/muvyn)"
     val musicBrainz = com.spotifry.music.data.spotifried.MusicBrainz(client, userAgent = apiUserAgent)
     val resolver = StreamResolver(source)
     /** Swaps a song's stored copy for a better one found after it started, between plays and not on mobile data. */

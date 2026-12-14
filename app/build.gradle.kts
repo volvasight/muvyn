@@ -10,18 +10,18 @@ plugins {
 
 // release key lives outside the project (~/keys); without it, release builds fall back to the debug key
 val keyProps = Properties().apply {
-    file(System.getProperty("user.home") + "/keys/spotifry-keystore.properties").takeIf { it.exists() }?.reader()?.use { load(it) }
+    file(System.getProperty("user.home") + "/keys/muvyn-keystore.properties").takeIf { it.exists() }?.reader()?.use { load(it) }
 }
 
 android {
     namespace = "com.spotifry.music"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.spotifry.music"
+        applicationId = "id.volvasight.muvyn"
         minSdk = 24
         targetSdk = 36
-        versionCode = 37
-        versionName = "1.8.0"
+        versionCode = 1
+        versionName = "0.1.0"
         // shown under Settings > About, so it is clear when the YouTube reader is due an update
         buildConfigField("String", "NEWPIPE_VERSION", "\"${libs.versions.newpipe.get()}\"")
         // fanart.tv's key for this app (public on purpose: it only reads public logos); empty = listeners bring their own

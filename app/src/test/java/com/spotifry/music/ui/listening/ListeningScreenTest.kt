@@ -60,14 +60,14 @@ class ListeningScreenTest {
 
     @Test fun tasteHasASpotifriedButton() {
         show(row(now - 240_000, "a", 240))
-        rule.onNodeWithContentDescription("Spotifried 2027, reveal my year").assertIsDisplayed().assertHasClickAction().performClick()
+        rule.onNodeWithContentDescription("Muvyn Wrapped 2027, reveal my year").assertIsDisplayed().assertHasClickAction().performClick()
         assertEquals(true, opened)
     }
 
     @Test fun theGateSitsUnderTheTitleAboveTheSun() {
         show(row(now - 240_000, "a", 240))
         val title = rule.onNodeWithText("First spark.").fetchSemanticsNode().boundsInRoot.bottom
-        val gate = rule.onNodeWithContentDescription("Spotifried 2027, reveal my year").fetchSemanticsNode().boundsInRoot
+        val gate = rule.onNodeWithContentDescription("Muvyn Wrapped 2027, reveal my year").fetchSemanticsNode().boundsInRoot
         val sun = rule.onNodeWithContentDescription("Your listening by hour of the day. Most around 9 p.m.").fetchSemanticsNode().boundsInRoot.top
         assertTrue(gate.top >= title && gate.bottom <= sun)
         assertTrue(gate.height >= 48f)
@@ -76,14 +76,14 @@ class ListeningScreenTest {
     @Test fun theGateStillOpensWhenAnimationsAreOff() {
         Settings.Global.putFloat(ApplicationProvider.getApplicationContext<Context>().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         show(row(now - 240_000, "a", 240))
-        rule.onNodeWithContentDescription("Spotifried 2027, reveal my year").performClick()
+        rule.onNodeWithContentDescription("Muvyn Wrapped 2027, reveal my year").performClick()
         assertEquals(true, opened)
     }
 
     @Test fun theGateIsOneButtonWithItsDecorHiddenFromTalkBack() {
         show(row(now - 240_000, "a", 240))
-        rule.onNodeWithContentDescription("Spotifried 2027, reveal my year").assert(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button))
-        assertTrue(rule.onAllNodesWithText("Spotifried").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithContentDescription("Muvyn Wrapped 2027, reveal my year").assert(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button))
+        assertTrue(rule.onAllNodesWithText("Muvyn Wrapped").fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodesWithText("2027").fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodesWithText("YOUR YEAR, IN MUSIC.").fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodesWithText("REVEAL MY YEAR").fetchSemanticsNodes().isEmpty())
@@ -91,7 +91,7 @@ class ListeningScreenTest {
 
     @Test fun theGateIsAbout224TallAtBaseText() {
         show(row(now - 240_000, "a", 240))
-        val gate = rule.onNodeWithContentDescription("Spotifried 2027, reveal my year").fetchSemanticsNode().boundsInRoot
+        val gate = rule.onNodeWithContentDescription("Muvyn Wrapped 2027, reveal my year").fetchSemanticsNode().boundsInRoot
         // never shorter than 224 / 342 of a 320 wide card; the test font runs a little taller than a phone's, so allow some growth
         val base = 320f * 224f / 342f * rule.density.density
         assertTrue(gate.height >= base - 2f && gate.height <= base * 1.35f)
@@ -106,7 +106,7 @@ class ListeningScreenTest {
 
     @Test @Config(fontScale = 2f) fun theGateKeepsItsSizeAndNameAtBigText() {
         show(row(now - 240_000, "a", 240))
-        val gate = rule.onNodeWithContentDescription("Spotifried 2027, reveal my year").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val gate = rule.onNodeWithContentDescription("Muvyn Wrapped 2027, reveal my year").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue(gate.height >= 48f * rule.density.density && gate.right <= 360f * rule.density.density)
         // the content pushes the card past its base height instead of being clipped
         assertTrue(gate.height > 320f * 224f / 342f * rule.density.density + 1f)

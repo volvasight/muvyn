@@ -47,10 +47,10 @@ fun pipelineGroups(i: PipelineInput): List<PipelineGroup> {
         PipelineRow(PipelineIcon.Decoder, "Decoder", decoderDetail(r), note = "The part of Android that turns the file into raw sound."),
     ))
     val on = i.eqOn || i.leveling || i.fadeSeconds > 0 || i.speed != 1f || i.pitch != 0 || i.trimText != null || i.skipSilence || i.spatial || i.tuning
-    val spotifry = PipelineGroup("Spotifry", on, buildList {
+    val spotifry = PipelineGroup("MUVYN", on, buildList {
         i.soundSet?.let { add(PipelineRow(PipelineIcon.Headphones, "Sound set", if (it == com.spotifry.music.data.Settings.SPEAKER) "Phone speaker" else "Headphones",
             note = "Headphones and the phone speaker each keep their own equalizer and tuning. The app switches by itself when headphones come or go.")) }
-        add(PipelineRow(PipelineIcon.Format, "Processing format", r.outEncoding?.let(::encodingText) ?: DASH, note = "Spotifry works on the sound in 32-bit float when it can, so the equalizer and volume have room and never clip inside."))
+        add(PipelineRow(PipelineIcon.Format, "Processing format", r.outEncoding?.let(::encodingText) ?: DASH, note = "MUVYN works on the sound in 32-bit float when it can, so the equalizer and volume have room and never clip inside."))
         add(PipelineRow(PipelineIcon.Equalizer, "Equalizer", if (!i.eqOn) "Off" else i.eqName?.removePrefix(AUTOEQ_PREFIX) ?: "Your own mix", hot = i.eqOn))
         add(PipelineRow(PipelineIcon.Volume, "Same volume for every song", if (!i.leveling) "Off" else "On" + (i.gainDb?.let { " · " + signedDb(it) } ?: ""), hot = i.leveling,
             note = "Quiet songs are raised and loud ones lowered so you never reach for the volume."))
@@ -67,7 +67,7 @@ fun pipelineGroups(i: PipelineInput): List<PipelineGroup> {
     val android = PipelineGroup("Android", changed, listOf(
         PipelineRow(PipelineIcon.Mixer, "Phone mixer",
             if (rate == null || i.mixerRateHz == null) DASH else "${hzNumber(rate)} → ${hzText(i.mixerRateHz)}" + if (changed) "" else ", no change",
-            hot = changed, note = "Android's own mixer sits between every app and the speaker. It only changes the sound when the rates differ; if it does, Android did it, not Spotifry."),
+            hot = changed, note = "Android's own mixer sits between every app and the speaker. It only changes the sound when the rates differ; if it does, Android did it, not MUVYN."),
         PipelineRow(PipelineIcon.Direct, "Direct path", directText(i.directSupport, r.offload),
             note = "Direct means the sound goes straight to the device and skips the phone's mixer. Mixed means it shares the mixer with other apps."),
         PipelineRow(PipelineIcon.Buffer, "Buffer", bufferText(r), note = "How much sound waits in line before it is played. AudioTrack is the Android part that plays it."),

@@ -106,7 +106,7 @@ fun RecapCard(name: String, year: Int, haze: HazeState, onOpen: () -> Unit, onLa
         scope.launch { grow.animateTo(1f, tween(520, easing = Ease)); onOpen() }
     }
     BackHandler(enabled = !growing) { onLater() }
-    BoxWithConstraints(Modifier.fillMaxSize().semantics { paneTitle = "Your Spotifried is ready" }) {
+    BoxWithConstraints(Modifier.fillMaxSize().semantics { paneTitle = "Your Muvyn Wrapped is ready" }) {
         // Home behind, blurred a little and veiled; a tap here is Later
         Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = show.value }
@@ -118,7 +118,7 @@ fun RecapCard(name: String, year: Int, haze: HazeState, onOpen: () -> Unit, onLa
                 .graphicsLayer { alpha = show.value * (1f - grow.value); val k = .94f + .06f * show.value; scaleX = k; scaleY = k }
                 .onGloballyPositioned { card = it.boundsInParent() }
                 .clip(RoundedCornerShape(26.dp)).background(sheet)
-                .clickable(onClickLabel = "Open your Spotifried") { dig() }
+                .clickable(onClickLabel = "Open your Muvyn Wrapped") { dig() }
                 .padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 18.dp),
         ) {
             if (name.isNotEmpty()) Text("Hi $name.", color = soft, style = plain(16, 22))
@@ -126,7 +126,7 @@ fun RecapCard(name: String, year: Int, haze: HazeState, onOpen: () -> Unit, onLa
                 buildAnnotatedString { append("You've been cooking all "); withStyle(SpanStyle(color = accent)) { append("$year.") } },
                 Modifier.padding(top = 6.dp), ink, style = plain(30, 33, FontWeight.ExtraBold).copy(letterSpacing = (-1.05).sp),
             )
-            Text("Your Spotifried is ready to serve.", Modifier.padding(top = 8.dp), ink, style = plain(17, 23))
+            Text("Your Muvyn Wrapped is ready.", Modifier.padding(top = 8.dp), ink, style = plain(17, 23))
             Row(Modifier.fillMaxWidth().padding(top = 22.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Button({ dig() }, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 24.dp)) {
                     Text("Dig in", style = plain(16, 22, FontWeight.ExtraBold))

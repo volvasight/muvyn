@@ -23,7 +23,7 @@
     <application
         android:networkSecurityConfig="@xml/network_security_config"
         android:name=".MusicApp"
-        android:label="Spotifry"
+        android:label="MUVYN"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:enableOnBackInvokedCallback="true"
@@ -37,24 +37,18 @@
             <meta-data android:name="androidx.work.WorkManagerInitializer" android:value="androidx.startup" tools:node="remove"/>
         </provider>
         <!-- singleTop: a song list shared while the app is open goes to the open window instead of a second copy -->
-        <activity android:name=".MainActivity" android:exported="true" android:theme="@style/Theme.Spotifry.Starting" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
+        <activity android:name=".MainActivity" android:exported="true" android:theme="@style/Theme.MUVYN.Starting" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- a song or playlist someone shared from Spotifry, passed on from a chat app -->
+            <!-- a song or playlist someone shared, passed on from a chat app -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="text/plain"/>
             </intent-filter>
-            <!-- a short playlist link tapped in a chat or browser -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="https" android:host="spotifry.alnyz-co.workers.dev"/>
-            </intent-filter>
+            <!-- No short-playlist-link host of our own yet: MUVYN does not claim the upstream share domain. -->
         </activity>
         <!-- Discord's page sends the answer to "Connect Discord" back here -->
         <activity android:name=".data.discord.DiscordRedirectActivity" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar">
@@ -80,7 +74,7 @@
                 <action android:name="android.intent.action.MEDIA_BUTTON"/>
             </intent-filter>
         </receiver>
-        <receiver android:name=".player.MusicWidget" android:exported="true" android:enabled="@bool/widget_enabled" android:label="Spotifry">
+        <receiver android:name=".player.MusicWidget" android:exported="true" android:enabled="@bool/widget_enabled" android:label="MUVYN">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
             </intent-filter>

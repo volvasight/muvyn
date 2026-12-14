@@ -165,7 +165,7 @@ private val barTabs = listOf(
 )
 
 class MainActivity : ComponentActivity() {
-    /** Text another app shared with Spotifry, until the app has read it. */
+    /** Text another app shared with MUVYN, until the app has read it. */
     private val shared = mutableStateOf<String?>(null)
 
     private fun sharedText(intent: Intent?) = when (intent?.action) {
@@ -269,6 +269,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
     val speed by c.settings.speed.collectAsStateWithLifecycle()
     val lyricsShifts by c.settings.lyricsShift.collectAsStateWithLifecycle()
     val lyricsPicks by c.settings.lyricsPick.collectAsStateWithLifecycle()
+    val lyricsTranslate by c.settings.lyricsTranslate.collectAsStateWithLifecycle()
     val pitch by c.settings.pitch.collectAsStateWithLifecycle()
     val speedLabel = com.spotifry.music.data.speedPitchLabel(speed, pitch)
 
@@ -289,7 +290,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
     LaunchedEffect(showPlayer) { if (!showPlayer) npMode = com.spotifry.music.ui.nowplaying.NowPlayingMode.Cover }
     val haze = remember { HazeState() }
     val snackbar = remember { SnackbarHostState() }
-    // at most once a day: is a newer Spotifry out on GitHub?
+    // at most once a day: is a newer MUVYN out on GitHub?
     LaunchedEffect(Unit) { c.updates.checkDaily() }
     LaunchedEffect(Unit) {
         c.downloads.failures.collect { snackbar.showSnackbar("Couldn't save ${it.title}. Check your connection, then try again.") }
@@ -405,7 +406,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
         else -> null
     })
 
-    // "your Spotifried is ready": once a year from 1 December, half a second after Home, never over another first-open screen
+    // "your Muvyn Wrapped is ready": once a year from 1 December, half a second after Home, never over another first-open screen
     val today = remember { java.time.LocalDate.now() }
     val recapShown by c.settings.recapShownYear.collectAsStateWithLifecycle()
     val recapName by c.settings.name.collectAsStateWithLifecycle()
@@ -568,7 +569,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                     onSuggestionMore = suggestionMenu, onTrim = { showTrim = true }, onQuality = { showAudioPath = true },
                     lyricsShift = player.current?.let { lyricsShifts[it.id] } ?: 0,
                     onLyricsShift = { ms -> player.current?.let { c.settings.setLyricsShift(it.id, ms) } },
-                    onLyricsSource = { showLyricsSource = true; npVm.checkSources() },
+                    onLyricsSource = { showLyricsSource = true; npVm.checkSources() }, lyricsTranslate = lyricsTranslate,
                     note = note, onNote = { player.current?.let { editNote = it to note.orEmpty() } },
                     onOutput = { showOutput = true }, onMove = c.player::move,
                     onRemove = { i ->

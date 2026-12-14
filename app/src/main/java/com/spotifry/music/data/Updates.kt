@@ -95,8 +95,8 @@ private fun parseRelease(o: JSONObject): Release? {
 }
 
 /**
- * Asks GitHub whether a newer Spotifry is out, downloads it and hands it to Android's installer. Android then checks
- * the new file is signed with the same key, so only a real Spotifry release can update the app.
+ * Asks GitHub whether a newer MUVYN is out, downloads it and hands it to Android's installer. Android then checks
+ * the new file is signed with the same key, so only a real MUVYN release can update the app.
  */
 class Updates(
     private val context: Context,
@@ -135,7 +135,7 @@ class Updates(
     }
 
     private fun fetchLog(): List<LogEntry> {
-        val req = Request.Builder().url("$RELEASES?per_page=100").header("Accept", "application/vnd.github+json").header("User-Agent", "Spotifry/$currentVersion").build()
+        val req = Request.Builder().url("$RELEASES?per_page=100").header("Accept", "application/vnd.github+json").header("User-Agent", "MUVYN/$currentVersion").build()
         return client.newCall(req).execute().use { r ->
             check(r.isSuccessful) { "GitHub answered ${r.code}" }
             parseReleases(r.body!!.string())
@@ -188,7 +188,7 @@ class Updates(
     }
 
     private fun fetchLatest(): Release? {
-        val req = Request.Builder().url("$RELEASES?per_page=30").header("Accept", "application/vnd.github+json").header("User-Agent", "Spotifry/$currentVersion").build()
+        val req = Request.Builder().url("$RELEASES?per_page=30").header("Accept", "application/vnd.github+json").header("User-Agent", "MUVYN/$currentVersion").build()
         return client.newCall(req).execute().use { r ->
             check(r.isSuccessful) { "GitHub answered ${r.code}" }
             newestPhoneRelease(r.body!!.string())
@@ -197,8 +197,8 @@ class Updates(
 
     private fun fetchApk(r: Release): File {
         val dir = File(context.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
-        val file = File(dir, "spotifry-${r.version}.apk")
-        client.newCall(Request.Builder().url(r.apkUrl).header("User-Agent", "Spotifry/$currentVersion").build()).execute().use { resp ->
+        val file = File(dir, "muvyn-${r.version}.apk")
+        client.newCall(Request.Builder().url(r.apkUrl).header("User-Agent", "MUVYN/$currentVersion").build()).execute().use { resp ->
             check(resp.isSuccessful) { "download failed: ${resp.code}" }
             val body = resp.body!!
             file.outputStream().use { out ->
@@ -215,7 +215,7 @@ class Updates(
         return file
     }
 
-    /** Android's installer; the first time Android asks to allow installs from Spotifry, then the user taps Update again. */
+    /** Android's installer; the first time Android asks to allow installs from MUVYN, then the user taps Update again. */
     private fun install(file: File) {
         val pm = context.packageManager
         val intent = if (android.os.Build.VERSION.SDK_INT >= 26 && !pm.canRequestPackageInstalls()) {
@@ -228,7 +228,7 @@ class Updates(
     }
 
     companion object {
-        private const val RELEASES = "https://api.github.com/repos/Alnyz/spotifry/releases"
+        private const val RELEASES = "https://api.github.com/repos/volvasight/muvyn/releases"
         const val LOG = "change_log"
         const val LAST_CHECK = UPDATE_LAST_CHECK
         const val LATER = UPDATE_LATER

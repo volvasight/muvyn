@@ -14,6 +14,7 @@ data class Accent(val dark: Color, val light: Color) {
 
 /** Ready colours, each with shades checked by hand; plus the wallpaper's colour and the user's own. */
 enum class AccentChoice(val label: String, val accent: Accent?) {
+    LIME("Muvyn lime", Accent(NeonLime, LimeDeep)),
     EMBER("Ember orange", Accent(Ember, EmberDeep)),
     BLUE("Blue", Accent(Color(0xFF5B95FF), Color(0xFF1F5FD6))),
     GOLDEN("Golden", Accent(Color(0xFFF5B03D), Color(0xFF9A5800))),
@@ -22,18 +23,18 @@ enum class AccentChoice(val label: String, val accent: Accent?) {
     CUSTOM("Custom", null);
 
     companion object {
-        fun of(name: String) = entries.firstOrNull { it.name == name } ?: EMBER
+        fun of(name: String) = entries.firstOrNull { it.name == name } ?: LIME
     }
 }
 
 /** The accent the app shows for [choice]; [custom] is the colour picked by hand (ARGB). */
 fun accentFor(choice: AccentChoice, custom: Int, context: Context): Accent = when (choice) {
-    AccentChoice.PHONE -> if (Build.VERSION.SDK_INT < 31) AccentChoice.EMBER.accent!! else Accent(dynamicDarkColorScheme(context).primary, dynamicLightColorScheme(context).primary)
+    AccentChoice.PHONE -> if (Build.VERSION.SDK_INT < 31) AccentChoice.LIME.accent!! else Accent(dynamicDarkColorScheme(context).primary, dynamicLightColorScheme(context).primary)
     AccentChoice.CUSTOM -> readableAccent(Color(custom))
     else -> choice.accent!!
 }
 
-private val DarkBackground = Color(0xFF0C0D10)
+private val DarkBackground = DeepBlack
 private val DarkInk = Color(0xFF15181C)
 
 fun contrast(a: Color, b: Color): Float {

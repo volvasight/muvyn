@@ -44,8 +44,8 @@ import com.spotifry.music.ui.firstlaunch.BigHeading
 import com.spotifry.music.ui.firstlaunch.WELCOME_QUESTION
 import com.spotifry.music.ui.firstlaunch.welcomeHeading
 import com.spotifry.music.ui.home.greetingText
-import com.spotifry.music.ui.theme.Ember
-import com.spotifry.music.ui.theme.EmberDeep
+import com.spotifry.music.ui.theme.LimeDeep
+import com.spotifry.music.ui.theme.NeonLime
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalTime
 
@@ -142,7 +142,7 @@ private val BAR_X = floatArrayOf(42.49f, 52f, 61.51f, 71.01f, 80.52f)
 private val BAR_H = floatArrayOf(47.96f, 36.98f, 26f, 15.02f, 7f)
 /** One grid unit on the 240 dp icon. */
 private val UNIT = (240f / 108f).dp
-private val SplashBg = Color(0xFF0C0D10)
+private val SplashBg = Color(0xFF101014)
 
 private fun upright(i: Int, c: Offset, u: Float) = Rect(c.x + (BAR_X[i] - 54f - 3.5f) * u, c.y - BAR_H[i] / 2 * u, c.x + (BAR_X[i] - 54f + 3.5f) * u, c.y + BAR_H[i] / 2 * u)
 /** The same bar after the quarter turn: lying down, the longest on top. */
@@ -150,7 +150,7 @@ private fun lying(i: Int, c: Offset, u: Float) = Rect(c.x - BAR_H[i] / 2 * u, c.
 
 private fun DrawScope.logo(t: Float, c: Offset, u: Float, alpha: Float) {
     val r = 36f * u * (1f - discShrink(t))
-    if (r > .5f) drawCircle(Brush.verticalGradient(listOf(Ember, EmberDeep), c.y - 1.5f * r, c.y + 1.5f * r), r, c, alpha)
+    if (r > .5f) drawCircle(Brush.verticalGradient(listOf(NeonLime, LimeDeep), c.y - 1.5f * r, c.y + 1.5f * r), r, c, alpha)
     rotate(turn(t) * 90f, c) { repeat(5) { val b = upright(it, c, u); drawRoundRect(Color.White, b.topLeft, b.size, CornerRadius(3.5f * u), alpha = alpha) } }
 }
 

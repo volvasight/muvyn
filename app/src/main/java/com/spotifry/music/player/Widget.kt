@@ -97,7 +97,7 @@ object Widget {
             else { setImageViewResource(id, R.drawable.widget_nocover); setColorStateList(id, "setImageTintList", accent) }
 
         fun views(s: Size) = RemoteViews(c.packageName, s.layout).apply {
-            setTextViewText(R.id.widget_title, p.getString("title", null) ?: "Spotifry")
+            setTextViewText(R.id.widget_title, p.getString("title", null) ?: "MUVYN")
             setTextViewText(R.id.widget_artist, p.getString("artist", null) ?: "Tap to open")
             setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, s.titleSp)
             setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_SP, s.artistSp)

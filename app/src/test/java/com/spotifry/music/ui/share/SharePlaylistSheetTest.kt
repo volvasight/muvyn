@@ -8,9 +8,6 @@ import androidx.compose.ui.test.performClick
 import com.spotifry.music.data.PlaylistLink
 import com.spotifry.music.data.source.Song
 import com.spotifry.music.ui.theme.MusicTheme
-import java.io.IOException
-import kotlinx.coroutines.CompletableDeferred
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -27,41 +24,15 @@ class SharePlaylistSheetTest {
     private fun show(make: suspend () -> PlaylistLink.Made, send: (String) -> Unit = {}, dismissed: () -> Unit = {}) =
         compose.setContent { MusicTheme { SharePlaylistSheet(target, {}, dismissed, make, send) } }
 
-    @Test fun offersALinkAndNoSongList() {
-        show({ error("unused") })
-        compose.onNodeWithText("Send a link").assertIsDisplayed()
-        compose.onNodeWithText("A short link to this playlist. Friends with Spotifry open it in the app; anyone else sees the songs on a web page.").assertIsDisplayed()
-        compose.onNodeWithText("Send the song list").assertDoesNotExist()
-        compose.onNodeWithText("Send a picture").assertIsDisplayed()
-    }
-
-    @Test fun showsProgressThenSendsTheMessage() {
-        val gate = CompletableDeferred<PlaylistLink.Made>()
-        val sent = mutableListOf<String>()
-        var closed = false
-        show({ gate.await() }, { sent += it }, { closed = true })
+    // MUVYN has no share server of its own yet, so playlist links are off (never the upstream server).
+    @Test fun linkIsOffAndPictureStillOffered() {
+        var made = false
+        show({ made = true; error("unused") })
+        compose.onNodeWithText("Send a link").assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithText("Playlist links are off in MUVYN for now. Send a picture instead, or share songs one by one.").assertIsDisplayed()
         compose.onNodeWithText("Send a link").performClick()
-        compose.onNodeWithText("Making the link…").assertIsDisplayed().assertIsNotEnabled()
-        gate.complete(PlaylistLink.Made("https://x/abcdefg", 0))
         compose.waitForIdle()
-        assertEquals(listOf(PlaylistLink.message("Road trip", 1, PlaylistLink.Made("https://x/abcdefg", 0))), sent)
-        assertTrue(closed)
-    }
-
-    @Test fun failedMakeShowsErrorAndStaysOpen() {
-        var closed = false
-        show({ throw IOException("down") }, dismissed = { closed = true })
-        compose.onNodeWithText("Send a link").performClick()
-        compose.onNodeWithText("Couldn't make the link. Check your connection, then try again.").assertIsDisplayed()
-        compose.onNodeWithText("Send a link").assertIsDisplayed()
-        assertTrue(!closed)
-    }
-
-    @Test fun onlyPhoneFilesShowsItsOwnMessage() {
-        val sent = mutableListOf<String>()
-        show({ throw IllegalArgumentException("None of these songs have a link.") }, { sent += it })
-        compose.onNodeWithText("Send a link").performClick()
-        compose.onNodeWithText("None of these songs have a link.").assertIsDisplayed()
-        assertTrue(sent.isEmpty())
+        assertTrue(!made)
+        compose.onNodeWithText("Send a picture").assertIsDisplayed()
     }
 }

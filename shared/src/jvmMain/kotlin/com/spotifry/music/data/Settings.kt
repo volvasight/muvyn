@@ -233,10 +233,10 @@ class Settings(private val prefs: Prefs) {
         }
     }
 
-    private val _accent = MutableStateFlow(prefs.getString(ACCENT, null) ?: "EMBER")
+    private val _accent = MutableStateFlow(prefs.getString(ACCENT, null) ?: "LIME")
     /** Name of the accent choice: a ready colour, PHONE (from the wallpaper) or CUSTOM ([accentColor]). */
     val accent: StateFlow<String> = _accent
-    private val _accentColor = MutableStateFlow(prefs.getInt(ACCENT_COLOR, 0xFFFF8A3D.toInt()))
+    private val _accentColor = MutableStateFlow(prefs.getInt(ACCENT_COLOR, 0xFFC6FF3D.toInt()))
     /** The colour picked by hand (ARGB), used when [accent] is CUSTOM. */
     val accentColor: StateFlow<Int> = _accentColor
     fun setAccent(choice: String, color: Int) {
@@ -347,6 +347,11 @@ class Settings(private val prefs: Prefs) {
         prefs.edit().putString(LYRICS_OFF, _lyricsOff.value.joinToString(",")).apply()
     }
 
+    private val _lyricsTranslate = MutableStateFlow(prefs.getBoolean(LYRICS_TRANSLATE, true))
+    /** Lyrics translated into the phone's language under each line. On unless turned off in Settings > Lyrics. */
+    val lyricsTranslate: StateFlow<Boolean> = _lyricsTranslate
+    fun setLyricsTranslate(on: Boolean) { _lyricsTranslate.value = on; prefs.edit().putBoolean(LYRICS_TRANSLATE, on).apply() }
+
     private val _lyricsShift = MutableStateFlow(
         prefs.all.mapNotNull { (k, v) -> if (k.startsWith(LYRICS_SHIFT) && v is Int) k.removePrefix(LYRICS_SHIFT) to v else null }.toMap(),
     )
@@ -416,6 +421,7 @@ class Settings(private val prefs: Prefs) {
         const val LOSSLESS_ORDER = "lossless_order"
         const val HIDE_NON_MUSIC = "hide_non_music"
         const val LYRICS_OFF = "lyrics_off"
+        const val LYRICS_TRANSLATE = "lyrics_translate"
         /** Followed by a song id. */
         const val LYRICS_SHIFT = "lyrics_shift_"
         const val LYRICS_PICK = "lyrics_pick_"

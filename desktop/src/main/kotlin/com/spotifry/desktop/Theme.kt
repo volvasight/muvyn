@@ -18,6 +18,7 @@ import androidx.compose.ui.text.platform.Font
 
 /** Accent colours with a bright shade for the dark theme and a deeper one for the light theme, as on the phone. */
 enum class AccentChoice(val label: String, val dark: Color, val light: Color) {
+    LIME("Muvyn lime", Color(0xFFC6FF3D), Color(0xFF4D7C0F)),
     EMBER("Ember orange", Color(0xFFFF8A3D), Color(0xFFC2410C)),
     BLUE("Blue", Color(0xFF5B95FF), Color(0xFF1F5FD6)),
     GOLDEN("Golden", Color(0xFFF5B03D), Color(0xFF9A5800)),
@@ -26,8 +27,8 @@ enum class AccentChoice(val label: String, val dark: Color, val light: Color) {
     CUSTOM("Custom", Color(0xFFFF8A3D), Color(0xFFC2410C));
 
     companion object {
-        /** A backup from the phone may hold "PHONE" (the wallpaper's colour), which has no meaning here: it shows as Ember. */
-        fun of(name: String) = entries.firstOrNull { it.name == name } ?: EMBER
+        /** A backup from the phone may hold "PHONE" (the wallpaper's colour), which has no meaning here: it shows as Muvyn lime. */
+        fun of(name: String) = entries.firstOrNull { it.name == name } ?: LIME
     }
 }
 
@@ -37,7 +38,7 @@ enum class AccentChoice(val label: String, val dark: Color, val light: Color) {
  */
 object Palette {
     var dark by mutableStateOf(true)
-    var accentChoice by mutableStateOf(AccentChoice.EMBER)
+    var accentChoice by mutableStateOf(AccentChoice.LIME)
     /** The dark and light shades of a hand-picked accent, set by the window while the choice is CUSTOM. */
     var custom by mutableStateOf<Pair<Color, Color>?>(null)
     /** The colour the window glows with: the playing cover's, or the accent when there is none. Set by the window. */

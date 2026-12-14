@@ -62,7 +62,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: spotifry-debug-apk
+          name: muvyn-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
 

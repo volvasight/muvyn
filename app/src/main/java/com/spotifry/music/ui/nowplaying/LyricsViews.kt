@@ -78,6 +78,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -212,7 +213,7 @@ private fun DrawScope.drawLyric(layout: TextLayoutResult, line: LyricLine, rects
  * A page move ([bus]) starts every line [Shift.px] off its place and lets it travel home after its turn in the chain.
  */
 @Composable
-private fun LyricRow(i: Int, line: LyricLine, focus: State<Float>, pos: State<Long>, bus: ShiftBus, calm: Boolean, blurOn: Boolean, ink: Color, reading: () -> Boolean, onClick: () -> Unit) {
+private fun LyricRow(i: Int, line: LyricLine, translation: String?, focus: State<Float>, pos: State<Long>, bus: ShiftBus, calm: Boolean, blurOn: Boolean, ink: Color, reading: () -> Boolean, onClick: () -> Unit) {
     val offset = remember { Animatable(0f) }
     LaunchedEffect(bus) {
         // a line that scrolls into view mid-move doesn't take part (the first value is dropped)
@@ -227,7 +228,7 @@ private fun LyricRow(i: Int, line: LyricLine, focus: State<Float>, pos: State<Lo
     val offsets = remember(line) { wordOffsets(line) }
     val boxes = remember(line.text) { Boxes() }
     val whole = remember(line) { wholeWords(line.words) }
-    Box(
+    Column(
         Modifier.fillMaxWidth()
             .graphicsLayer {
                 val d = i - focus.value
@@ -251,6 +252,12 @@ private fun LyricRow(i: Int, line: LyricLine, focus: State<Float>, pos: State<Lo
             },
             style = BigLine, onTextLayout = { boxes.set(it, line, offsets) },
         )
+        // the translation, quiet and italic under its line; absent until it loads, and never for a line already in the phone's language
+        if (!translation.isNullOrBlank()) Text(
+            translation, Modifier.fillMaxWidth(.9f).padding(top = 2.dp),
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp, fontStyle = FontStyle.Italic),
+            color = ink.copy(alpha = .62f),
+        )
     }
 }
 
@@ -264,6 +271,8 @@ internal fun LyricsLines(
     speed: Float = 1f,
     /** Milliseconds the lyrics run earlier (negative: later). */
     shift: Int = 0, onReading: (Boolean) -> Unit = {},
+    /** Translate each line into the phone's language, italic under it (Settings > Lyrics). */
+    translate: Boolean = true,
 ) {
     val timed = lyrics as? Lyrics.Timed
     val lines = timed?.lines.orEmpty()
@@ -280,6 +289,11 @@ internal fun LyricsLines(
     // blur makes big text harder to read
     val blurOn = !calm && LocalDensity.current.fontScale < 1.3f
     val ink = androidx.compose.material3.LocalContentColor.current
+    // fetched once per song in the background; null (off, failed, or already the phone's language) shows the original only
+    val lineTexts = remember(lyrics) { if (timed != null) timed.lines.map { it.text } else (lyrics as Lyrics.Plain).lines }
+    val translations by androidx.compose.runtime.produceState<List<String>?>(null, lineTexts, translate) {
+        value = if (translate) com.spotifry.music.data.LyricsTranslate.translate(lineTexts) else null
+    }
 
     val list = rememberLazyListState()
     val bus = remember { ShiftBus() }
@@ -331,12 +345,19 @@ internal fun LyricsLines(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (timed != null) itemsIndexed(timed.lines) { i, line ->
-            LyricRow(i, line, focus, smooth, bus, calm, blurOn, ink, { manual }) {
+            LyricRow(i, line, translations?.getOrNull(i), focus, smooth, bus, calm, blurOn, ink, { manual }) {
                 manual = false
                 onSeek((line.atMs - trimStart - shift).coerceAtLeast(0))
             }
         }
-        else itemsIndexed((lyrics as Lyrics.Plain).lines) { _, line -> Text(line, style = BigLine) }
+        else itemsIndexed((lyrics as Lyrics.Plain).lines) { i, line ->
+            Column {
+                Text(line, style = BigLine)
+                translations?.getOrNull(i)?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp, fontStyle = FontStyle.Italic), color = ink.copy(alpha = .62f))
+                }
+            }
+        }
     }
 }
 
