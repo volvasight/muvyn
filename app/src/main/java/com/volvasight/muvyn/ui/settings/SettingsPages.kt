@@ -272,6 +272,7 @@ fun AboutSettings(updates: com.volvasight.muvyn.data.Updates, errorLog: com.volv
                 onClick = updates::check,
             )
             Item("Move with Music", "A fork of Alnyz's open-source music player, free software under the GPL-3.0 licence. Not affiliated with Spotify or YouTube.")
+            Item("Lead developer", "abah_wae")
             Item("Music from YouTube", "Through NewPipe Extractor ${BuildConfig.NEWPIPE_VERSION}.")
             Item("Lyrics", "Each source gets the song's title, artist and length; YouTube Music gets the song's YouTube id.")
             if (BUILT_IN_LOGOS) Item("Artist logos", "Official logos from fanart.tv.")

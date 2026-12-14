@@ -139,6 +139,8 @@ fun NowPlayingContent(
     onMove: (Int, Int) -> Unit = { _, _ -> }, onRemove: (Int) -> Unit = {},
     /** A live radio station is playing: whether it is in Your stations, and the star that adds or removes it. */
     starred: Boolean = false, onStar: () -> Unit = {},
+    /** Tapping the artist under the title opens their page; not offered for local files or radio. */
+    onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit = {},
 ) {
     val song = state.current ?: return
     val live = song.isRadio
@@ -213,7 +215,7 @@ fun NowPlayingContent(
                     Modifier.fillMaxWidth().offset(y = minOf(maxHeight - body, shown + 16.dp)).onSizeChanged { body = with(density) { it.height.toDp() } }
                         .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 20.dp),
                 ) {
-                    TitleRow(song, save, note, onSave, onMore, onNote, Modifier.padding(horizontal = 12.dp), starred, onStar)
+                    TitleRow(song, save, note, onSave, onMore, onNote, Modifier.padding(horizontal = 12.dp), starred, onStar, onOpenArtist)
                     if (live) {
                         LiveBar(state.onAir, Modifier.padding(horizontal = 12.dp).padding(top = 18.dp))
                         LiveControls(state, onToggle, Modifier.padding(top = 16.dp))
@@ -226,7 +228,7 @@ fun NowPlayingContent(
                 }
             } else ModeView(
                 m, state, lyrics, onRetryLyrics, position, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onSeek, onTrim, onQuality,
-                onToggle, onNext, onPrev, onShuffle, onRepeat, onMore, onMode, output, onOutput, saved, onPick, onSuggestionMore, onMove, onRemove, top,
+                onToggle, onNext, onPrev, onShuffle, onRepeat, onMore, onMode, output, onOutput, saved, onPick, onSuggestionMore, onMove, onRemove, top, onOpenArtist,
             )
         }
     }
@@ -320,14 +322,30 @@ private fun Modifier.fadeEdges() = graphicsLayer { compositingStrategy = android
         )
     }
 
+/**
+ * The artist under the title. Tapping opens the artist's page (a quiet underline says so); a file on the phone and a
+ * radio station have no artist page, so theirs is plain text.
+ */
+@Composable
+private fun ArtistText(song: com.volvasight.muvyn.data.source.Song, style: androidx.compose.ui.text.TextStyle, onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit) {
+    val openable = !song.isLocal && !song.isRadio && song.artist.isNotBlank()
+    Text(
+        song.artist,
+        if (openable) Modifier.clickable(role = Role.Button, onClickLabel = "Open artist page") { onOpenArtist(song) }
+            .semantics { contentDescription = "Open artist page for ${song.artist}" } else Modifier,
+        style = if (openable) style.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline) else style,
+        color = Faint, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
+}
+
 /** Title and artist the same size, the note under them, then save and the round ⋯ for the song menu. */
 @Composable
-private fun TitleRow(song: com.volvasight.muvyn.data.source.Song, save: SaveUi, note: String?, onSave: () -> Unit, onMore: () -> Unit, onNote: () -> Unit, modifier: Modifier, starred: Boolean = false, onStar: () -> Unit = {}) {
+private fun TitleRow(song: com.volvasight.muvyn.data.source.Song, save: SaveUi, note: String?, onSave: () -> Unit, onMore: () -> Unit, onNote: () -> Unit, modifier: Modifier, starred: Boolean = false, onStar: () -> Unit = {}, onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit = {}) {
     val big = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.3).sp)
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(song.title, Modifier.basicMarquee(), style = big.copy(fontWeight = FontWeight.Bold), maxLines = 1)
-            Text(song.artist, style = big.copy(fontWeight = FontWeight.Normal), color = Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ArtistText(song, big.copy(fontWeight = FontWeight.Normal), onOpenArtist)
             if (note != null) Text(
                 note, Modifier.padding(top = 4.dp).fillMaxWidth().clickable(onClickLabel = "Edit note", onClick = onNote).semantics { contentDescription = "Your note: $note" },
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, lineHeight = 20.sp),
@@ -431,6 +449,7 @@ private fun ModeView(
     onToggle: () -> Unit, onNext: () -> Unit, onPrev: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onMore: () -> Unit,
     onMode: (NowPlayingMode) -> Unit, output: OutputInfo, onOutput: () -> Unit,
     saved: Set<String>, onPick: (Int) -> Unit, onSuggestionMore: (Int) -> Unit, onMove: (Int, Int) -> Unit, onRemove: (Int) -> Unit, rowColor: Color,
+    onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit = {},
 ) {
     val song = state.current ?: return
     val hider = remember(mode) { Hider() }
@@ -459,7 +478,7 @@ private fun ModeView(
                     Column(Modifier.weight(1f)) {
                         val mid = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 23.sp)
                         Text(song.title, style = mid.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(song.artist, style = mid.copy(fontWeight = FontWeight.Normal), color = Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        ArtistText(song, mid.copy(fontWeight = FontWeight.Normal), onOpenArtist)
                     }
                 }
                 RoundMore(onMore)

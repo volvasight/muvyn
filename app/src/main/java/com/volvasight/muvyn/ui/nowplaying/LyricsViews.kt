@@ -252,11 +252,11 @@ private fun LyricRow(i: Int, line: LyricLine, translation: String?, focus: State
             },
             style = BigLine, onTextLayout = { boxes.set(it, line, offsets) },
         )
-        // the translation, quiet and italic under its line; absent until it loads, and never for a line already in the phone's language
+        // the translation, italic in the accent colour under its line; absent until it loads, and never for a line already in the phone's language
         if (!translation.isNullOrBlank()) Text(
             translation, Modifier.fillMaxWidth(.9f).padding(top = 2.dp),
             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp, fontStyle = FontStyle.Italic),
-            color = ink.copy(alpha = .62f),
+            color = MaterialTheme.colorScheme.primary,
         )
     }
 }
@@ -354,7 +354,7 @@ internal fun LyricsLines(
             Column {
                 Text(line, style = BigLine)
                 translations?.getOrNull(i)?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp, fontStyle = FontStyle.Italic), color = ink.copy(alpha = .62f))
+                    Text(it, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp, fontStyle = FontStyle.Italic), color = MaterialTheme.colorScheme.primary)
                 }
             }
         }

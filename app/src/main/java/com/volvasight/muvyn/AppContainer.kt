@@ -120,7 +120,6 @@ class AppContainer(private val context: Context) {
     val prefs = context.getSharedPreferences("app", Context.MODE_PRIVATE)
     val settings = Settings(prefs)
         .also { s -> com.volvasight.muvyn.player.trimOf = { com.volvasight.muvyn.player.trimFor(trims[it], smartTrims[it], s.smartTrim.value) } }
-    val discord = com.volvasight.muvyn.data.discord.PhoneDiscord(client, context.noBackupFilesDir)
     val radioBrowser = com.volvasight.muvyn.data.source.RadioBrowser(client)
     val radioFavourites = com.volvasight.muvyn.data.RadioFavourites(prefs.asPrefs())
     val artistLogos by lazy { com.volvasight.muvyn.data.muvynwrapped.ArtistLogos(client, java.io.File(context.cacheDir, "artist_logos_official"), apiUserAgent, { settings.fanartKey.value }, projectKey = BuildConfig.FANART_PROJECT_KEY) }
