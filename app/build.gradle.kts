@@ -14,7 +14,7 @@ val keyProps = Properties().apply {
 }
 
 android {
-    namespace = "id.volvasight.muvyn"
+    namespace = "com.volvasight.muvyn"
     compileSdk = 36
     defaultConfig {
         applicationId = "id.volvasight.muvyn"
