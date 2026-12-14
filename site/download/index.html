@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-type="software" data-radius="round" data-ground="sand" data-buttons="pill" data-motion>
+<html lang="en" data-type="software" data-radius="round" data-ground="lime" data-buttons="pill" data-motion>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -15,7 +15,7 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://volvasight.github.io/muvyn/download/">
-<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="icon" href="../img/favicon.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..600&display=swap" rel="stylesheet">
@@ -26,10 +26,10 @@
 <style>
 @font-face { font-family: "Albert Sans"; src: url("../fonts/albertsans.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 :root {
-  --p-bg: #f7f1e8; --p-surface: #eee5d8; --p-ink: #1c1410; --p-muted: #6b5d52;
-  --p-accent: #c2410c; --p-accent-ink: #fffaf4; --p-action: #c2410c; --p-action-ink: #fffaf4;
-  --p-inv-bg: #0c0d10; --p-inv-surface: #17181c; --p-inv-ink: #f7f1e8; --p-inv-muted: #a59c94;
-  --p-inv-accent: #ff8a3d; --p-inv-accent-ink: #1c1008; --p-inv-action: #ff8a3d; --p-inv-action-ink: #1c1008;
+  --p-bg: #f4f5f7; --p-surface: #e8eaee; --p-ink: #101014; --p-muted: #5b5e6b;
+  --p-accent: #4d7c0f; --p-accent-ink: #fbfff2; --p-action: #4d7c0f; --p-action-ink: #fbfff2;
+  --p-inv-bg: #0c0d10; --p-inv-surface: #17181c; --p-inv-ink: #f4f5f7; --p-inv-muted: #a59c94;
+  --p-inv-accent: #c6ff3d; --p-inv-accent-ink: #101014; --p-inv-action: #c6ff3d; --p-inv-action-ink: #101014;
   --font-display: "Albert Sans", system-ui, sans-serif;
   --font-text: "Figtree", system-ui, sans-serif;
   --display-weight: 500; --display-tracking: -0.03em;
@@ -39,7 +39,7 @@
 .nav__logo img { width: 28px; height: 28px; border-radius: 7px; }
 .dl__icon { width: 18px; height: 18px; flex: none; fill: currentColor; }
 
-.tone { --line: rgba(255,235,220,.12); --line-strong: rgba(255,235,220,.24); --chip: rgba(255,240,228,.07); --chip-hover: rgba(255,240,228,.13); }
+.tone { --line: rgba(255,235,220,.12); --line-strong: rgba(255,235,220,.24); --chip: rgba(240,255,214,.07); --chip-hover: rgba(240,255,214,.13); }
 
 /* the kit sizes every section to whole screens (phone rule outranks one class); this page is long */
 main > section.tone.tone { height: auto; min-height: 0; }
@@ -59,7 +59,7 @@ main > section.dlh { padding-top: calc(var(--s-9, 96px) + 40px); padding-bottom:
 .dlh__store { border-radius: 12px; transition: transform .15s, box-shadow .15s; }
 .dlh__store img { display: block; height: 56px; width: auto; border-radius: 12px; }
 .dlh__store:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(0,0,0,.45); }
-.dlh__store:focus-visible { outline: 2px solid #ff8a3d; outline-offset: 3px; }
+.dlh__store:focus-visible { outline: 2px solid #c6ff3d; outline-offset: 3px; }
 .dlh__main .btn { min-height: 56px; padding-inline: 28px; font-size: 17px; gap: 10px; }
 .dlh__main .btn .os { width: 20px; height: 20px; }
 .dlh__meta { color: var(--muted); font-size: 15px; }
@@ -110,7 +110,7 @@ main > section.dlv { padding-top: var(--s-8, 72px); padding-bottom: 24px; }
 .ver__id { display: grid; gap: 4px; }
 .ver__n { font: 500 24px/1.1 var(--font-display); letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; }
 .ver__date { color: var(--muted); font-size: 14px; }
-.tag { font: 500 12px/1 var(--font-text); padding: 5px 9px; border-radius: 99px; background: var(--accent); color: var(--accent-ink, #1c1008); letter-spacing: 0; }
+.tag { font: 500 12px/1 var(--font-text); padding: 5px 9px; border-radius: 99px; background: var(--accent); color: var(--accent-ink, #101014); letter-spacing: 0; }
 .tag--soft { background: var(--chip-hover); color: var(--muted); }
 .ver__files { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 99px;
@@ -152,15 +152,15 @@ main > section.dlv { padding-top: var(--s-8, 72px); padding-bottom: 24px; }
   .nav.is-glass .nav__bar { background: rgba(255, 250, 244, .62); border-color: rgba(28, 20, 16, .08);
               -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
               box-shadow: 0 8px 30px rgba(28, 20, 16, .10); }
-  .nav.is-dark { color: #f7f1e8; }
-  .nav.is-dark .nav__link, .nav.is-dark .nav__logo { color: #f7f1e8; }
+  .nav.is-dark { color: #f4f5f7; }
+  .nav.is-dark .nav__link, .nav.is-dark .nav__logo { color: #f4f5f7; }
   .nav.is-dark.is-glass .nav__bar { background: rgba(30, 24, 20, .55); border-color: rgba(255, 255, 255, .09); box-shadow: 0 8px 30px rgba(0, 0, 0, .35); }
-  .nav.is-dark .nav__toggle { color: #f7f1e8; border-color: rgba(255,255,255,.25); }
+  .nav.is-dark .nav__toggle { color: #f4f5f7; border-color: rgba(255,255,255,.25); }
   .nav.is-hidden:not(.is-open) { transform: translateY(calc(-100% - 8px)); }
   .nav.is-open .nav__bar { background: var(--bg); }
   .nav__actions .btn { height: 40px; }
   @media (max-width: 1023px) { .nav__bar { padding-inline: 16px 6px; } .nav.is-open .nav__links { top: calc(var(--nav) + 12px); } }
-.nav.is-dark:not(.is-open) .nav__actions .btn--secondary { background: rgba(255,240,228,.10); color: #fff4ea; border-color: rgba(255,240,228,.18); }
+.nav.is-dark:not(.is-open) .nav__actions .btn--secondary { background: rgba(240,255,214,.10); color: #f7ffe8; border-color: rgba(240,255,214,.18); }
 /* the frosted blur sits on a layer behind the bar: a blur on the bar itself traps the phone menu inside the bar */
 .nav__bar { position: relative; }
 .nav__bar::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
@@ -168,9 +168,9 @@ main > section.dlv { padding-top: var(--s-8, 72px); padding-bottom: 24px; }
 .nav.is-glass .nav__bar::before { -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); }
 /* the open phone menu: dark like the page, as on the home page */
 @media (max-width: 1023px) {
-  .nav.nav.is-open { color: #f7f1e8; background: #15100c; }
+  .nav.nav.is-open { color: #f4f5f7; background: #15100c; }
   .nav.nav.is-open .nav__bar { background: #15100c; border-color: rgba(255,235,220,.12); box-shadow: none; }
-  .nav.nav.is-open :is(.nav__logo, .nav__link, .nav__toggle) { color: #f7f1e8; }
+  .nav.nav.is-open :is(.nav__logo, .nav__link, .nav__toggle) { color: #f4f5f7; }
   .nav.nav.is-open .nav__toggle { border-color: rgba(255,235,220,.24); }
   .nav.is-open .nav__links, .nav.is-open .nav__actions { background: #15100c; }
   .nav.is-open .nav__item { border-bottom-color: rgba(255,235,220,.1); }
@@ -205,7 +205,7 @@ body { background: #0c0d10; }
 <header class="nav nav--centre is-glass is-dark">
   <div class="wrap nav__bar">
     <a class="skip" href="#files">Skip to the downloads</a>
-    <a class="nav__logo" href="../"><img src="../img/logo.svg" alt="" width="28" height="28">MUVYN</a>
+    <a class="nav__logo" href="../"><img src="../img/logo.png" alt="" width="28" height="28">MUVYN</a>
     <nav class="nav__links" aria-label="Main">
       <div class="nav__item"><a class="nav__link" href="../#tour">Tour</a></div>
       <div class="nav__item"><a class="nav__link" href="../#drum">Features</a></div>
@@ -228,13 +228,12 @@ body { background: #0c0d10; }
       <div class="dlh__top">
         <div>
           <h1 id="dl-h" class="dlh__h">Download MUVYN</h1>
-          <p class="t-lead muted dlh__lead">Free, no account. For your phone and your computer.</p>
+          <p class="t-lead muted dlh__lead">Free, no account. For Android phones.</p>
           <div class="dlh__main">
             <div id="main-dl">
               <a class="btn btn--primary" href="https://github.com/volvasight/muvyn/releases/latest">Download</a>
               <span class="dlh__meta">Loading the newest version…</span>
             </div>
-            <a class="dlh__store" href="https://www.appsapk.com/muvyn/?utm_source=dev_share&utm_medium=referral&utm_campaign=222967&ref=p160"><img src="https://developers.appsapk.com/badge/222967.svg" alt="Get it on AppsApk" width="180" height="54" loading="lazy"></a>
           </div>
         </div>
         <aside class="new" id="new" aria-labelledby="new-h">
@@ -402,3 +401,5 @@ body { background: #0c0d10; }
 })();
 </script>
 <script type="module" src="../assets/system.js"></script>
+</body>
+</html>

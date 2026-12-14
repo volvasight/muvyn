@@ -155,7 +155,7 @@ html[data-tint="away"] { --g-hue-src: color-mix(in oklab, var(--p-bg) 58%, var(-
   --action: var(--ink); --action-ink: var(--bg);
   --card: color-mix(in oklab, var(--ground-surface) 70%, white);
   /* the tone's own neighbours, so a field is one family of colour and never two that turn to mud: a richer
-     neighbour 30 degrees round the wheel (a peach beside sand, cyan beside sky) and a deeper shade of itself */
+     neighbour 30 degrees round the wheel (a tint beside sand, cyan beside sky) and a deeper shade of itself */
   --t-b: oklch(from var(--bg) l clamp(0, c * 1.6 + 0.022, 0.075) calc(h + var(--g-hs)));
   --t-c: oklch(from var(--bg) calc(l - 0.032) calc(c * 1.3 + 0.012) h);
 }

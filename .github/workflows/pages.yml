@@ -1,7 +1,11 @@
 name: site
 
 on:
-  # MUVYN is Android-first: manual runs only, nothing builds or releases under the old name.
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:

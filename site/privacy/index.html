@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-type="software" data-radius="round" data-ground="sand" data-buttons="pill" data-motion>
+<html lang="en" data-type="software" data-radius="round" data-ground="lime" data-buttons="pill" data-motion>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -15,7 +15,7 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://volvasight.github.io/muvyn/privacy/">
-<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="icon" href="../img/favicon.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..600&display=swap" rel="stylesheet">
@@ -26,10 +26,10 @@
 <style>
 @font-face { font-family: "Albert Sans"; src: url("../fonts/albertsans.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 :root {
-  --p-bg: #f7f1e8; --p-surface: #eee5d8; --p-ink: #1c1410; --p-muted: #6b5d52;
-  --p-accent: #c2410c; --p-accent-ink: #fffaf4; --p-action: #c2410c; --p-action-ink: #fffaf4;
-  --p-inv-bg: #0c0d10; --p-inv-surface: #17181c; --p-inv-ink: #f7f1e8; --p-inv-muted: #a59c94;
-  --p-inv-accent: #ff8a3d; --p-inv-accent-ink: #1c1008; --p-inv-action: #ff8a3d; --p-inv-action-ink: #1c1008;
+  --p-bg: #f4f5f7; --p-surface: #e8eaee; --p-ink: #101014; --p-muted: #5b5e6b;
+  --p-accent: #4d7c0f; --p-accent-ink: #fbfff2; --p-action: #4d7c0f; --p-action-ink: #fbfff2;
+  --p-inv-bg: #0c0d10; --p-inv-surface: #17181c; --p-inv-ink: #f4f5f7; --p-inv-muted: #a59c94;
+  --p-inv-accent: #c6ff3d; --p-inv-accent-ink: #101014; --p-inv-action: #c6ff3d; --p-inv-action-ink: #101014;
   --font-display: "Albert Sans", system-ui, sans-serif;
   --font-text: "Figtree", system-ui, sans-serif;
   --display-weight: 500; --display-tracking: -0.03em;
@@ -38,7 +38,7 @@
 .skip:focus { width: auto; height: auto; clip-path: none; z-index: 20; background: var(--bg); padding: 8px 12px; border-radius: 8px; }
 .nav__logo img { width: 28px; height: 28px; border-radius: 7px; }
 
-.tone { --line: rgba(255,235,220,.12); --line-strong: rgba(255,235,220,.24); --chip: rgba(255,240,228,.07); }
+.tone { --line: rgba(255,235,220,.12); --line-strong: rgba(255,235,220,.24); --chip: rgba(240,255,214,.07); }
 main > section.tone.tone { height: auto; min-height: 0; }
 main > section.tone.tone > .wrap { height: auto; }
 main > section.legal { padding-top: calc(var(--s-9, 96px) + 40px); padding-bottom: var(--s-9, 96px); }
@@ -66,15 +66,15 @@ body { background: #0c0d10; }
   .nav.is-glass .nav__bar { background: rgba(255, 250, 244, .62); border-color: rgba(28, 20, 16, .08);
               -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
               box-shadow: 0 8px 30px rgba(28, 20, 16, .10); }
-  .nav.is-dark { color: #f7f1e8; }
-  .nav.is-dark .nav__link, .nav.is-dark .nav__logo { color: #f7f1e8; }
+  .nav.is-dark { color: #f4f5f7; }
+  .nav.is-dark .nav__link, .nav.is-dark .nav__logo { color: #f4f5f7; }
   .nav.is-dark.is-glass .nav__bar { background: rgba(30, 24, 20, .55); border-color: rgba(255, 255, 255, .09); box-shadow: 0 8px 30px rgba(0, 0, 0, .35); }
-  .nav.is-dark .nav__toggle { color: #f7f1e8; border-color: rgba(255,255,255,.25); }
+  .nav.is-dark .nav__toggle { color: #f4f5f7; border-color: rgba(255,255,255,.25); }
   .nav.is-hidden:not(.is-open) { transform: translateY(calc(-100% - 8px)); }
   .nav.is-open .nav__bar { background: var(--bg); }
   .nav__actions .btn { height: 40px; }
   @media (max-width: 1023px) { .nav__bar { padding-inline: 16px 6px; } .nav.is-open .nav__links { top: calc(var(--nav) + 12px); } }
-.nav.is-dark:not(.is-open) .nav__actions .btn--secondary { background: rgba(255,240,228,.10); color: #fff4ea; border-color: rgba(255,240,228,.18); }
+.nav.is-dark:not(.is-open) .nav__actions .btn--secondary { background: rgba(240,255,214,.10); color: #f7ffe8; border-color: rgba(240,255,214,.18); }
 /* the frosted blur sits on a layer behind the bar: a blur on the bar itself traps the phone menu inside the bar */
 .nav__bar { position: relative; }
 .nav__bar::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
@@ -82,9 +82,9 @@ body { background: #0c0d10; }
 .nav.is-glass .nav__bar::before { -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); }
 /* the open phone menu: dark like the page, as on the home page */
 @media (max-width: 1023px) {
-  .nav.nav.is-open { color: #f7f1e8; background: #15100c; }
+  .nav.nav.is-open { color: #f4f5f7; background: #15100c; }
   .nav.nav.is-open .nav__bar { background: #15100c; border-color: rgba(255,235,220,.12); box-shadow: none; }
-  .nav.nav.is-open :is(.nav__logo, .nav__link, .nav__toggle) { color: #f7f1e8; }
+  .nav.nav.is-open :is(.nav__logo, .nav__link, .nav__toggle) { color: #f4f5f7; }
   .nav.nav.is-open .nav__toggle { border-color: rgba(255,235,220,.24); }
   .nav.is-open .nav__links, .nav.is-open .nav__actions { background: #15100c; }
   .nav.is-open .nav__item { border-bottom-color: rgba(255,235,220,.1); }
@@ -100,7 +100,7 @@ body { background: #0c0d10; }
 <header class="nav nav--centre is-glass is-dark">
   <div class="wrap nav__bar">
     <a class="skip" href="#text">Skip to the text</a>
-    <a class="nav__logo" href="../"><img src="../img/logo.svg" alt="" width="28" height="28">MUVYN</a>
+    <a class="nav__logo" href="../"><img src="../img/logo.png" alt="" width="28" height="28">MUVYN</a>
     <nav class="nav__links" aria-label="Main">
       <div class="nav__item"><a class="nav__link" href="../#tour">Tour</a></div>
       <div class="nav__item"><a class="nav__link" href="../#drum">Features</a></div>
@@ -121,11 +121,11 @@ body { background: #0c0d10; }
   <section class="ground-inverse tone legal" aria-labelledby="legal-h">
     <div class="wrap"><div class="legal__in" id="text">
       <h1 id="legal-h">Privacy policy</h1>
-      <p class="legal__date">Last changed 9 December 2026</p>
+      <p class="legal__date">Last changed 15 December 2026</p>
       <p class="legal__lead">MUVYN collects nothing about you. There is no MUVYN server, no account, no ads and no tracking.</p>
 
       <h2>What stays on your device</h2>
-      <p>Everything the app keeps is stored on your phone or computer only: your playlists, saved songs, play history, settings, the Muvyn Wrapped story and the error log. MUVYN never uploads any of it. Uninstalling the app deletes it.</p>
+      <p>Everything the app keeps is stored on your phone only: your playlists, saved songs, play history, settings, the Muvyn Wrapped story and the error log. MUVYN never uploads any of it. Uninstalling the app deletes it.</p>
       <p>A backup file is made only when you ask for one, and it goes where you choose to save it.</p>
 
       <h2>What the app connects to</h2>
@@ -134,6 +134,7 @@ body { background: #0c0d10; }
         <li><b>YouTube</b> and <b>YouTube Music</b>: searching, playing songs, song pictures and related songs.</li>
         <li><b>JioSaavn</b> and <b>Monochrome</b>: only if you turn on the 320 kbps or Lossless switch, to find better copies of songs.</li>
         <li><b>Lyrics services</b> (such as LRCLIB, Kugou, NetEase, Deezer and others listed in the lyrics settings): the song's title and artist, to find its lyrics.</li>
+        <li><b>Google Translate</b>: lyric lines, only when automatic lyric translation is on (you can turn it off in Settings).</li>
         <li><b>MusicBrainz</b>, <b>Wikidata</b> and <b>fanart.tv</b>: artist names, so artist pictures and logos can be shown.</li>
         <li><b>SponsorBlock</b>: a song's YouTube id, to skip silent or non-music parts of music videos.</li>
         <li><b>Spotify</b> and <b>YouTube</b> playlist pages: only when you import a playlist from a link you paste.</li>

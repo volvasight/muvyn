@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="en" data-type="software" data-radius="round" data-ground="sand" data-buttons="pill" data-motion>
+<html lang="en" data-type="software" data-radius="round" data-ground="lime" data-buttons="pill" data-motion>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MUVYN: ad-free music player for Android</title>
-<meta name="description" content="MUVYN is a free, open-source music player for Android. Songs from YouTube with no ad breaks and no skip limit, plus lyrics, an equalizer and offline saving.">
+<title>MUVYN — Move with Music · ad-free music player for Android</title>
+<meta name="description" content="MUVYN — Move with Music. A free, open-source music player for Android: songs from YouTube with no ad breaks, synced lyrics with automatic translation, an equalizer and offline saving.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://volvasight.github.io/muvyn/">
 <meta property="og:title" content="MUVYN: ad-free music player for Android">
-<meta property="og:description" content="MUVYN is a free, open-source music player for Android. Songs from YouTube with no ad breaks and no skip limit, plus lyrics, an equalizer and offline saving.">
+<meta property="og:description" content="MUVYN — Move with Music. A free, open-source music player for Android: songs from YouTube with no ad breaks, synced lyrics with automatic translation, an equalizer and offline saving.">
 <meta property="og:image" content="https://volvasight.github.io/muvyn/img/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -27,7 +27,7 @@
   "sameAs": ["https://github.com/volvasight/muvyn"]
 }
 </script>
-<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..600&display=swap" rel="stylesheet">
@@ -41,10 +41,10 @@
 <style>
 @font-face { font-family: "Albert Sans"; src: url("fonts/albertsans.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 :root {
-  --p-bg: #f7f1e8; --p-surface: #eee5d8; --p-ink: #1c1410; --p-muted: #6b5d52;
-  --p-accent: #c2410c; --p-accent-ink: #fffaf4; --p-action: #c2410c; --p-action-ink: #fffaf4;
-  --p-inv-bg: #0c0d10; --p-inv-surface: #17181c; --p-inv-ink: #f7f1e8; --p-inv-muted: #a59c94;
-  --p-inv-accent: #ff8a3d; --p-inv-accent-ink: #1c1008; --p-inv-action: #ff8a3d; --p-inv-action-ink: #1c1008;
+  --p-bg: #f4f5f7; --p-surface: #e8eaee; --p-ink: #101014; --p-muted: #5b5e6b;
+  --p-accent: #4d7c0f; --p-accent-ink: #fbfff2; --p-action: #4d7c0f; --p-action-ink: #fbfff2;
+  --p-inv-bg: #0c0d10; --p-inv-surface: #17181c; --p-inv-ink: #f4f5f7; --p-inv-muted: #a59c94;
+  --p-inv-accent: #c6ff3d; --p-inv-accent-ink: #101014; --p-inv-action: #c6ff3d; --p-inv-action-ink: #101014;
   --font-display: "Albert Sans", system-ui, sans-serif;
   --font-text: "Figtree", system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -53,9 +53,9 @@
   --display-tracking-xl: -0.04em;
   --ly-scale: 0.98;
 }
-/* the lit ground, warmed to the app's Ember orange (the client's colour) */
-html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --ground-ink: #2a160b; --ground-muted: #66412b; --ground-accent: #e2611f; }
-.nav.is-dark:not(.is-open) .nav__actions .btn--secondary { background: rgba(255,240,228,.10); color: #fff4ea; border-color: rgba(255,240,228,.18); }
+/* the lit ground, warmed to the app's neon lime (the client's colour) */
+html[data-ground="lime"] { --ground-bg: #d9ff8f; --ground-surface: #efffcf; --ground-ink: #101014; --ground-muted: #4d5a2a; --ground-accent: #65a30d; }
+.nav.is-dark:not(.is-open) .nav__actions .btn--secondary { background: rgba(240,255,214,.10); color: #f7ffe8; border-color: rgba(240,255,214,.18); }
 .btn[data-dl]::after { content: none !important; display: none !important; }
 .section-head--split > div.btn-row { display: flex; gap: var(--s-3); flex-wrap: nowrap; }
 @media (max-width: 1023px) { .section-head--split > div.btn-row { flex-wrap: wrap; } }
@@ -77,9 +77,9 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
 
   /* the phone: the real app screenshots in a plain black body */
   .device { position: absolute; width: var(--dw, 320px); padding: 9px; border-radius: 46px; background: #0c0d10;
-            box-shadow: 0 0 0 1px rgba(28,20,16,.5), 0 40px 80px -36px rgba(80,30,5,.55); }
+            box-shadow: 0 0 0 1px rgba(16,16,20,.5), 0 40px 80px -36px rgba(80,30,5,.55); }
   .device > img, .device > .scr { display: block; width: 100%; aspect-ratio: 540 / 1134; border-radius: 37px; object-fit: cover; }
-  .tour__frame { height: 100%; padding: 0; background: radial-gradient(70% 60% at 50% 18%, #fbe3cc, #f2bf94 70%, #eaa877); }
+  .tour__frame { height: 100%; padding: 0; background: radial-gradient(70% 60% at 50% 18%, #efffcf, #d9ff8f 70%, #b8f53d); }
   .tour__frame > .device { position: absolute; }
   .tour__frame > .device { left: calc(50% - var(--dw) / 2); top: var(--s-7); --dw: 318px; }
   .tour__frame > .device[hidden] { display: none; }
@@ -97,11 +97,11 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
     #compare.pin { --pin-h: 220vh !important; }
   }
 
-  .sp-chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 99px; font: 500 12px/1 var(--font-text); background: #fde6d3; color: #9a3412; white-space: nowrap; }
+  .sp-chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 99px; font: 500 12px/1 var(--font-text); background: #f0ffd6; color: #3f6212; white-space: nowrap; }
   .sp-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
-  /* the app's own UI, drawn in HTML: dark like the app (#0C0D10), Ember orange once per piece */
-  .sp { --fx-bg: #15161a; --fx-surface: #1e1f24; --fx-ink: #f3eee8; --fx-muted: #9d968f; --fx-accent: #ff8a3d;
+  /* the app's own UI, drawn in HTML: dark like the app (#0C0D10), neon lime once per piece */
+  .sp { --fx-bg: #15161a; --fx-surface: #1e1f24; --fx-ink: #f3eee8; --fx-muted: #9d968f; --fx-accent: #c6ff3d;
         background: #15161a; color: #f3eee8; border: 1px solid rgba(255,255,255,.08); border-radius: 20px; padding: 16px;
         font: 400 13px/1.35 var(--font-display); box-shadow: 0 24px 48px -28px rgba(40,15,0,.6); }
   .sp b { font-weight: 500; }
@@ -114,16 +114,16 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   .sp__row > div > b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sp-tog { flex: none; width: 38px; height: 22px; border-radius: 99px; background: #3a3b42; position: relative; }
   .sp-tog::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #c9c3bd; }
-  .sp-tog.on { background: #ff8a3d; } .sp-tog.on::after { left: 19px; background: #fff; }
+  .sp-tog.on { background: #c6ff3d; } .sp-tog.on::after { left: 19px; background: #fff; }
   .sp-tog.on.ink { background: #f3eee8; } .sp-tog.on.ink::after { background: #15161a; }
   .sp-range { position: relative; height: 4px; border-radius: 4px; background: #34353b; margin: 12px 0 6px; }
   .sp-range > i { position: absolute; inset: 0 auto 0 0; width: var(--v, 50%); border-radius: 4px; background: #f3eee8; }
   .sp-range > i::after { content: ""; position: absolute; right: -8px; top: -6px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
   .sp-range__ends { display: flex; justify-content: space-between; color: #9d968f; font-size: 12px; }
   .sp-pill { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 99px; background: #24252b; font-size: 13px; white-space: nowrap; }
-  .sp-pill.on { background: rgba(255,138,61,.16); color: #ffb27a; font-weight: 500; box-shadow: inset 0 0 0 1px rgba(255,138,61,.4); }
+  .sp-pill.on { background: rgba(198,255,61,.16); color: #e2ff8f; font-weight: 500; box-shadow: inset 0 0 0 1px rgba(198,255,61,.4); }
   .sp-pills { display: flex; gap: 6px; flex-wrap: wrap; }
-  .sp-btn { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 16px; border-radius: 99px; background: #ff8a3d; color: #1c1008; font-weight: 500; white-space: nowrap; }
+  .sp-btn { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 16px; border-radius: 99px; background: #c6ff3d; color: #101014; font-weight: 500; white-space: nowrap; }
   .sp-btn.ghost { background: #24252b; color: #f3eee8; }
   .sp-ic { flex: none; width: 20px; height: 20px; color: #9d968f; }
   /* album covers, cut from the real search screenshot (74px tiles at x 29) */
@@ -138,7 +138,7 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
              background: repeating-linear-gradient(90deg, #4b4c53 0 2px, transparent 2px 5px); }
   .sp-trim > i { position: absolute; top: 0; bottom: 0; background: rgba(12,13,16,.78); border: 1px dashed #6a6b72; }
   .sp-trim > i.a { left: 0; width: 15%; border-left: 0; } .sp-trim > i.b { right: 0; width: 11%; border-right: 0; }
-  .sp-trim > em { position: absolute; top: 0; bottom: 0; left: 15%; right: 11%; border: 2px solid #ff8a3d; border-radius: 6px; }
+  .sp-trim > em { position: absolute; top: 0; bottom: 0; left: 15%; right: 11%; border: 2px solid #c6ff3d; border-radius: 6px; }
 
   /* the free ad-supported app: a plain grey player, not any real brand's look */
   .scr { position: relative; overflow: hidden; background: #2a2a2c; color: #ededed; font: 400 13px/1.35 var(--font-text); display: flex; flex-direction: column; padding: 34px 20px 20px; }
@@ -147,7 +147,7 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
 
 
   /* the share card: a song as a picture */
-  .sp-shot { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 14px; background: linear-gradient(135deg, #3a1d0b, #c2410c); margin-bottom: 14px; }
+  .sp-shot { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 14px; background: linear-gradient(135deg, #3a1d0b, #4d7c0f); margin-bottom: 14px; }
   .sp-swatches { display: flex; gap: 10px; margin: 6px 0 14px; }
   .sp-swatches > i { width: 34px; height: 34px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 2px rgba(0,0,0,.15); }
   .sp-swatches > i.on { box-shadow: 0 0 0 2px #15161a, 0 0 0 4px #f3eee8; }
@@ -155,19 +155,19 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   .sp .sp__row.lift + .sp__row { border-top-color: transparent; }
   .grip { flex: none; width: 14px; height: 14px; color: #6f6b67; }
   .sp-field { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 12px; background: #24252b; color: #cfc9c3; font-size: 13px; margin-bottom: 12px; overflow: hidden; white-space: nowrap; }
-  .sp-dialog { background: #f3eee8; color: #1c1410; }
-  .sp-dialog small { color: #6b5d52; }
-  .sp-dialog .sp__row + .sp__row { border-top-color: rgba(28,20,16,.08); }
+  .sp-dialog { background: #f3eee8; color: #101014; }
+  .sp-dialog small { color: #5b5e6b; }
+  .sp-dialog .sp__row + .sp__row { border-top-color: rgba(16,16,20,.08); }
 
 
   /* the closing name across the wrap */
   .close--word .close__word { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.06em; color: #d9541a; }
 
   /* round 2: grounds, the photographs, bigger panels */
-  .band-ember { --bg: #ff8a3d; --surface: #ffa463; --ink: #1c1008; --muted: #4a2a14; --accent: #1c1008; --accent-ink: #ffe9d9;
-                --action: #1c1008; --action-ink: #ffe9d9; --card: #ffa463; --line: rgba(28,16,8,.16); --line-strong: rgba(28,16,8,.3);
+  .band-lime { --bg: #c6ff3d; --surface: #d9ff70; --ink: #101014; --muted: #2c3a10; --accent: #101014; --accent-ink: #f2ffd9;
+                --action: #101014; --action-ink: #f2ffd9; --card: #d9ff70; --line: rgba(16,16,20,.16); --line-strong: rgba(16,16,20,.3);
                 background: var(--bg); color: var(--ink); }
-  .how { color: #f7f1e8; --ink: #f7f1e8; --muted: #d8cfc6; background: #0c0d10; }
+  .how { color: #f4f5f7; --ink: #f4f5f7; --muted: #b9bcc7; background: #0c0d10; }
   .how > .layer { object-fit: cover; object-position: 50% 70%; }
   .how__veil { position: absolute; inset: 0; z-index: 0; background: linear-gradient(180deg, rgba(12,13,16,.92) 0%, rgba(12,13,16,.7) 45%, rgba(12,13,16,.55) 100%); }
 
@@ -183,7 +183,7 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   .drum__list { list-style: none; margin: 0; padding: 0; position: relative; perspective: 900px; }
   .drum__list li { position: absolute; left: 0; right: 0; top: 50%; text-align: center; font: 500 clamp(30px, 5.2vw, 76px)/1.05 var(--font-display); letter-spacing: -0.035em;
                    color: color-mix(in oklab, var(--ink) 34%, var(--bg)); transform-origin: 50% 50%; will-change: transform, opacity; }
-  .drum__list li.is-on { color: #e2611f; }
+  .drum__list li.is-on { color: #65a30d; }
   .drum__foot { display: flex; justify-content: space-between; align-items: baseline; font-size: var(--t-small); color: var(--muted); }
   .drum__count b, .drum__label { color: var(--ink); font-weight: 500; }
   /* before / after */
@@ -192,9 +192,9 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   .ba__steps li { padding: var(--s-4) 0 var(--s-4) var(--s-6); border-left: 2px solid var(--line); color: var(--muted); transition: color .3s, border-color .3s; }
   .ba__steps li b { display: block; font: 500 var(--t-card)/1.3 var(--font-display); }
   .ba__steps li span { display: block; opacity: 0; transition: opacity .35s; margin-top: 4px; }
-  .ba__steps li.is-on { color: var(--ink); border-color: #ff8a3d; }
+  .ba__steps li.is-on { color: var(--ink); border-color: #c6ff3d; }
   .ba__steps li.is-on span { opacity: 1; }
-  .ba__frame { position: relative; height: 100%; border-radius: var(--r-lg); background: radial-gradient(60% 55% at 50% 35%, rgba(255,138,61,.22), transparent 70%), #17181c; border: 1px solid rgba(255,255,255,.08); overflow: hidden; }
+  .ba__frame { position: relative; height: 100%; border-radius: var(--r-lg); background: radial-gradient(60% 55% at 50% 35%, rgba(198,255,61,.22), transparent 70%), #17181c; border: 1px solid rgba(255,255,255,.08); overflow: hidden; }
   .ba__phone { left: calc(50% - var(--dw) / 2); top: var(--s-7); --dw: 318px; }
   .ba__before > .scr { aspect-ratio: 540 / 1134; border-radius: 37px; }
   .ba__after { position: absolute; inset: 9px; width: calc(100% - 18px); height: calc(100% - 18px); object-fit: cover; border-radius: 37px; clip-path: circle(var(--r, 0%) at 50% 62%); will-change: clip-path; }
@@ -203,9 +203,9 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   .scr__sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 18px 26px; border-radius: 18px 18px 0 0; background: #f2f2f2; color: #1d1d1d; display: grid; gap: 10px; font-size: 14px; }
   .scr__field { height: 34px; border-radius: 8px; background: #dcdcdc; }
   .scr__go { height: 38px; border-radius: 99px; background: #6f6f6f; color: #fff; display: grid; place-items: center; font-weight: 600; }
-  .ba__pill { position: absolute; z-index: 7; left: var(--s-5); bottom: var(--s-5); padding: 6px 14px; border-radius: 99px; background: #ff8a3d; color: #1c1008; font: 500 14px/1.4 var(--font-text); }
-  .foot-glow { background: radial-gradient(70% 55% at 50% 100%, rgba(255,138,61,.45), transparent 70%), var(--bg); }
-  .foot-glow .close__word { color: transparent; background: linear-gradient(180deg, #fff1e6 0%, #ff8a3d 55%, #c2410c 100%); -webkit-background-clip: text; background-clip: text; }
+  .ba__pill { position: absolute; z-index: 7; left: var(--s-5); bottom: var(--s-5); padding: 6px 14px; border-radius: 99px; background: #c6ff3d; color: #101014; font: 500 14px/1.4 var(--font-text); }
+  .foot-glow { background: radial-gradient(70% 55% at 50% 100%, rgba(198,255,61,.45), transparent 70%), var(--bg); }
+  .foot-glow .close__word { color: transparent; background: linear-gradient(180deg, #f7ffe8 0%, #c6ff3d 55%, #4d7c0f 100%); -webkit-background-clip: text; background-clip: text; }
   /* panels fill in row by row when they reach the screen */
   html.js-fill .sp .sp__row { opacity: 0; transform: translateY(10px); transition: opacity .45s var(--ease), transform .45s var(--ease); transition-delay: calc(var(--i, 0) * 90ms); }
   html.js-fill .sp.is-in .sp__row { opacity: 1; transform: none; }
@@ -233,10 +233,10 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   .nav.is-glass .nav__bar { background: rgba(255, 250, 244, .62); border-color: rgba(28, 20, 16, .08);
               -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
               box-shadow: 0 8px 30px rgba(28, 20, 16, .10); }
-  .nav.is-dark { color: #f7f1e8; }
-  .nav.is-dark .nav__link, .nav.is-dark .nav__logo { color: #f7f1e8; }
+  .nav.is-dark { color: #f4f5f7; }
+  .nav.is-dark .nav__link, .nav.is-dark .nav__logo { color: #f4f5f7; }
   .nav.is-dark.is-glass .nav__bar { background: rgba(30, 24, 20, .55); border-color: rgba(255, 255, 255, .09); box-shadow: 0 8px 30px rgba(0, 0, 0, .35); }
-  .nav.is-dark .nav__toggle { color: #f7f1e8; border-color: rgba(255,255,255,.25); }
+  .nav.is-dark .nav__toggle { color: #f4f5f7; border-color: rgba(255,255,255,.25); }
   .nav.is-hidden:not(.is-open) { transform: translateY(calc(-100% - 8px)); }
   .nav.is-open .nav__bar { background: var(--bg); }
   .nav__actions .btn { height: 40px; }
@@ -260,19 +260,19 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
     .nav:not(.is-open) .nav__long { display: none; }
   }
 
-  /* round 4: fewer cream screens. Ember for the drum, peach for compare/playlists/questions, deep brown for offline */
-  .band-peach { --bg: #f7cfae; --surface: #fbe1cb; --card: #fbe1cb; --ink: #1c1410; --muted: #5d4232;
-                --line: rgba(28,20,16,.14); --line-strong: rgba(28,20,16,.26);
-                background: linear-gradient(180deg, #f9d9bd 0%, #f4bf95 100%); color: var(--ink); }
-  .band-brown { --bg: #2b1408; --surface: #3d1f10; --card: #3d1f10; --ink: #f8ebdf; --muted: #d9bfab; --accent: #ff8a3d; --accent-ink: #1c1008;
-                --action: #ff8a3d; --action-ink: #1c1008; --line: rgba(255,235,220,.14); --line-strong: rgba(255,235,220,.26);
+  /* neon lime for the drum, pale lime tint for compare/playlists/questions, deep black for offline */
+  .band-tint { --bg: #e6ffb8; --surface: #f2ffd9; --card: #f2ffd9; --ink: #101014; --muted: #4d5a2a;
+                --line: rgba(16,16,20,.14); --line-strong: rgba(16,16,20,.26);
+                background: linear-gradient(180deg, #eaffc9 0%, #d9ff8f 100%); color: var(--ink); }
+  .band-deep { --bg: #101014; --surface: #1b1c22; --card: #1b1c22; --ink: #f4f5f7; --muted: #d9bfab; --accent: #c6ff3d; --accent-ink: #101014;
+                --action: #c6ff3d; --action-ink: #101014; --line: rgba(255,235,220,.14); --line-strong: rgba(255,235,220,.26);
                 background: radial-gradient(70% 80% at 85% 40%, #5a2a10 0%, transparent 70%), var(--bg); color: var(--ink); }
-  .band-ember .drum__list li { color: rgba(28, 16, 8, .38); }
-  .band-ember .drum__list li.is-on { color: #fff8f2; }
-  .band-ember .drum__h, .band-ember .drum__foot { color: #4a2a14; }
-  .band-ember .drum__count b, .band-ember .drum__label { color: #1c1008; }
-  .band-peach .ba__steps li { border-color: rgba(28,20,16,.16); }
-  .band-peach .ba__steps li.is-on { border-color: #c2410c; }
+  .band-lime .drum__list li { color: rgba(28, 16, 8, .38); }
+  .band-lime .drum__list li.is-on { color: #fbfff2; }
+  .band-lime .drum__h, .band-lime .drum__foot { color: #2c3a10; }
+  .band-lime .drum__count b, .band-lime .drum__label { color: #101014; }
+  .band-tint .ba__steps li { border-color: rgba(16,16,20,.16); }
+  .band-tint .ba__steps li.is-on { border-color: #4d7c0f; }
   @media (max-width: 639px) {
     footer.closing, footer.closing > .wrap { height: auto !important; min-height: 0 !important; }
     footer.closing > .wrap { display: block; } footer.closing .close__word { margin: var(--s-6) 0 var(--s-7); padding-bottom: .08em; }
@@ -280,11 +280,11 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   /* the closing name spans the whole wrap, like the reference */
   @media (min-width: 640px) { .foot-glow .close__word { font-size: calc(min(100vw - 2 * var(--gut), var(--container)) * .312); line-height: .9; margin-bottom: var(--s-7); padding-bottom: .06em; } footer.closing, footer.closing > .wrap { height: auto !important; min-height: 100svh; } }
 
-  /* round 5: every app stage is a dark ember stage (no peach boxes, no muddy vignette) */
+  /* round 5: every app stage is a dark lime stage (no tint boxes, no muddy vignette) */
   .frame--lit.tour__frame {
     background-color: #120e0b !important;
     background-image:
-      radial-gradient(80% 62% at 50% 118%, rgba(255,138,61,.95) 0%, rgba(226,97,31,.45) 38%, rgba(194,65,12,0) 72%),
+      radial-gradient(80% 62% at 50% 118%, rgba(198,255,61,.95) 0%, rgba(226,97,31,.45) 38%, rgba(77,124,15,0) 72%),
       radial-gradient(55% 45% at 12% -5%, rgba(255,214,186,.10), transparent 70%),
       linear-gradient(180deg, #1e1713 0%, #110d0a 100%) !important;
   }
@@ -294,7 +294,7 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   .tour__frame > .device { filter: drop-shadow(0 30px 50px rgba(0,0,0,.55)); }
   .frame--lit.tour__frame {
     background-image:
-      radial-gradient(70% 48% at 50% 108%, rgba(255,170,110,1) 0%, rgba(255,120,40,.75) 30%, rgba(194,65,12,0) 70%),
+      radial-gradient(70% 48% at 50% 108%, rgba(255,170,110,1) 0%, rgba(255,120,40,.75) 30%, rgba(77,124,15,0) 70%),
       radial-gradient(120% 70% at 50% 120%, rgba(226,97,31,.35), transparent 70%),
       radial-gradient(55% 45% at 12% -5%, rgba(255,214,186,.10), transparent 70%),
       linear-gradient(180deg, #1e1713 0%, #110d0a 100%) !important;
@@ -305,29 +305,29 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
 
 
   /* round 7: the lyrics moment. Words light up as the page scrolls, like the app's word-by-word lyrics */
-  .lyr .pin__stage { background: radial-gradient(90% 70% at 80% 10%, #5a1d10 0%, transparent 60%), radial-gradient(80% 70% at 10% 100%, #3d1209 0%, transparent 60%), #160806; color: #fff4ea; }
+  .lyr .pin__stage { background: radial-gradient(90% 70% at 80% 10%, #2c3a10 0%, transparent 60%), radial-gradient(80% 70% at 10% 100%, #1a2408 0%, transparent 60%), #101014; color: #f7ffe8; }
   .lyr__glow { position: absolute; inset: auto -10% -30% -10%; height: 70%; background: radial-gradient(50% 60% at 50% 100%, rgba(255,120,40,.35), transparent 70%); pointer-events: none; }
   .lyr__wrap { position: relative; z-index: 1; display: grid; grid-template-rows: auto 1fr auto; height: 100%; }
   .lyr__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-6); flex-wrap: wrap; }
-  .lyr__head h2 { font-size: var(--t-h3); color: #fff4ea; margin: 0; }
+  .lyr__head h2 { font-size: var(--t-h3); color: #f7ffe8; margin: 0; }
   .lyr__head p { margin: 0; color: #d9b8a5; max-width: 460px; font-size: 15px; }
   .lyr__sheet { align-self: center; display: grid; gap: clamp(6px, 1.4vh, 16px); }
-  .lyr__line { margin: 0; font: 600 clamp(34px, 5.4vw, 84px)/1.08 var(--font-display); letter-spacing: -0.035em; color: rgba(255,244,234,.22);
+  .lyr__line { margin: 0; font: 600 clamp(34px, 5.4vw, 84px)/1.08 var(--font-display); letter-spacing: -0.035em; color: rgba(247,255,232,.22);
                transition: opacity .4s, transform .5s cubic-bezier(.2,.7,.2,1), filter .4s; transform-origin: 0 50%; }
   .lyr__line span { transition: color .18s, text-shadow .3s; }
-  .lyr__line.is-past { color: rgba(255,244,234,.38); }
-  .lyr__line.is-past span, .lyr__line span.on { color: #fff4ea; }
-  .lyr__line span.on { text-shadow: 0 0 28px rgba(255,138,61,.55); }
-  .lyr__line.is-past span { text-shadow: none; color: rgba(255,244,234,.42); }
+  .lyr__line.is-past { color: rgba(247,255,232,.38); }
+  .lyr__line.is-past span, .lyr__line span.on { color: #f7ffe8; }
+  .lyr__line span.on { text-shadow: 0 0 28px rgba(198,255,61,.55); }
+  .lyr__line.is-past span { text-shadow: none; color: rgba(247,255,232,.42); }
   .lyr__line:not(.is-now):not(.is-past) { filter: blur(1.5px); }
   .lyr__line.is-now { transform: scale(1.02); }
-  .lyr__now { display: inline-flex; align-items: center; gap: 12px; justify-self: start; padding: 10px 16px 10px 12px; border-radius: 16px; background: rgba(255,240,228,.08); box-shadow: 0 0 0 1px rgba(255,240,228,.12); margin-bottom: var(--s-4); }
+  .lyr__now { display: inline-flex; align-items: center; gap: 12px; justify-self: start; padding: 10px 16px 10px 12px; border-radius: 16px; background: rgba(240,255,214,.08); box-shadow: 0 0 0 1px rgba(240,255,214,.12); margin-bottom: var(--s-4); }
   .lyr__now b { display: block; font-weight: 500; } .lyr__now small { display: block; color: #d9b8a5; font-size: 12px; }
   .lyr__bars { display: inline-flex; gap: 3px; align-items: flex-end; height: 18px; }
-  .lyr__bars i { width: 4px; background: #ff8a3d; border-radius: 2px; animation: lyrb 1s ease-in-out infinite; }
+  .lyr__bars i { width: 4px; background: #c6ff3d; border-radius: 2px; animation: lyrb 1s ease-in-out infinite; }
   .lyr__bars i:nth-child(2) { animation-delay: -.3s; } .lyr__bars i:nth-child(3) { animation-delay: -.6s; }
   @keyframes lyrb { 0%, 100% { height: 5px; } 50% { height: 18px; } }
-  @media (prefers-reduced-motion: reduce) { .lyr__line, .lyr__line span { color: #fff4ea !important; filter: none !important; } .lyr__bars i { animation: none; height: 12px; } }
+  @media (prefers-reduced-motion: reduce) { .lyr__line, .lyr__line span { color: #f7ffe8 !important; filter: none !important; } .lyr__bars i { animation: none; height: 12px; } }
 
   /* round 7: a believable free-with-ads player (no real brand) */
   .scr.scr2 { padding: 12px 18px 18px; background: linear-gradient(180deg, #45464d 0%, #26272c 46%, #18181c 100%); font-size: 12px; gap: 0; }
@@ -370,16 +370,16 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   /* round 7: the flow, big and moving: pulses run from YouTube to your phone to MUVYN */
   .flow { position: relative; margin-top: clamp(40px, 8vh, 96px); display: grid; justify-items: center; gap: clamp(28px, 5vh, 56px); }
   .flow__row { display: grid; grid-template-columns: 1fr minmax(40px, 1fr) 1fr minmax(40px, 1fr) 1fr; align-items: center; width: 100%; }
-  .flow__node { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 22px 18px 20px; border-radius: 22px; color: #fff4ea;
+  .flow__node { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 22px 18px 20px; border-radius: 22px; color: #f7ffe8;
     background: rgba(24,16,11,.62); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3);
     box-shadow: 0 0 0 1px rgba(255,235,220,.14), 0 24px 60px rgba(0,0,0,.45); }
   .flow__node b { font: 500 clamp(17px, 1.5vw, 22px)/1.2 var(--font-display); letter-spacing: -0.01em; }
   .flow__node small { color: #d8c3b2; font-size: 13.5px; }
   .flow__ic { width: 72px; height: 72px; border-radius: 20px; display: grid; place-items: center; background: #fff; box-shadow: 0 10px 24px rgba(0,0,0,.3); margin-bottom: 8px; }
   .flow__ic img { width: 46px; height: auto; } .flow__node--app .flow__ic { background: none; box-shadow: 0 10px 30px rgba(255,120,40,.45); } .flow__node--app .flow__ic img { width: 72px; border-radius: 18px; }
-  .flow__node--app { box-shadow: 0 0 0 1px rgba(255,138,61,.55), 0 0 60px rgba(255,120,40,.3), 0 24px 60px rgba(0,0,0,.45); }
-  .flow__line { position: relative; height: 2px; margin: 0 -2px; background: linear-gradient(90deg, rgba(255,170,110,.25), rgba(255,138,61,.7), rgba(255,170,110,.25)); }
-  .flow__line i { position: absolute; top: 50%; left: 0; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #ffb27a; box-shadow: 0 0 12px 3px rgba(255,138,61,.8); animation: flowp 2.4s linear infinite; opacity: 0; }
+  .flow__node--app { box-shadow: 0 0 0 1px rgba(198,255,61,.55), 0 0 60px rgba(255,120,40,.3), 0 24px 60px rgba(0,0,0,.45); }
+  .flow__line { position: relative; height: 2px; margin: 0 -2px; background: linear-gradient(90deg, rgba(255,170,110,.25), rgba(198,255,61,.7), rgba(255,170,110,.25)); }
+  .flow__line i { position: absolute; top: 50%; left: 0; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #e2ff8f; box-shadow: 0 0 12px 3px rgba(198,255,61,.8); animation: flowp 2.4s linear infinite; opacity: 0; }
   .flow__line i:nth-child(2) { animation-delay: .8s; } .flow__line i:nth-child(3) { animation-delay: 1.6s; }
   .flow__line + .flow__node + .flow__line i { animation-delay: 1.2s; } .flow__line + .flow__node + .flow__line i:nth-child(2) { animation-delay: 2s; } .flow__line + .flow__node + .flow__line i:nth-child(3) { animation-delay: 2.8s; }
   @keyframes flowp { 0% { left: 0; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
@@ -387,7 +387,7 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
     .flow__row { grid-template-columns: 1fr; justify-items: center; }
     .flow__node { width: min(320px, 100%); padding: 16px; grid-template-columns: 56px 1fr; justify-items: start; text-align: left; column-gap: 14px; }
     .flow__node .flow__ic { grid-row: span 2; width: 56px; height: 56px; margin: 0; } .flow__node--app .flow__ic img { width: 56px; }
-    .flow__line { width: 2px; height: 40px; margin: -2px 0; background: linear-gradient(180deg, rgba(255,170,110,.25), rgba(255,138,61,.7), rgba(255,170,110,.25)); }
+    .flow__line { width: 2px; height: 40px; margin: -2px 0; background: linear-gradient(180deg, rgba(255,170,110,.25), rgba(198,255,61,.7), rgba(255,170,110,.25)); }
     .flow__line i { left: 50%; top: 0; margin: -4px 0 0 -4px; animation-name: flowv; }
     @keyframes flowv { 0% { top: 0; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
   }
@@ -395,19 +395,19 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
 
   /* round 7: questions open on a tap; the projects MUVYN stands on */
   .stands { list-style: none; margin: var(--s-6) 0 var(--s-5); padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .stands li { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; background: rgba(255,250,244,.55); box-shadow: 0 0 0 1px rgba(28,20,16,.08); }
+  .stands li { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; background: rgba(255,250,244,.55); box-shadow: 0 0 0 1px rgba(16,16,20,.08); }
   .stands img { width: 28px; height: 28px; object-fit: contain; flex: none; }
   .stands b { display: block; font-weight: 500; font-size: 15px; } .stands small { display: block; color: var(--muted); font-size: 13px; }
   .qas { display: grid; gap: 10px; align-content: start; }
-  .qa { border-radius: 18px; background: rgba(255,250,244,.55); box-shadow: 0 0 0 1px rgba(28,20,16,.08); transition: background .25s, box-shadow .25s; }
-  .qa[open] { background: #fffaf4; box-shadow: 0 0 0 1px rgba(28,20,16,.1), 0 18px 40px rgba(120,50,10,.12); }
+  .qa { border-radius: 18px; background: rgba(255,250,244,.55); box-shadow: 0 0 0 1px rgba(16,16,20,.08); transition: background .25s, box-shadow .25s; }
+  .qa[open] { background: #fbfff2; box-shadow: 0 0 0 1px rgba(16,16,20,.1), 0 18px 40px rgba(120,50,10,.12); }
   .qa summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 20px; font: 500 var(--t-card)/1.3 var(--font-display); }
   .qa summary::-webkit-details-marker { display: none; }
-  .qa summary:focus-visible { outline: 2px solid #c2410c; outline-offset: 2px; border-radius: 18px; }
-  .qa__pm { position: relative; flex: none; width: 28px; height: 28px; border-radius: 50%; background: rgba(28,20,16,.07); transition: transform .3s, background .25s; }
-  .qa__pm::before, .qa__pm::after { content: ""; position: absolute; left: 50%; top: 50%; width: 12px; height: 2px; margin: -1px 0 0 -6px; background: #1c1410; border-radius: 2px; }
+  .qa summary:focus-visible { outline: 2px solid #4d7c0f; outline-offset: 2px; border-radius: 18px; }
+  .qa__pm { position: relative; flex: none; width: 28px; height: 28px; border-radius: 50%; background: rgba(16,16,20,.07); transition: transform .3s, background .25s; }
+  .qa__pm::before, .qa__pm::after { content: ""; position: absolute; left: 50%; top: 50%; width: 12px; height: 2px; margin: -1px 0 0 -6px; background: #101014; border-radius: 2px; }
   .qa__pm::after { transform: rotate(90deg); transition: transform .3s; }
-  .qa[open] .qa__pm { background: #ff8a3d; } .qa[open] .qa__pm::after { transform: rotate(0); }
+  .qa[open] .qa__pm { background: #c6ff3d; } .qa[open] .qa__pm::after { transform: rotate(0); }
   .qa p { margin: 0; padding: 0 20px 20px; color: var(--muted); line-height: 1.55; }
   @supports (interpolate-size: allow-keywords) and selector(::details-content) {
     @media (prefers-reduced-motion: no-preference) {
@@ -417,7 +417,7 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
     }
   }
   /* the script fallback keeps [open] until the answer has folded away, so the icon turns back now */
-  .qa[open][data-closing] .qa__pm { background: rgba(28,20,16,.07); } .qa[open][data-closing] .qa__pm::after { transform: rotate(90deg); }
+  .qa[open][data-closing] .qa__pm { background: rgba(16,16,20,.07); } .qa[open][data-closing] .qa__pm::after { transform: rotate(90deg); }
   @media (prefers-reduced-motion: reduce) { .qa, .qa__pm, .qa__pm::after { transition: none; } }
   #faq .grid { align-items: start; }
   @media (max-width: 639px) { .stands { grid-template-columns: 1fr; } }
@@ -426,7 +426,7 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   .drum__foot { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-6); }
   .drum__cap { margin: 0; display: flex; align-items: baseline; gap: 14px; min-width: 0; }
   .drum__cap .drum__count { flex: none; font-variant-numeric: tabular-nums; min-width: 5.2em; }
-  .drum__cap .drum__label { font-size: 17px; color: #1c1008; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .drum__cap .drum__label { font-size: 17px; color: #101014; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   @media (min-width: 1024px) { .drum__foot { margin-right: clamp(260px, 24vw, 360px); } }
   @media (max-width: 639px) { .drum__foot { grid-template-columns: 1fr; } .drum__cap { flex-direction: column; gap: 4px; } .drum__cap .drum__label { white-space: normal; } }
   .drum__list li { font-style: normal !important; }
@@ -438,7 +438,7 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   .mix__list { list-style: none; margin: var(--s-7) 0 0; padding: 0; display: grid; }
   .mix__list li { padding: 18px 0; border-top: 1px solid rgba(255,235,220,.1); }
   .mix__list li:last-child { border-bottom: 1px solid rgba(255,235,220,.1); }
-  .mix__list h3 { font: 500 var(--t-card)/1.3 var(--font-display); margin: 0 0 4px; color: #fff4ea; } .mix__list p { margin: 0; color: #c9b6a7; font-size: 15px; }
+  .mix__list h3 { font: 500 var(--t-card)/1.3 var(--font-display); margin: 0 0 4px; color: #f7ffe8; } .mix__list p { margin: 0; color: #c9b6a7; font-size: 15px; }
   .mix__stage { position: relative; height: clamp(520px, 74vh, 700px); border-radius: 32px; overflow: hidden;
     background: radial-gradient(70% 55% at 50% 110%, rgba(255,150,80,.9), rgba(242,102,30,.45) 35%, transparent 70%), radial-gradient(60% 50% at 0% 0%, rgba(255,214,186,.08), transparent 70%), linear-gradient(180deg, #1e1713, #0f0b09);
     box-shadow: inset 0 0 0 1px rgba(255,236,222,.08); }
@@ -447,7 +447,7 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   .mix__p--fade { left: 4%; width: 46%; top: 50%; } .mix__p--loud { right: 4%; width: 44%; top: 47%; } .mix__p--trim { left: 27%; width: 46%; top: 72%; }
   .mix__p > .sp { font-size: 14px; }
   @media (max-width: 1023px) { .mix { grid-template-columns: 1fr; } .mix__stage { height: auto; padding: 20px; display: grid; gap: 16px; } .mix__p { position: static; width: auto !important; } }
-  /* playlists: each feature on the peach, no boxes, sides alternate */
+  /* playlists: each feature on the tint, no boxes, sides alternate */
   .zzsec.section { height: auto !important; }
   .zz { display: grid; gap: clamp(40px, 7vh, 88px); margin-top: clamp(40px, 7vh, 80px); }
   .zz__row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(32px, 6vw, 96px); align-items: center; }
@@ -456,16 +456,16 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   .zz__text p { margin: 0; font-size: 18px; line-height: 1.5; color: var(--muted); max-width: 440px; }
   .zz__ui { position: relative; display: grid; justify-items: center; }
   .zz__ui::before { content: ""; position: absolute; inset: 8% 10%; border-radius: 50%; background: radial-gradient(closest-side, rgba(242,102,30,.45), transparent); filter: blur(30px); z-index: 0; }
-  .zz__ui > .sp { position: relative; z-index: 1; width: min(440px, 100%); height: auto !important; font-size: 14px; box-shadow: 0 0 0 1px rgba(28,20,16,.1), 0 40px 80px rgba(90,30,0,.35) !important; }
+  .zz__ui > .sp { position: relative; z-index: 1; width: min(440px, 100%); height: auto !important; font-size: 14px; box-shadow: 0 0 0 1px rgba(16,16,20,.1), 0 40px 80px rgba(90,30,0,.35) !important; }
   @media (max-width: 767px) { .zz__row { grid-template-columns: 1fr; } .zz__row--flip .zz__text { order: 0; } }
   /* install: three steps on one line */
   .tlsec.section { height: auto !important; min-height: 100svh; }
   .tl__head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s-6); flex-wrap: wrap; }
   .tl { list-style: none; margin: clamp(48px, 9vh, 96px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 3vw, 48px); position: relative; }
-  .tl::before { content: ""; position: absolute; left: 0; right: 0; top: calc(var(--tl-ui, 210px) + 22px); height: 2px; background: linear-gradient(90deg, rgba(255,138,61,.1), #ff8a3d 50%, rgba(255,138,61,.1)); }
+  .tl::before { content: ""; position: absolute; left: 0; right: 0; top: calc(var(--tl-ui, 210px) + 22px); height: 2px; background: linear-gradient(90deg, rgba(198,255,61,.1), #c6ff3d 50%, rgba(198,255,61,.1)); }
   .tl__ui { height: var(--tl-ui, 210px); display: flex; align-items: flex-end; }
   .tl__ui > .sp { width: 100%; height: auto !important; font-size: 14px; box-shadow: 0 0 0 1px rgba(255,236,222,.12), 0 24px 60px rgba(0,0,0,.5) !important; }
-  .tl__dot { position: relative; z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; margin: 0 0 18px; border-radius: 50%; background: #ff8a3d; color: #1c1008; font-weight: 600; box-shadow: 0 0 0 6px rgba(255,138,61,.18), 0 0 30px rgba(255,138,61,.6); }
+  .tl__dot { position: relative; z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; margin: 0 0 18px; border-radius: 50%; background: #c6ff3d; color: #101014; font-weight: 600; box-shadow: 0 0 0 6px rgba(198,255,61,.18), 0 0 30px rgba(198,255,61,.6); }
   .tl__step h3 { font: 500 var(--t-card)/1.3 var(--font-display); margin: 0 0 6px; } .tl__step p { margin: 0; color: #c9b6a7; }
   .tl__step:first-child .tl__dot { margin-top: 0; }
   @media (max-width: 767px) { .tl { grid-template-columns: 1fr; } .tl::before { display: none; } .tl__ui { height: auto; } }
@@ -495,7 +495,7 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   .tl__ui > .sp { display: flex; flex-direction: column; justify-content: center; min-height: 190px; }
   .tlsec .tl { margin-top: clamp(56px, 10vh, 104px); }
   @media (max-width: 767px) { .tl__step { padding-left: 60px; position: relative; } .tl__dot { position: absolute; left: 0; top: 0; }
-    .tl::before { display: block !important; left: 21px !important; top: 22px !important; bottom: 60px; width: 2px !important; height: auto; background: linear-gradient(180deg, #ff8a3d, rgba(255,138,61,.15)) !important; }
+    .tl::before { display: block !important; left: 21px !important; top: 22px !important; bottom: 60px; width: 2px !important; height: auto; background: linear-gradient(180deg, #c6ff3d, rgba(198,255,61,.15)) !important; }
     .tl__step p { min-height: 0; } .tl__ui { margin-top: 18px; } }
   @media (min-width: 1024px) { .tlsec > .wrap { display: flex !important; flex-direction: column; justify-content: center; min-height: calc(100svh - var(--padt) - var(--padb)); } }
 
@@ -512,13 +512,13 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   .off__facts { list-style: none; margin: var(--s-7) 0 0; padding: 0; display: grid; gap: 0; max-width: 560px; }
   .off__facts li { display: grid; grid-template-columns: 170px 1fr; gap: 16px; padding: 18px 0; border-top: 1px solid rgba(255,235,220,.12); }
   .off__facts li:last-child { border-bottom: 1px solid rgba(255,235,220,.12); }
-  .off__facts b { font: 500 18px/1.35 var(--font-display); color: #ffb27a; } .off__facts span { color: #e7d0bf; }
+  .off__facts b { font: 500 18px/1.35 var(--font-display); color: #e2ff8f; } .off__facts span { color: #e7d0bf; }
   .off__phone { position: relative; justify-self: center; width: clamp(240px, 22vw, 320px); }
   .off__dev { border-radius: 44px; padding: 9px; background: linear-gradient(160deg, #4a3020, #120b07 40%); box-shadow: 0 0 0 1px rgba(255,235,220,.14), 0 50px 100px rgba(0,0,0,.55), 0 0 120px rgba(255,120,40,.22); }
   .off__dev img { display: block; width: 100%; height: auto; border-radius: 36px; }
-  .off__pill { position: absolute; z-index: 2; top: 0; transform: translateY(-40%); left: -18%; display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 99px; font-weight: 500; font-size: 15px; color: #1c1008;
-    background: #ffb27a; box-shadow: 0 16px 40px rgba(0,0,0,.4); }
-  .off__pill svg { width: 18px; height: 18px; fill: #1c1008; transform: rotate(45deg); }
+  .off__pill { position: absolute; z-index: 2; top: 0; transform: translateY(-40%); left: -18%; display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 99px; font-weight: 500; font-size: 15px; color: #101014;
+    background: #e2ff8f; box-shadow: 0 16px 40px rgba(0,0,0,.4); }
+  .off__pill svg { width: 18px; height: 18px; fill: #101014; transform: rotate(45deg); }
   @media (max-width: 1023px) { .off__wrap { grid-template-columns: 1fr; } .off__pill { left: -8%; } }
   @media (max-width: 639px) { .off__facts li { grid-template-columns: 1fr; gap: 4px; } .off__phone { width: 230px; } }
   @media (prefers-reduced-motion: reduce) { .off__plane { display: none; } }
@@ -527,8 +527,8 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   .tour__frame > .device[hidden] { display: block !important; opacity: 0; transform: translateY(10px) scale(.985); pointer-events: none; }
   .tour__frame > .device:not([hidden]) { opacity: 1; }
 
-  /* readable: white on this deeper ember is 3.3:1 for the big line, the dark caption 5.4:1 */
-  #drum.band-ember, #drum.band-ember .pin__stage { --bg: #e8601a; background: #e8601a !important; }
+  /* readable: white on this lime is 3.3:1 for the big line, the dark caption 5.4:1 */
+  #drum.band-lime, #drum.band-lime .pin__stage { --bg: #c6ff3d; background: #c6ff3d !important; }
   #drum .drum__list li { color: rgba(28, 12, 4, .34); }
   #drum .drum__h, #drum .drum__foot, #drum .drum__count { color: #2a1206 !important; }
   #drum .btn--secondary { background: rgba(28,12,4,.14) !important; color: #1c0c04 !important; border-color: transparent !important; }
@@ -541,7 +541,7 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
     .mix__p--fade, .mix__p--loud, .mix__p--trim { grid-column: 2 !important; }
   }
 
-  #drum .drum__list li.is-on { color: #fff8f2 !important; }
+  #drum .drum__list li.is-on { color: #fbfff2 !important; }
   .offsec > .wrap.off__wrap { display: grid !important; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr) !important; grid-template-rows: none !important; row-gap: 0 !important; height: auto !important; }
   @media (max-width: 1023px) { .offsec > .wrap.off__wrap { grid-template-columns: 1fr !important; row-gap: 48px !important; } }
   .off__sky path { stroke: rgba(255,190,140,.18); }
@@ -562,20 +562,20 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   /* sound: fluid equalizer + fade */
   .eqx { position: relative; flex: 1; min-height: 190px; margin: 2px -4px 10px; }
   .eqx__svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  .eqx__zero { stroke: rgba(255,236,222,.14); stroke-dasharray: 3 5; } .eqx__grid line { stroke: rgba(255,236,222,.06); } .eqx__bars rect { fill: #fff4ea; opacity: .09; }
+  .eqx__zero { stroke: rgba(255,236,222,.14); stroke-dasharray: 3 5; } .eqx__grid line { stroke: rgba(255,236,222,.06); } .eqx__bars rect { fill: #f7ffe8; opacity: .09; }
   .eqx__edge { fill: none; stroke: #ffc79e; stroke-width: 1.4; opacity: .8; }
-  .eqx__curve { fill: none; stroke: #fff4ea; stroke-width: 2.2; stroke-linecap: round; }
-  .eqx__cglow { fill: none; stroke: #ff8a3d; stroke-width: 6; opacity: .45; }
-  .eqx__nodes circle { fill: #1c1d22; stroke: #fff4ea; stroke-width: 2; }
-  .eqx__nodes circle.on { fill: #ff8a3d; stroke: #fff4ea; }
-  .eqx__nodes circle.ring { fill: none; stroke: #ff8a3d; stroke-width: 1.5; opacity: .5; }
+  .eqx__curve { fill: none; stroke: #f7ffe8; stroke-width: 2.2; stroke-linecap: round; }
+  .eqx__cglow { fill: none; stroke: #c6ff3d; stroke-width: 6; opacity: .45; }
+  .eqx__nodes circle { fill: #1c1d22; stroke: #f7ffe8; stroke-width: 2; }
+  .eqx__nodes circle.on { fill: #c6ff3d; stroke: #f7ffe8; }
+  .eqx__nodes circle.ring { fill: none; stroke: #c6ff3d; stroke-width: 1.5; opacity: .5; }
   .eqx__bands { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; color: #9d968f; font-size: 12px; }
   .eqx__bands b { display: block; color: #f3eee8; font-weight: 500; font-variant-numeric: tabular-nums; }
-  .eqx__bands .on b { color: #ff8a3d; }
+  .eqx__bands .on b { color: #c6ff3d; }
   .xf { margin: 8px 0 12px; }
   .xf__svg { display: block; width: 100%; height: 64px; overflow: visible; }
   .xf__bars rect { rx: 1.5; }
-  .xf__head { stroke: #fff4ea; stroke-width: 1.5; opacity: .9; }
+  .xf__head { stroke: #f7ffe8; stroke-width: 1.5; opacity: .9; }
   .xf__lab { display: flex; justify-content: space-between; margin-top: 10px; font-size: 12px; color: #c9c2bb; }
   .xf__lab > span { display: inline-flex; align-items: center; gap: 8px; transition: opacity .2s linear; }
   .xf__lab .cov { flex: none; }
@@ -590,7 +590,7 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
 .rot__facts { list-style: none; margin: var(--s-7) 0 0; padding: 0; max-width: 560px; }
 .rot__facts li { display: grid; grid-template-columns: 150px 1fr; gap: 16px; padding: 16px 0; border-top: 1px solid rgba(255,235,220,.12); }
 .rot__facts li:last-child { border-bottom: 1px solid rgba(255,235,220,.12); }
-.rot__facts b { font: 500 18px/1.35 var(--font-display); color: #ffb27a; } .rot__facts span { color: #e7d0bf; }
+.rot__facts b { font: 500 18px/1.35 var(--font-display); color: #e2ff8f; } .rot__facts span { color: #e7d0bf; }
 .rot__phones { position: relative; justify-self: center; width: min(100%, 560px); height: clamp(460px, 46vw, 640px); }
 .rot__dev { position: absolute; width: 50%; border-radius: 44px; padding: 9px; background: linear-gradient(160deg, #4a3020, #120b07 40%); box-shadow: 0 0 0 1px rgba(255,235,220,.14), 0 50px 100px rgba(0,0,0,.55); }
 .rot__dev img { display: block; width: 100%; height: auto; border-radius: 36px; }
@@ -601,7 +601,7 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
 /* new: backup */
 .bak__wrap { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: clamp(28px, 5vw, 80px); align-items: center; }
 .bak__text h2 { margin: 0 0 18px; }
-.bak__img { border-radius: 28px; overflow: hidden; box-shadow: 0 0 0 1px rgba(28,20,16,.12), 0 30px 70px rgba(60,30,10,.28); }
+.bak__img { border-radius: 28px; overflow: hidden; box-shadow: 0 0 0 1px rgba(16,16,20,.12), 0 30px 70px rgba(60,30,10,.28); }
 .bak__img img { display: block; width: 100%; height: auto; }
 @media (max-width: 1023px) { .bak__wrap { grid-template-columns: 1fr; } }
 /* new: two downloads */
@@ -610,9 +610,9 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
 /* round 2: small screens */
 /* the open menu: dark like the page, and it eases in */
 @media (max-width: 1023px) {
-  .nav.nav.is-open { color: #f7f1e8; background: #15100c; }
+  .nav.nav.is-open { color: #f4f5f7; background: #15100c; }
   .nav.nav.is-open .nav__bar { background: #15100c; border-color: rgba(255,235,220,.12); }
-  .nav.nav.is-open :is(.nav__logo, .nav__link, .nav__toggle) { color: #f7f1e8; }
+  .nav.nav.is-open :is(.nav__logo, .nav__link, .nav__toggle) { color: #f4f5f7; }
   .nav.nav.is-open .nav__toggle { border-color: rgba(255,235,220,.24); }
   .nav.is-open .nav__links, .nav.is-open .nav__actions { background: #15100c; }
   .nav.is-open .nav__item { border-bottom-color: rgba(255,235,220,.1); }
@@ -636,7 +636,7 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
   #compare .ba__steps { order: 2; margin: 22px 0 0; text-align: center; }
   #compare .ba__steps li { display: none; border: 0; padding: 0; }
   #compare .ba__steps li.is-on { display: block; }
-  #compare .ba__steps li.is-on::before { display: inline-block; margin-bottom: 10px; padding: 5px 14px; border-radius: 99px; background: #2b1d14; color: #f7f1e8; font: 500 13px/1.4 var(--font-text); }
+  #compare .ba__steps li.is-on::before { display: inline-block; margin-bottom: 10px; padding: 5px 14px; border-radius: 99px; background: #2b1d14; color: #f4f5f7; font: 500 13px/1.4 var(--font-text); }
   #compare .ba__steps li:nth-child(1).is-on::before { content: "Step 1 of 4"; } #compare .ba__steps li:nth-child(2).is-on::before { content: "Step 2 of 4"; }
   #compare .ba__steps li:nth-child(3).is-on::before { content: "Step 3 of 4"; } #compare .ba__steps li:nth-child(4).is-on::before { content: "Step 4 of 4"; }
   #compare .ba__steps li b { font-size: 20px; color: var(--ink); } #compare .ba__steps li span { opacity: 1; margin-top: 6px; }
@@ -656,7 +656,7 @@ html[data-ground="sand"] { --ground-bg: #f4c7a0; --ground-surface: #f9dcc1; --gr
 </style>
 <style>
 /* ---- hero: 3D phone (mockup) ---- */
-.hero.hero--vinyl { --ink: #fff4ea; position: relative; overflow: hidden; background: #0f0a09; color: #f8ebdf; min-height: 100svh; padding: 0; display: flex; flex-direction: column; justify-content: space-between; isolation: isolate; }
+.hero.hero--vinyl { --ink: #f7ffe8; position: relative; overflow: hidden; background: #0f0a09; color: #f4f5f7; min-height: 100svh; padding: 0; display: flex; flex-direction: column; justify-content: space-between; isolation: isolate; }
 .hv__light { position: absolute; inset: 0; z-index: -2; pointer-events: none;
   background: radial-gradient(60% 70% at 82% 40%, rgba(255,140,70,.28), transparent 70%), radial-gradient(40% 50% at 96% 30%, rgba(255,180,110,.20), transparent 70%), radial-gradient(70% 60% at 10% 100%, rgba(120,40,40,.28), transparent 70%), linear-gradient(180deg, #120c0b 0%, #0d0908 100%); }
 main > .hero.hero--vinyl > :is(.hv__wrap, .hv__stripwrap) { width: min(100% - 2 * (var(--gut) + 19px), var(--container)); margin-inline: auto; height: auto; flex: none; }
@@ -670,7 +670,7 @@ main > .hero.hero--vinyl > .hv__wrap { flex: 1 0 auto; display: grid; align-cont
 .hv__btns .btn { height: 56px; padding: 0 22px 0 18px; border-radius: 99px; font-size: 16px; gap: 12px; }
 .hv__btns .btn .dl__icon { width: 24px; height: 24px; }
 .hv__proof { margin: 16px 0 0; font-size: 13.5px; color: #c9b6a7; }
-.hv__proof a { color: #fff4ea; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255,244,234,.45); }
+.hv__proof a { color: #f7ffe8; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(247,255,232,.45); }
 .hv__proof a:hover { text-decoration-color: currentColor; }
 
 
@@ -700,7 +700,7 @@ main > .hero.hero--vinyl > .hv__wrap { display: block; }
 .hv__video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 70% 50%; }
 .hv__media::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #0f0a09 0%, rgba(15,10,9,.95) 30%, rgba(15,10,9,.72) 45%, rgba(15,10,9,.25) 62%, rgba(15,10,9,0) 76%), linear-gradient(0deg, #0f0a09 0%, rgba(15,10,9,0) 24%); }
 .hv__pause { position: absolute; z-index: 3; right: max(24px, calc((100% - var(--container)) / 2 + 19px)); bottom: 32px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,235,220,.25); background: rgba(24,17,14,.6); color: #f3e4d6; display: grid; place-items: center; cursor: pointer; transition: background-color .2s ease; }
-.hv__pause:hover { background: rgba(255,240,228,.14); } .hv__pause svg { width: 16px; height: 16px; } .hv__pause .i-play, .hv__pause[aria-pressed="true"] .i-pause { display: none; } .hv__pause[aria-pressed="true"] .i-play { display: block; }
+.hv__pause:hover { background: rgba(240,255,214,.14); } .hv__pause svg { width: 16px; height: 16px; } .hv__pause .i-play, .hv__pause[aria-pressed="true"] .i-pause { display: none; } .hv__pause[aria-pressed="true"] .i-play { display: block; }
 @media (prefers-reduced-motion: reduce) { .hv__video, .hv__pause { display: none; } .hv__media { background: url(media/hero-poster.jpg) 70% 50% / cover no-repeat; } }
 @media (max-width: 1279px) {
   .hero.hero--vinyl { display: flex; }
@@ -727,17 +727,17 @@ main > .hero.hero--vinyl > .hv__wrap { display: block; }
 /* the closing line, folded into the last screen with the download buttons */
   /* closing line */
   .closer { --c: var(--cp, 0); }
-  .closer .pin__stage { background: color-mix(in oklab, #0c0d10 calc(clamp(0, (var(--c) - .6) * 10, 1) * 100%), #f7f1e8); }
+  .closer .pin__stage { background: color-mix(in oklab, #0c0d10 calc(clamp(0, (var(--c) - .6) * 10, 1) * 100%), #f4f5f7); }
   .closer__wrap { display: flex; align-items: center; }
-  .closer__h { font-size: clamp(44px, 7.4vw, 112px); line-height: 1; letter-spacing: -0.045em; color: color-mix(in oklab, #f7f1e8 calc(clamp(0, (var(--c) - .6) * 10, 1) * 100%), #1c1410); }
+  .closer__h { font-size: clamp(44px, 7.4vw, 112px); line-height: 1; letter-spacing: -0.045em; color: color-mix(in oklab, #f4f5f7 calc(clamp(0, (var(--c) - .6) * 10, 1) * 100%), #101014); }
   .closer__h span { display: block; }
-  .closer__l2 { color: #e2611f; opacity: clamp(0, var(--c) * 2.2, 1); filter: blur(calc((1 - clamp(0, var(--c) * 2.2, 1)) * 14px)); transform: translateY(calc((1 - clamp(0, var(--c) * 2.2, 1)) * 60px)); }
-  .closer__glow { position: absolute; left: -10%; right: -10%; bottom: 0; height: calc(var(--c) * 90%); background: radial-gradient(50% 100% at 50% 100%, rgba(255,138,61,.75), rgba(226,97,31,.25) 55%, transparent 75%); pointer-events: none; }
+  .closer__l2 { color: #65a30d; opacity: clamp(0, var(--c) * 2.2, 1); filter: blur(calc((1 - clamp(0, var(--c) * 2.2, 1)) * 14px)); transform: translateY(calc((1 - clamp(0, var(--c) * 2.2, 1)) * 60px)); }
+  .closer__glow { position: absolute; left: -10%; right: -10%; bottom: 0; height: calc(var(--c) * 90%); background: radial-gradient(50% 100% at 50% 100%, rgba(198,255,61,.75), rgba(226,97,31,.25) 55%, transparent 75%); pointer-events: none; }
   @media (prefers-reduced-motion: reduce) {
-    .closer .pin__stage { background: #0c0d10; } .closer__h { color: #f7f1e8; } .closer__l2 { opacity: 1; filter: none; transform: none; }
+    .closer .pin__stage { background: #0c0d10; } .closer__h { color: #f4f5f7; } .closer__l2 { opacity: 1; filter: none; transform: none; }
   }
   /* no seam into the footer: the glow peaks above the edge and fades to the shared dark */
-  .closer__glow { bottom: 0; background: radial-gradient(48% 70% at 50% 78%, rgba(255,138,61,.72), rgba(226,97,31,.22) 55%, transparent 78%) !important;
+  .closer__glow { bottom: 0; background: radial-gradient(48% 70% at 50% 78%, rgba(198,255,61,.72), rgba(226,97,31,.22) 55%, transparent 78%) !important;
                   -webkit-mask: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%); mask: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%); }
   .closer .pin__stage::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 18%; pointer-events: none;
                   background: linear-gradient(to bottom, rgba(12,13,16,0), #0c0d10); opacity: clamp(0, (var(--c) - .55) * 3, 1); }
@@ -747,20 +747,20 @@ main > .hero.hero--vinyl > .hv__wrap { display: block; }
      the sun sinks back to an arc that carries on into the footer */
   .closer { --dark: #1a110b; }
   .closer { --rise: clamp(0, calc(var(--c) / .42), 1); --sink: clamp(0, calc((var(--c) - .52) / .3), 1); --night: clamp(0, calc((var(--c) - .47) * 1000), 1); --set: clamp(0, calc((var(--c) - .86) / .14), 1); }
-  .closer .pin__stage { background: color-mix(in srgb, var(--dark) calc(var(--night) * 100%), #f7f1e8) !important; }
+  .closer .pin__stage { background: color-mix(in srgb, var(--dark) calc(var(--night) * 100%), #f4f5f7) !important; }
   .closer .pin__stage::after { display: none !important; }
   .closer__glow { position: absolute; left: 50% !important; right: auto !important; bottom: auto !important; width: 260vmax; height: 260vmax !important; border-radius: 50%;
     top: 100svh; transform: translate(-50%, calc(-50% + (135 - var(--rise) * 175 + var(--sink) * 148 + var(--set) * 30) * 1vmax));
     background: radial-gradient(closest-side, #f0601a 0%, #f2661e 70%, rgba(242,102,30,.55) 84%, rgba(242,102,30,0) 100%) !important;
     -webkit-mask: none !important; mask: none !important; will-change: transform; z-index: 0; }
   .closer__wrap { justify-content: center; position: relative; z-index: 1; }
-  .closer__h { text-align: center; font-size: clamp(46px, 7.6vw, 124px) !important; color: #1c1410 !important; }
+  .closer__h { text-align: center; font-size: clamp(46px, 7.6vw, 124px) !important; color: #101014 !important; }
   .closer__l1 { opacity: calc(1 - clamp(0, calc((var(--c) - .55) / .12), 1)); }
-  .closer__l2 { color: #fff8f2 !important; opacity: calc(.5 + .5 * clamp(0, calc(var(--c) / .34), 1)) !important;
+  .closer__l2 { color: #fbfff2 !important; opacity: calc(.5 + .5 * clamp(0, calc(var(--c) / .34), 1)) !important;
     filter: blur(calc((1 - clamp(0, calc(var(--c) / .34), 1)) * 16px)) !important; transform: none !important; }
   @media (prefers-reduced-motion: reduce) {
     .closer .pin__stage { background: var(--dark) !important; } .closer__glow { transform: translate(-50%, calc(-50% + 108vmax)); }
-    .closer__h { color: #fff8f2 !important; } .closer__l1 { opacity: 1; } .closer__l2 { opacity: 1 !important; filter: none !important; }
+    .closer__h { color: #fbfff2 !important; } .closer__l1 { opacity: 1; } .closer__l2 { opacity: 1 !important; filter: none !important; }
   }
 /* footer small text: light enough to read on the orange glow at the bottom (4.5:1 or more) */
 footer.closing .footer__legal, footer.closing .footer__legal .credits { color: #fffaf5; }
@@ -771,7 +771,7 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
 
 /* polish pass */
 /* the backup band picks up the colour the playlists band ends on, so there is no seam between them */
-.baksec.band-peach { background: linear-gradient(180deg, #f4bf95 0%, #f9d9bd 100%); }
+.baksec.band-tint { background: linear-gradient(180deg, #d9ff8f 0%, #eaffc9 100%); }
 /* split-column headings: the grey second sentence starts its own line, so neither sentence breaks mid-thought */
 :is(#tour-h, #rotation-h) .muted { display: block; }
 /* touch: footer links, tabs and the disclaimer link at least 44px tall */
@@ -803,7 +803,7 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
 <header class="nav nav--centre">
   <div class="wrap nav__bar">
     <a class="skip" href="#tour">Skip to the tour</a>
-    <a class="nav__logo" href="#top"><img src="img/logo.svg" alt="" width="28" height="28">MUVYN</a>
+    <a class="nav__logo" href="#top"><img src="img/logo.png" alt="" width="28" height="28">MUVYN</a>
     <nav class="nav__links" aria-label="Main">
       <div class="nav__item"><a class="nav__link" href="#tour">Tour</a></div>
       <div class="nav__item"><a class="nav__link" href="#drum">Features</a></div>
@@ -831,7 +831,7 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
     <div class="wrap hv__wrap">
       <div class="hv__copy">
         <h1 id="hero-h" class="hv__h">Ads are for<br>someone else.<br><span>Music for your ears.</span></h1>
-        <p class="hv__lead">An ad-free music player. Search any song on YouTube and play it, with no account.</p>
+        <p class="hv__lead"><b>Move with Music.</b> An ad-free music player for Android. Search any song on YouTube and play it, with no account.</p>
         <div class="btn-row hv__btns">
           <a class="btn btn--primary" href="download/">Download</a>
         </div>
@@ -875,11 +875,11 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
   </section>
 
 
-  <section class="pin band-ember" id="drum" aria-labelledby="drum-h" data-pin="drum" style="--pin-h: 200vh">
+  <section class="pin band-lime" id="drum" aria-labelledby="drum-h" data-pin="drum" style="--pin-h: 200vh">
     <div class="pin__stage">
       <div class="wrap pin__wrap drum">
         <h2 id="drum-h" class="drum__h">From the first song to the last one at night</h2>
-        <ol class="drum__list"><li data-screen="home" data-label="No sign-up, no account, nothing to fill in.">Open it, press play</li><li data-screen="nowplaying" data-label="Every song plays to its last second.">No ad breaks in</li><li data-screen="queue" data-label="Ten skips in a row is fine.">Skip all you want</li><li data-screen="nowplaying" data-label="Smart trim skips the chat in music videos.">The talking gets cut</li><li data-screen="lyrics" data-label="Lyrics light up as they’re sung.">Sing along, word by word</li><li data-screen="playlists" data-label="Paste a public playlist link.">Bring your Spotify lists</li><li data-screen="nowplaying" data-label="Lock screen controls and a home screen widget.">Screen off, still playing</li><li data-screen="saved" data-label="Saved songs play without internet.">Works on a plane</li></ol>
+        <ol class="drum__list"><li data-screen="home" data-label="No sign-up, no account, nothing to fill in.">Open it, press play</li><li data-screen="nowplaying" data-label="Every song plays to its last second.">No ad breaks in</li><li data-screen="queue" data-label="Ten skips in a row is fine.">Skip all you want</li><li data-screen="nowplaying" data-label="Smart trim skips the chat in music videos.">The talking gets cut</li><li data-screen="lyrics" data-label="Lyrics light up as they’re sung, translated automatically into your language.">Sing along, word by word</li><li data-screen="playlists" data-label="Paste a public playlist link.">Bring your Spotify lists</li><li data-screen="nowplaying" data-label="Lock screen controls and a home screen widget.">Screen off, still playing</li><li data-screen="saved" data-label="Saved songs play without internet.">Works on a plane</li></ol>
         <div class="drum__phone" aria-hidden="true"><img src="img/nowplaying.webp" alt="" loading="lazy" data-screen="nowplaying" class="on"><img src="img/queue.webp" alt="" loading="lazy" data-screen="queue"><img src="img/home.webp" alt="" loading="lazy" data-screen="home"><img src="img/lyrics.webp" alt="" loading="lazy" data-screen="lyrics"><img src="img/saved.webp" alt="" loading="lazy" data-screen="saved"><img src="img/playlists.webp" alt="" loading="lazy" data-screen="playlists"></div>
         <div class="drum__foot"><p class="drum__cap"><span class="drum__count"><b>1</b> of 8</span><span class="drum__label">No sign-up, no account, nothing to fill in.</span></p><a class="btn btn--secondary" href="#install">How to install</a></div>
       </div>
@@ -901,13 +901,13 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
           <div class="flow__line" aria-hidden="true"><i></i><i></i><i></i></div>
           <div class="flow__node"><span class="flow__ic"><img src="assets/icons/newpipe.svg" alt="" width="36" height="36"></span><b>NewPipe Extractor</b><small>reads them, on your phone</small></div>
           <div class="flow__line" aria-hidden="true"><i></i><i></i><i></i></div>
-          <div class="flow__node flow__node--app"><span class="flow__ic"><img src="img/logo.svg" alt="" width="44" height="44"></span><b>MUVYN</b><small>plays them</small></div>
+          <div class="flow__node flow__node--app"><span class="flow__ic"><img src="img/logo.png" alt="" width="44" height="44"></span><b>MUVYN</b><small>plays them</small></div>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="pin band-peach" id="compare" aria-labelledby="compare-h" data-pin="compare" style="--pin-h: 320vh">
+  <section class="pin band-tint" id="compare" aria-labelledby="compare-h" data-pin="compare" style="--pin-h: 320vh">
     <div class="pin__stage">
       <div class="wrap pin__wrap">
         <div class="grid grid--top ba">
@@ -983,7 +983,7 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
       <div class="wrap pin__wrap lyr__wrap">
         <div class="lyr__head">
           <h2 id="lyrics-h">Lyrics that light up as they’re sung</h2>
-          <p>Word by word when BetterLyrics has the song, line by line from LRCLIB when it doesn’t.</p>
+          <p>Word by word when BetterLyrics has the song, line by line from LRCLIB when it doesn’t. Foreign lyrics are translated automatically into your language, shown under each line in your accent colour. Tap the artist’s name while a song plays to open their page.</p>
         </div>
         <div class="lyr__sheet" aria-label="Lyrics of Amazing Grace lighting up word by word"><p class="lyr__line"><span>Amazing</span> <span>grace,</span> <span>how</span> <span>sweet</span> <span>the</span> <span>sound</span></p><p class="lyr__line"><span>That</span> <span>saved</span> <span>a</span> <span>wretch</span> <span>like</span> <span>me</span></p><p class="lyr__line"><span>I</span> <span>once</span> <span>was</span> <span>lost,</span> <span>but</span> <span>now</span> <span>am</span> <span>found</span></p><p class="lyr__line"><span>Was</span> <span>blind,</span> <span>but</span> <span>now</span> <span>I</span> <span>see</span></p></div>
         <div class="lyr__now" aria-hidden="true"><span class="lyr__bars"><i></i><i></i><i></i></span><span><b>Amazing Grace</b><small>Traditional · public domain</small></span></div>
@@ -1002,7 +1002,7 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
           <div class="mix__p mix__p--eq"><div class="ui sp">
                   <div class="sp__head"><span>Equalizer</span><span class="sp-tog on"></span></div>
                   <div class="sp-pills" style="margin-bottom:14px"><span class="sp-pill">Normal</span><span class="sp-pill">Pop</span><span class="sp-pill">Rock</span><span class="sp-pill on">Your mix</span></div>
-                  <div class="eqx"><svg class="eqx__svg" aria-hidden="true"><defs><linearGradient id="eqxg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a3d" stop-opacity=".38"/><stop offset=".5" stop-color="#ff8a3d" stop-opacity=".12"/><stop offset="1" stop-color="#ff8a3d" stop-opacity="0"/></linearGradient><linearGradient id="eqxg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a1f" stop-opacity=".45"/><stop offset=".7" stop-color="#ff5a1f" stop-opacity="0"/></linearGradient><filter id="eqxglow" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="4"/></filter></defs><line class="eqx__zero"/><g class="eqx__grid"></g><g class="eqx__bars"></g><path class="eqx__s1" fill="url(#eqxg)"/><path class="eqx__cglow" filter="url(#eqxglow)"/><path class="eqx__curve"/><g class="eqx__nodes"></g></svg></div>
+                  <div class="eqx"><svg class="eqx__svg" aria-hidden="true"><defs><linearGradient id="eqxg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c6ff3d" stop-opacity=".38"/><stop offset=".5" stop-color="#c6ff3d" stop-opacity=".12"/><stop offset="1" stop-color="#c6ff3d" stop-opacity="0"/></linearGradient><linearGradient id="eqxg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a1f" stop-opacity=".45"/><stop offset=".7" stop-color="#ff5a1f" stop-opacity="0"/></linearGradient><filter id="eqxglow" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="4"/></filter></defs><line class="eqx__zero"/><g class="eqx__grid"></g><g class="eqx__bars"></g><path class="eqx__s1" fill="url(#eqxg)"/><path class="eqx__cglow" filter="url(#eqxglow)"/><path class="eqx__curve"/><g class="eqx__nodes"></g></svg></div>
                   <div class="eqx__bands"><div><b>+4</b>60 Hz</div><div><b>+2</b>230 Hz</div><div><b>0</b>910 Hz</div><div><b>+1</b>3.6 kHz</div><div><b>+3</b>14 kHz</div></div>
                 </div></div>
           <div class="mix__p mix__p--fade"><div class="ui sp">
@@ -1028,17 +1028,17 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
     </div>
   </section>
 
-  <section class="section band-brown offsec" id="offline" aria-labelledby="offline-h">
+  <section class="section band-deep offsec" id="offline" aria-labelledby="offline-h">
     <svg class="off__sky" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
       <defs>
-        <linearGradient id="offtrail" gradientUnits="userSpaceOnUse" x1="-150" y1="0" x2="-14" y2="0"><stop offset="0" stop-color="#ffb27a" stop-opacity="0"/><stop offset="1" stop-color="#ffd2b0" stop-opacity=".7"/></linearGradient>
-        <filter id="offglow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6" result="b"/><feFlood flood-color="#ff8a3d" flood-opacity=".7"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        <linearGradient id="offtrail" gradientUnits="userSpaceOnUse" x1="-150" y1="0" x2="-14" y2="0"><stop offset="0" stop-color="#e2ff8f" stop-opacity="0"/><stop offset="1" stop-color="#ffd2b0" stop-opacity=".7"/></linearGradient>
+        <filter id="offglow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6" result="b"/><feFlood flood-color="#c6ff3d" flood-opacity=".7"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
       </defs>
       <path id="offpath" d="M-80 190 C 300 40, 620 150, 900 95 S 1300 20, 1520 120" fill="none" stroke="rgba(255,190,140,.28)" stroke-width="2" stroke-dasharray="2 12" stroke-linecap="round"/>
       
       <g class="off__trailg"></g>
       <g class="off__plane">
-        <g transform="rotate(90) scale(1.7) translate(-12 -12)" filter="url(#offglow)"><path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" fill="#fff1e6"/></g></g>
+        <g transform="rotate(90) scale(1.7) translate(-12 -12)" filter="url(#offglow)"><path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" fill="#f7ffe8"/></g></g>
     </svg>
     <div class="wrap off__wrap">
       <div class="off__text">
@@ -1057,7 +1057,7 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
     </div>
   </section>
 
-  <section class="section band-peach zzsec" id="playlists" aria-labelledby="playlists-h">
+  <section class="section band-tint zzsec" id="playlists" aria-labelledby="playlists-h">
     <div class="wrap">
       <h2 id="playlists-h">Playlists and the queue. <span class="muted">The parts you touch every day.</span></h2>
       <div class="zz"><div class="zz__row"><div class="zz__text"><h3>Brings in a Spotify playlist</h3><p>Paste the link of a public Spotify playlist and its songs arrive as a new playlist in the app.</p></div><div class="zz__ui" aria-hidden="true"><div class="ui sp">
@@ -1073,24 +1073,24 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
                   <div class="sp__row"><span class="cov" style="--img:url(img/covers/goldenhour.webp);"></span><div><b>golden hour</b><small>JVKE</small></div><svg class="grip" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 4h10M2 7h10M2 10h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div>
                   <div class="sp__row"><span class="cov" style="--img:url(img/covers/heatwaves.webp);"></span><div><b>Heat Waves</b><small>Glass Animals</small></div><svg class="grip" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 4h10M2 7h10M2 10h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div>
                 </div></div></div><div class="zz__row"><div class="zz__text"><h3>Shares a song as a picture</h3><p>Send a song or a whole playlist to a friend as a link, a plain list or a picture.</p></div><div class="zz__ui" aria-hidden="true"><div class="ui sp">
-                <div class="sp-shot"><span class="cov" style="--img:url(img/covers/levitating.webp);--sz:56"></span><div><b style="font-size:15px">Levitating</b><small style="color:#fff8f2">Dua Lipa · on MUVYN</small></div></div>
+                <div class="sp-shot"><span class="cov" style="--img:url(img/covers/levitating.webp);--sz:56"></span><div><b style="font-size:15px">Levitating</b><small style="color:#fbfff2">Dua Lipa · on MUVYN</small></div></div>
                 <div class="sp-pills"><span class="sp-pill">Link</span><span class="sp-pill">List</span><span class="sp-pill on">Picture</span></div>
                 <div class="sp__row" style="margin-top:8px"><div><b>Send to</b><small>Pick an app on your phone</small></div><span class="sp-btn">Share</span></div>
               </div></div></div><div class="zz__row zz__row--flip"><div class="zz__text"><h3>Takes your wallpaper’s colour</h3><p>Light, dark or the phone’s setting, pure black, and any accent colour, your wallpaper’s included. Playlist and artist names can take one of 8 lettering styles or a logo.</p></div><div class="zz__ui" aria-hidden="true"><div class="ui sp">
                 <div class="sp__head"><span>Look</span></div>
                 <div class="sp-pills"><span class="sp-pill">Light</span><span class="sp-pill on">Dark</span><span class="sp-pill">Follow phone</span></div>
-                <div class="sp-swatches" aria-hidden="true"><i class="on" style="--c:#ff8a3d"></i><i style="--c:#5b8def"></i><i style="--c:#e05d8c"></i><i style="--c:#45b07c"></i><i style="--c:#e8c547"></i></div>
+                <div class="sp-swatches" aria-hidden="true"><i class="on" style="--c:#c6ff3d"></i><i style="--c:#5b8def"></i><i style="--c:#e05d8c"></i><i style="--c:#45b07c"></i><i style="--c:#e8c547"></i></div>
                 <div class="sp__row"><div><b>Pure black</b><small>For OLED screens</small></div><span class="sp-tog on ink"></span></div>
                 <div class="sp__row"><div><b>Wallpaper colour</b><small>Matches your home screen</small></div><span class="sp-tog"></span></div>
               </div></div></div></div>
     </div>
   </section>
 
-  <section class="section band-peach baksec" id="backup" aria-labelledby="backup-h">
+  <section class="section band-tint baksec" id="backup" aria-labelledby="backup-h">
     <div class="wrap bak__wrap">
       <div class="bak__text">
-        <h2 id="backup-h">New phone or new computer? Take it all with you.</h2>
-        <p class="t-lead">Your playlists, saved songs, history and settings go into one file. Restore it on a new phone, after a reinstall, or on your computer. The song files aren't in it; saved songs download again.</p>
+        <h2 id="backup-h">New phone? Take it all with you.</h2>
+        <p class="t-lead">Your playlists, saved songs, history and settings go into one file. Restore it on a new phone or after a reinstall. The song files aren't in it; saved songs download again.</p>
       </div>
       <div class="bak__img"><img src="img/backup-crop.webp" alt="MUVYN's Backup settings with Save backup and Restore backup" loading="lazy" width="900" height="441"></div>
     </div>
@@ -1101,21 +1101,21 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
       <div class="tl__head"><h2 id="install-h">Install it on your phone in 3 steps. <span class="muted">No Play Store, no account.</span></h2></div>
       <ol class="tl"><li class="tl__step"><span class="tl__dot">1</span><h3>Get the newest file</h3><p>On your phone, open GitHub Releases and download the newest MUVYN APK.</p><div class="tl__ui" aria-hidden="true"><div class="ui sp sp-dialog">
                 <div class="sp__head"><span>Releases</span><span class="sp-chip">Latest</span></div>
-                <div class="sp__row"><img src="img/logo.svg" alt="" width="36" height="36" loading="lazy" style="border-radius:9px"><div><b>muvyn-<span data-ver>1.3.0</span>.apk</b><small>Android 7 or newer</small></div></div>
+                <div class="sp__row"><img src="img/logo.png" alt="" width="36" height="36" loading="lazy" style="border-radius:9px"><div><b>muvyn-<span data-ver>0.1.2</span>.apk</b><small>Android 7 or newer</small></div></div>
                 <div class="sp__row"><div><b>Source code</b><small>GPL-3.0</small></div></div>
               </div></div></li><li class="tl__step"><span class="tl__dot">2</span><h3>Allow the install once</h3><p>Open the file. Android asks whether your browser may install apps. Say yes once.</p><div class="tl__ui" aria-hidden="true"><div class="ui sp sp-dialog">
                 <div class="sp__head"><span>Install unknown apps</span></div>
                 <div class="sp__row"><div><b>Allow from this source</b><small>Your browser</small></div><span class="sp-tog on"></span></div>
                 <div class="sp__row"><div><b>MUVYN</b><small>Do you want to install this app?</small></div></div>
               </div></div></li><li class="tl__step"><span class="tl__dot">3</span><h3>Let it update itself</h3><p>The app tells you when a new version is out and installs it. Your songs and playlists stay.</p><div class="tl__ui" aria-hidden="true"><div class="ui sp">
-                <div class="sp__row" style="padding-top:0"><img src="img/logo.svg" alt="" width="36" height="36" loading="lazy" style="border-radius:9px"><div><b>A new version is out</b><small>Your songs and playlists stay</small></div></div>
+                <div class="sp__row" style="padding-top:0"><img src="img/logo.png" alt="" width="36" height="36" loading="lazy" style="border-radius:9px"><div><b>A new version is out</b><small>Your songs and playlists stay</small></div></div>
                 <div class="sp__row" style="justify-content:flex-end;gap:8px"><span class="sp-btn ghost">Later</span><span class="sp-btn">Update</span></div>
               </div></div></li></ol>
       <p class="tl__safe">Is it safe to install a file from GitHub? <a href="#faq-safe">How every release is signed</a></p>
     </div>
   </section>
 
-  <section class="section band-peach" id="faq" aria-labelledby="faq-h">
+  <section class="section band-tint" id="faq" aria-labelledby="faq-h">
     <div class="wrap">
       <div class="grid grid--top">
         <div class="span-6 stack-5">
@@ -1155,7 +1155,7 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
   <div class="wrap">
     <div class="closing__cta close--word">
       <div class="section-head--split">
-        <div><h2 id="close-h">Put MUVYN on your phone</h2><p class="t-lead">Free. Android 7 and newer, version <span data-ver>1.3.0</span>.</p></div>
+        <div><h2 id="close-h">Put MUVYN on your phone</h2><p class="t-lead">Free. Android 7 and newer, version <span data-ver>0.1.2</span>.</p></div>
         <div class="btn-row">
         <a class="btn btn--primary" href="download/">Download</a>
         </div>
@@ -1165,8 +1165,8 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
     <div class="closing__links">
       <div class="grid">
         <div class="span-4 stack-4">
-          <a class="nav__logo" href="#top"><img src="img/logo.svg" alt="" width="28" height="28" loading="lazy">MUVYN</a>
-          <p class="footer__lede">Music for your ears.</p>
+          <a class="nav__logo" href="#top"><img src="img/logo.png" alt="" width="28" height="28" loading="lazy">MUVYN</a>
+          <p class="footer__lede">Move with Music.</p>
         </div>
         <div class="span-2 footer__col"><h4>Tour</h4><ul><li><a href="#tour">Screens</a></li><li><a href="#compare">Before and after</a></li></ul></div>
         <div class="span-2 footer__col"><h4>Features</h4><ul><li><a href="#rotation">Your rotation</a></li><li><a href="#lyrics">Lyrics</a></li><li><a href="#sound">Sound</a></li><li><a href="#offline">Offline</a></li><li><a href="#playlists">Playlists</a></li><li><a href="#backup">Backup</a></li></ul></div>
@@ -1177,6 +1177,8 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
         <span>&copy; 2026 MUVYN &nbsp; <a href="https://github.com/volvasight/muvyn/blob/main/LICENSE">GPL-3.0 license</a> &nbsp; <a href="privacy/">Privacy</a> &nbsp; <a href="terms/">Terms</a></span>
         <div class="socials"></div>
         <span>Not affiliated with YouTube, Google or Spotify.</span>
+        <span class="credits">A fork of Alnyz's open-source music player, free software under GPL-3.0.</span>
+        <span class="credits" style="display:inline-flex;align-items:center;gap:8px">by <img src="img/abah_wae_profile.jpg" alt="" width="28" height="28" loading="lazy" style="border-radius:50%;object-fit:cover"> abah_wae</span>
         <span class="credits">Concert photo by <a href="https://commons.wikimedia.org/wiki/File:A_large_crowd_enjoys_a_music_concert_illuminated_by_colorful_lights_and_a_stunning_stage_display.jpg">Shixart1985</a>, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>, cropped</span>
       </div>
     </div>
@@ -1412,7 +1414,7 @@ document.querySelectorAll('a[href="#faq-safe"]').forEach(a => a.addEventListener
       const bw = W / N;
       bars.forEach((r, i) => { const x = (i + .5) / N, h = Math.max(2, seed[i] * env(x) * (H - 4) * (.85 + .15 * Math.sin(t * 6 + i)));
         r.setAttribute('x', i * bw + bw * .2); r.setAttribute('width', bw * .6); r.setAttribute('y', (H - h) / 2); r.setAttribute('height', h);
-        r.setAttribute('fill', x < c ? '#8d8781' : '#ff8a3d'); r.setAttribute('opacity', x < ph ? 1 : .45); });
+        r.setAttribute('fill', x < c ? '#8d8781' : '#c6ff3d'); r.setAttribute('opacity', x < ph ? 1 : .45); });
       const hx = Math.min(Math.max(ph, 0), 1) * W; head.setAttribute('x1', hx); head.setAttribute('x2', hx); head.setAttribute('y1', -4); head.setAttribute('y2', H + 4);
       la.style.opacity = ph < c ? .5 + .5 * env(Math.max(ph, 0)) : .5; lb.style.opacity = ph > c ? .5 + .5 * env(Math.min(ph, 1)) : .5;
     });
