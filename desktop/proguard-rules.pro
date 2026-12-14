@@ -3,7 +3,7 @@
 -dontoptimize
 
 # The app's own code stays whole (it is small, and Room and the media keys find parts of it by name)
--keep class id.volvasight.muvyn.** { *; }
+-keep class com.volvasight.muvyn.** { *; }
 
 # NewPipe reads YouTube with reflection and runs YouTube's player script in Rhino; protobuf-lite reads its fields by name
 -keep class org.schabi.newpipe.** { *; }

@@ -9,7 +9,7 @@ import org.objectweb.asm.Opcodes
 /**
  * The YouTube reader (NewPipe) calls URLEncoder.encode / URLDecoder.decode with a Charset, which Android only has from
  * version 13 and the build tool does not cover. On older phones that crashed every search. This points those two calls
- * at [id.volvasight.muvyn.Compat], which does the same with the charset's name.
+ * at [com.volvasight.muvyn.Compat], which does the same with the charset's name.
  */
 abstract class OldAndroidCompat : AsmClassVisitorFactory<InstrumentationParameters.None> {
     override fun isInstrumentable(classData: ClassData) = classData.className.startsWith("org.schabi.newpipe.")

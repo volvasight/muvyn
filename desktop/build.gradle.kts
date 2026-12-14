@@ -73,7 +73,7 @@ configurations.matching { it.name == "runtimeClasspath" || it.name == "testRunti
 
 compose.desktop {
     application {
-        mainClass = "id.volvasight.muvyn.desktop.MainKt"
+        mainClass = "com.volvasight.muvyn.desktop.MainKt"
         javaHome = java25.get().metadata.installationPath.asFile.path
         // JDAVE calls native code through Java's foreign function API
         jvmArgs += "--enable-native-access=ALL-UNNAMED"
