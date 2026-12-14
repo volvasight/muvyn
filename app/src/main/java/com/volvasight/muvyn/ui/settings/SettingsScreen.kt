@@ -139,7 +139,7 @@ internal fun Group(title: String, content: @Composable () -> Unit) {
 @Composable
 internal fun Item(
     title: String, subtitle: String? = null, danger: Boolean = false, onClick: (() -> Unit)? = null, role: Role? = null,
-    below: Boolean = false, trailing: @Composable () -> Unit = {},
+    below: Boolean = false, leading: @Composable () -> Unit = {}, trailing: @Composable () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     val text = @Composable { m: Modifier ->
@@ -153,7 +153,7 @@ internal fun Item(
         .padding(horizontal = 16.dp, vertical = 12.dp)
     // a wide control (five choices) goes under the text instead of squeezing it
     if (below) Column(box, Arrangement.spacedBy(10.dp)) { text(Modifier); trailing() }
-    else Row(box, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { text(Modifier.weight(1f)); trailing() }
+    else Row(box, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { leading(); text(Modifier.weight(1f)); trailing() }
     HorizontalDivider(color = scheme.outlineVariant)
 }
 

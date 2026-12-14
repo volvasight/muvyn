@@ -1,5 +1,6 @@
 package com.volvasight.muvyn.ui.settings
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,11 +24,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.volvasight.muvyn.BuildConfig
+import com.volvasight.muvyn.R
 import com.volvasight.muvyn.data.Lyrics
 import com.volvasight.muvyn.data.ThemeMode
 import com.volvasight.muvyn.data.UpdateState
@@ -272,7 +276,12 @@ fun AboutSettings(updates: com.volvasight.muvyn.data.Updates, errorLog: com.volv
                 onClick = updates::check,
             )
             Item("Move with Music", "A fork of Alnyz's open-source music player, free software under the GPL-3.0 licence. Not affiliated with Spotify or YouTube.")
-            Item("Lead developer", "abah_wae")
+            Item("Lead developer", "abah_wae", leading = {
+                Image(
+                    painterResource(R.drawable.abah_wae_profile), "abah_wae",
+                    Modifier.size(44.dp).clip(CircleShape), contentScale = ContentScale.Crop,
+                )
+            })
             Item("Music from YouTube", "Through NewPipe Extractor ${BuildConfig.NEWPIPE_VERSION}.")
             Item("Lyrics", "Each source gets the song's title, artist and length; YouTube Music gets the song's YouTube id.")
             if (BUILT_IN_LOGOS) Item("Artist logos", "Official logos from fanart.tv.")
