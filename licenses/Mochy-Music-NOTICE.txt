@@ -1,22 +1,22 @@
 MUVYN's equalizer page and filters are adapted from Mochy Music
 (https://github.com/realidkroo/Mochy-Music):
 
-- app/src/main/java/id/volvasight/muvyn/player/Equalizer.kt adapts the peak filter,
+- app/src/main/java/com/volvasight/muvyn/player/Equalizer.kt adapts the peak filter,
   frequency response and fade between settings from eq/audio/BiquadFilter.kt and
   eq/audio/CustomEqualizerAudioProcessor.kt.
-- app/src/main/java/id/volvasight/muvyn/ui/settings/EqualizerScreen.kt adapts the page,
+- app/src/main/java/com/volvasight/muvyn/ui/settings/EqualizerScreen.kt adapts the page,
   graph and sweep-to-draw bands from ui/screens/equalizer/EqualizerScreen.kt,
   ui/screens/equalizer/EqGraphEditor.kt and ui/screens/equalizer/EqBandsEditor.kt.
-- app/src/main/java/id/volvasight/muvyn/player/AutoEq.kt adapts the list reading, search, percent
+- app/src/main/java/com/volvasight/muvyn/player/AutoEq.kt adapts the list reading, search, percent
   decoding, measurement file reader and result label from eq/autoeq/AutoEqRepository.kt.
   The fit's +8 and -12 dB limits match MaxBoostDb and MaxCutDb in eq/autoeq/AutoEqFitter.kt.
-- app/src/main/java/id/volvasight/muvyn/data/AutoEqSource.kt adapts the week-long saved list,
+- app/src/main/java/com/volvasight/muvyn/data/AutoEqSource.kt adapts the week-long saved list,
   the fetch flow and the address form from eq/autoeq/AutoEqRepository.kt.
-- app/src/main/java/id/volvasight/muvyn/ui/settings/AutoEqTab.kt follows the idea of
+- app/src/main/java/com/volvasight/muvyn/ui/settings/AutoEqTab.kt follows the idea of
   ui/screens/equalizer/AutoEqTab.kt: pick a headphone from the AutoEq list, fit a correction.
-- app/src/main/java/id/volvasight/muvyn/player/BeatAnalysis.kt adapts the onset measure, tempo search
+- app/src/main/java/com/volvasight/muvyn/player/BeatAnalysis.kt adapts the onset measure, tempo search
   and beat grid fit from crossmix/CrossmixAnalysis.kt.
-- app/src/main/java/id/volvasight/muvyn/player/BeatDecode.kt adapts the decode loop and reading through
+- app/src/main/java/com/volvasight/muvyn/player/BeatDecode.kt adapts the decode loop and reading through
   the player's data source from playback/audio/StreamPcmDecoder.kt.
 
 The headphone measurements are read at run time from the AutoEq project

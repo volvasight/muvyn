@@ -1,0 +1,53 @@
+package com.volvasight.muvyn.data
+
+/**
+ * The name a lyrics site has filed a song under, from the name YouTube gave it. Taken off: credits and packaging
+ * ("(feat. X)", "(Official Video)", "| OFFICIAL VIDEO", a leading "Artist - "). Left on: anything that names another
+ * recording ("(Remix)", "(Live)", "(Acoustic)", "(Sped Up)"), because lyrics for the wrong recording are worse than none.
+ * Inspired by BitChord's lyrics search.
+ */
+fun titleForLyrics(title: String, artist: String = ""): String {
+    var name = title.replace(HASHTAGS, " ")
+    TITLE_NOISE.forEach { name = it.replace(name, " ") }
+    name = name.replace(SPACES, " ").trim().trimEnd(',', '-', '–', '—').trim()
+    // "Artist - Song": the part before the dash is dropped only when it names the artist. Done before a trailing
+    // "feat. X" is cut, so "Artist feat. Other - Song" keeps the song
+    val dash = name.indexOf(" - ")
+    if (dash > 0) {
+        val words = artist.lowercase().split(NOT_WORD).filter { it.length >= 3 }
+        val left = name.substring(0, dash).lowercase().split(NOT_WORD)
+        val right = name.substring(dash + 3).lowercase().split(NOT_WORD)
+        // and "Song - Artist", the other way round, loses the artist after the dash
+        if (words.any { it in left }) name = name.substring(dash + 3).trim()
+        else if (words.any { it in right }) name = name.substring(0, dash).trim()
+    }
+    name = TRAILING_FEAT.replace(name, " ").replace(SPACES, " ").trim().trimEnd(',', '-', '–', '—').trim()
+    return name.ifBlank { title.trim() }
+}
+
+/**
+ * "Artist - Song" from a channel named after neither (a fan channel called "SLOWED"): the song and the artist as the
+ * title gives them, else null. Tried only when the channel's name finds nothing.
+ */
+fun artistInTitle(title: String, artist: String): Pair<String, String>? {
+    val name = titleForLyrics(title, artist)
+    val dash = name.indexOf(" - ").takeIf { it > 0 } ?: return null
+    return name.substring(dash + 3).trim().ifEmpty { return null } to name.substring(0, dash).trim()
+}
+
+/** The artist without YouTube's channel labels: "Nella Kharisma Official" and "Artist - Topic" become the artist. */
+fun artistForLyrics(artist: String): String =
+    artist.removeSuffix(" - Topic").replace(ARTIST_LABEL, "").trim().ifBlank { artist.trim() }
+
+private val SPACES = Regex("""\s+""")
+private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
+private val ARTIST_LABEL = Regex("""\s*[-–|]?\s*\b(official(\s+(channel|artist))?|vevo)\s*$""", RegexOption.IGNORE_CASE)
+private val HASHTAGS = Regex("""\s#[\p{L}\p{N}_]+""")
+private val TRAILING_FEAT = Regex("""\s+(feat|ft|featuring)\.?\s+.*$""", RegexOption.IGNORE_CASE)
+private val TITLE_NOISE = listOf(
+    Regex("""\s*[(\[]\s*(feat|ft|featuring|with)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE),
+    Regex("""\s*[(\[]\s*(official\s*)?(music\s*)?(video|audio|visuali[sz]er|lyrics?\s*video|lyrics?|m/?v|hd|hq|4k|full\s*song)\s*[)\]]""", RegexOption.IGNORE_CASE),
+    Regex("""\s*[(\[]\s*official\s*[)\]]""", RegexOption.IGNORE_CASE),
+    // everything after a pipe is the uploader's packaging: "Song | Official Video | Artist"
+    Regex("""\s*[|｜].*$"""),
+)
