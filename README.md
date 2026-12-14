@@ -2,8 +2,8 @@
 
 **Move with Music.** A simple, clean, ad-free music player for Android — neon lime on deep black.
 
-MUVYN is a fork of [Spotifry](https://github.com/Alnyz/spotifry) by **Alnyz**, rebranded and
-continued as its own project. All credit for the original app goes to Alnyz and the Spotifry
+MUVYN is a fork of Alnyz's open-source music player, rebranded and
+continued as its own project. All credit for the original app goes to Alnyz and the original
 contributors; MUVYN keeps their work under the same licence (see [LICENSE](LICENSE)).
 
 ## What it does
@@ -38,7 +38,7 @@ Release builds use a signing key kept outside the repo
 
 ## Licence & disclaimer
 
-MUVYN is free software under the **GPL-3.0** licence, like Spotifry before it.
+MUVYN is free software under the **GPL-3.0** licence, like the original app before it.
 
 MUVYN is not affiliated with or endorsed by Spotify, YouTube, Google, JioSaavn or Monochrome.
 It may stop working if YouTube changes its systems, and it is not on the Play Store.

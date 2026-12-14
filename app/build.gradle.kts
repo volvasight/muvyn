@@ -14,7 +14,7 @@ val keyProps = Properties().apply {
 }
 
 android {
-    namespace = "com.spotifry.music"
+    namespace = "id.volvasight.muvyn"
     compileSdk = 36
     defaultConfig {
         applicationId = "id.volvasight.muvyn"
@@ -31,6 +31,7 @@ android {
     signingConfigs {
         if (keyProps.isNotEmpty()) create("release") {
             storeFile = file(keyProps.getProperty("storeFile"))
+            keyProps.getProperty("storeType")?.let { storeType = it }
             storePassword = keyProps.getProperty("storePassword")
             keyAlias = keyProps.getProperty("keyAlias")
             keyPassword = keyProps.getProperty("keyPassword")

@@ -14,7 +14,7 @@
         errorLine1="        private val e = sp.edit()"
         errorLine2="                        ~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/data/AndroidPrefs.kt"
+            file="src/main/java/id/volvasight/muvyn/data/AndroidPrefs.kt"
             line="22"
             column="25"/>
     </issue>
@@ -25,7 +25,7 @@
         errorLine1="    devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == AudioDeviceInfo.TYPE_BLE_SPEAKER }?.let { return info(it, OutputKind.Bluetooth, &quot;Bluetooth&quot;) }"
         errorLine2="                                                                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/AudioOutput.kt"
+            file="src/main/java/id/volvasight/muvyn/player/AudioOutput.kt"
             line="28"
             column="88"/>
     </issue>
@@ -36,7 +36,7 @@
         errorLine1="    devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == AudioDeviceInfo.TYPE_BLE_SPEAKER }?.let { return info(it, OutputKind.Bluetooth, &quot;Bluetooth&quot;) }"
         errorLine2="                                                                                                                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/AudioOutput.kt"
+            file="src/main/java/id/volvasight/muvyn/player/AudioOutput.kt"
             line="28"
             column="135"/>
     </issue>
@@ -47,7 +47,7 @@
         errorLine1="    devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }?.let { return info(it, OutputKind.Usb, &quot;USB&quot;) }"
         errorLine2="                                                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/AudioOutput.kt"
+            file="src/main/java/id/volvasight/muvyn/player/AudioOutput.kt"
             line="29"
             column="84"/>
     </issue>
@@ -58,7 +58,7 @@
         errorLine1="private fun volumePanel() = Intent(Settings.Panel.ACTION_VOLUME)"
         errorLine2="                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/OutputPicker.kt"
+            file="src/main/java/id/volvasight/muvyn/player/OutputPicker.kt"
             line="9"
             column="36"/>
     </issue>
@@ -80,11 +80,11 @@
         errorLine1="        ModeButton(Icons.LyricsBubble, &quot;Lyrics&quot;, mode == NowPlayingMode.Lyrics) { onMode(if (mode == NowPlayingMode.Lyrics) NowPlayingMode.Cover else NowPlayingMode.Lyrics) }"
         errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/nowplaying/NowPlayingScreen.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/nowplaying/NowPlayingScreen.kt"
             line="343"
             column="9"/>
         <location
-            file="src/main/java/com/spotifry/music/ui/nowplaying/NowPlayingScreen.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/nowplaying/NowPlayingScreen.kt"
             line="342"
             column="9"
             message="Previous statement here"/>
@@ -140,7 +140,7 @@
         errorLine1="            .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED).build()"
         errorLine2="                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/share/ShareCard.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/share/ShareCard.kt"
             line="77"
             column="31"/>
     </issue>
@@ -162,7 +162,7 @@
         errorLine1="distributionUrl=https\://services.gradle.org/distributions/gradle-9.8.2-bin.zip"
         errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="$HOME/projects/spotifry/gradle/wrapper/gradle-wrapper.properties"
+            file="$HOME/projects/muvyn/gradle/wrapper/gradle-wrapper.properties"
             line="3"
             column="17"/>
     </issue>
@@ -173,7 +173,7 @@
         errorLine1="agp = &quot;9.5.0&quot;"
         errorLine2="      ~~~~~~~">
         <location
-            file="$HOME/projects/spotifry/gradle/libs.versions.toml"
+            file="$HOME/projects/muvyn/gradle/libs.versions.toml"
             line="2"
             column="7"/>
     </issue>
@@ -195,7 +195,7 @@
         errorLine1="composeBom = &quot;2025.10.01&quot;"
         errorLine2="             ~~~~~~~~~~~~">
         <location
-            file="$HOME/projects/spotifry/gradle/libs.versions.toml"
+            file="$HOME/projects/muvyn/gradle/libs.versions.toml"
             line="5"
             column="14"/>
     </issue>
@@ -206,7 +206,7 @@
         errorLine1="activityCompose = &quot;1.11.0&quot;"
         errorLine2="                  ~~~~~~~~">
         <location
-            file="$HOME/projects/spotifry/gradle/libs.versions.toml"
+            file="$HOME/projects/muvyn/gradle/libs.versions.toml"
             line="6"
             column="19"/>
     </issue>
@@ -217,7 +217,7 @@
         errorLine1="navigation = &quot;2.9.5&quot;"
         errorLine2="             ~~~~~~~">
         <location
-            file="$HOME/projects/spotifry/gradle/libs.versions.toml"
+            file="$HOME/projects/muvyn/gradle/libs.versions.toml"
             line="7"
             column="14"/>
     </issue>
@@ -228,7 +228,7 @@
         errorLine1="lifecycle = &quot;2.9.4&quot;"
         errorLine2="            ~~~~~~~">
         <location
-            file="$HOME/projects/spotifry/gradle/libs.versions.toml"
+            file="$HOME/projects/muvyn/gradle/libs.versions.toml"
             line="8"
             column="13"/>
     </issue>
@@ -239,7 +239,7 @@
         errorLine1="lifecycle = &quot;2.9.4&quot;"
         errorLine2="            ~~~~~~~">
         <location
-            file="$HOME/projects/spotifry/gradle/libs.versions.toml"
+            file="$HOME/projects/muvyn/gradle/libs.versions.toml"
             line="8"
             column="13"/>
     </issue>
@@ -250,7 +250,7 @@
         errorLine1="coreKtx = &quot;1.17.0&quot;"
         errorLine2="          ~~~~~~~~">
         <location
-            file="$HOME/projects/spotifry/gradle/libs.versions.toml"
+            file="$HOME/projects/muvyn/gradle/libs.versions.toml"
             line="9"
             column="11"/>
     </issue>
@@ -261,7 +261,7 @@
         errorLine1="kotlin = &quot;2.2.10&quot;"
         errorLine2="         ~~~~~~~~">
         <location
-            file="$HOME/projects/spotifry/gradle/libs.versions.toml"
+            file="$HOME/projects/muvyn/gradle/libs.versions.toml"
             line="3"
             column="10"/>
     </issue>
@@ -272,7 +272,7 @@
         errorLine1="okhttp = &quot;4.12.0&quot;"
         errorLine2="         ~~~~~~~~">
         <location
-            file="$HOME/projects/spotifry/gradle/libs.versions.toml"
+            file="$HOME/projects/muvyn/gradle/libs.versions.toml"
             line="12"
             column="10"/>
     </issue>
@@ -283,7 +283,7 @@
         errorLine1="okhttp = &quot;4.12.0&quot;"
         errorLine2="         ~~~~~~~~">
         <location
-            file="$HOME/projects/spotifry/gradle/libs.versions.toml"
+            file="$HOME/projects/muvyn/gradle/libs.versions.toml"
             line="12"
             column="10"/>
     </issue>
@@ -294,7 +294,7 @@
         errorLine1="haze = &quot;1.7.1&quot;"
         errorLine2="       ~~~~~~~">
         <location
-            file="$HOME/projects/spotifry/gradle/libs.versions.toml"
+            file="$HOME/projects/muvyn/gradle/libs.versions.toml"
             line="15"
             column="8"/>
     </issue>
@@ -305,7 +305,7 @@
         errorLine1="robolectric = &quot;4.17&quot;"
         errorLine2="              ~~~~~~">
         <location
-            file="$HOME/projects/spotifry/gradle/libs.versions.toml"
+            file="$HOME/projects/muvyn/gradle/libs.versions.toml"
             line="18"
             column="15"/>
     </issue>
@@ -316,7 +316,7 @@
         errorLine1="    val aboveHome = currentBackStack.value.dropWhile { it.destination.route != Routes.LISTEN }.getOrNull(1)?.destination?.route"
         errorLine2="                    ~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/TabNavigation.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/TabNavigation.kt"
             line="14"
             column="21"/>
     </issue>
@@ -327,7 +327,7 @@
         errorLine1="        androidx.media3.datasource.cache.SimpleCache("
         errorLine2="                                         ~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/AppContainer.kt"
+            file="src/main/java/id/volvasight/muvyn/AppContainer.kt"
             line="35"
             column="42"/>
     </issue>
@@ -338,7 +338,7 @@
         errorLine1="                if (mb == 0) androidx.media3.datasource.cache.NoOpCacheEvictor() else androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor(mb * 1024L * 1024)"
         errorLine2="                                                              ~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/AppContainer.kt"
+            file="src/main/java/id/volvasight/muvyn/AppContainer.kt"
             line="38"
             column="63"/>
     </issue>
@@ -349,7 +349,7 @@
         errorLine1="                if (mb == 0) androidx.media3.datasource.cache.NoOpCacheEvictor() else androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor(mb * 1024L * 1024)"
         errorLine2="                                                                                                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/AppContainer.kt"
+            file="src/main/java/id/volvasight/muvyn/AppContainer.kt"
             line="38"
             column="120"/>
     </issue>
@@ -360,7 +360,7 @@
         errorLine1="            androidx.media3.database.StandaloneDatabaseProvider(context),"
         errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/AppContainer.kt"
+            file="src/main/java/id/volvasight/muvyn/AppContainer.kt"
             line="40"
             column="38"/>
     </issue>
@@ -368,10 +368,10 @@
     <issue
         id="UnsafeOptInUsageError"
         message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
-        errorLine1="        com.spotifry.music.player.QualityUpgrader("
+        errorLine1="        id.volvasight.muvyn.player.QualityUpgrader("
         errorLine2="                                  ~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/AppContainer.kt"
+            file="src/main/java/id/volvasight/muvyn/AppContainer.kt"
             line="59"
             column="35"/>
     </issue>
@@ -382,7 +382,7 @@
         errorLine1="    init { choosing.onBetter = { song, stream -> upgrader.offer(song, stream) } }"
         errorLine2="                                                          ~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/AppContainer.kt"
+            file="src/main/java/id/volvasight/muvyn/AppContainer.kt"
             line="66"
             column="59"/>
     </issue>
@@ -393,7 +393,7 @@
         errorLine1="                if (was != null) { resolver.clear(); if (now > was) upgrader.forgetBelow(now) }"
         errorLine2="                                                                             ~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/AppContainer.kt"
+            file="src/main/java/id/volvasight/muvyn/AppContainer.kt"
             line="125"
             column="78"/>
     </issue>
@@ -404,7 +404,7 @@
         errorLine1="    .setMediaId(id).setUri(url).setCustomCacheKey(id)"
         errorLine2="                                ~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/MediaItems.kt"
+            file="src/main/java/id/volvasight/muvyn/player/MediaItems.kt"
             line="29"
             column="33"/>
     </issue>
@@ -415,7 +415,7 @@
         errorLine1="    .setCustomCacheKey(if (opus) id + OPUS_SUFFIX else id)"
         errorLine2="     ~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/MediaItems.kt"
+            file="src/main/java/id/volvasight/muvyn/player/MediaItems.kt"
             line="46"
             column="6"/>
     </issue>
@@ -426,7 +426,7 @@
         errorLine1="        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))"
         errorLine2="                                                                 ~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/PlayerController.kt"
+            file="src/main/java/id/volvasight/muvyn/player/PlayerController.kt"
             line="45"
             column="66"/>
     </issue>
@@ -437,7 +437,7 @@
         errorLine1="            !smart -> { smart = true; it.sendCustomCommand(SessionCommand(PlaybackService.SMART_SHUFFLE, Bundle.EMPTY), Bundle.EMPTY); publish(it) }"
         errorLine2="                                                                          ~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/PlayerController.kt"
+            file="src/main/java/id/volvasight/muvyn/player/PlayerController.kt"
             line="171"
             column="75"/>
     </issue>
@@ -448,7 +448,7 @@
         errorLine1="            !smart -> { smart = true; it.sendCustomCommand(SessionCommand(PlaybackService.SMART_SHUFFLE, Bundle.EMPTY), Bundle.EMPTY); publish(it) }"
         errorLine2="                                                                                          ~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/PlayerController.kt"
+            file="src/main/java/id/volvasight/muvyn/player/PlayerController.kt"
             line="171"
             column="91"/>
     </issue>
@@ -459,7 +459,7 @@
         errorLine1="        c.sendCustomCommand(SessionCommand(PlaybackService.SET_UPCOMING, Bundle.EMPTY), Bundle().apply { putIntArray(PlaybackService.UPCOMING, upcoming.toIntArray()) })"
         errorLine2="                                           ~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/PlayerController.kt"
+            file="src/main/java/id/volvasight/muvyn/player/PlayerController.kt"
             line="209"
             column="44"/>
     </issue>
@@ -470,7 +470,7 @@
         errorLine1="        c.sendCustomCommand(SessionCommand(PlaybackService.SET_UPCOMING, Bundle.EMPTY), Bundle().apply { putIntArray(PlaybackService.UPCOMING, upcoming.toIntArray()) })"
         errorLine2="                                                           ~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/PlayerController.kt"
+            file="src/main/java/id/volvasight/muvyn/player/PlayerController.kt"
             line="209"
             column="60"/>
     </issue>
@@ -481,7 +481,7 @@
         errorLine1="        c.sendCustomCommand(SessionCommand(PlaybackService.SET_UPCOMING, Bundle.EMPTY), Bundle().apply { putIntArray(PlaybackService.UPCOMING, upcoming.toIntArray()) })"
         errorLine2="                                                                                                                     ~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/PlayerController.kt"
+            file="src/main/java/id/volvasight/muvyn/player/PlayerController.kt"
             line="209"
             column="118"/>
     </issue>
@@ -492,7 +492,7 @@
         errorLine1="        c.sendCustomCommand(SessionCommand(PlaybackService.SET_UPCOMING, Bundle.EMPTY), Bundle().apply { putIntArray(PlaybackService.UPCOMING, upcoming.toIntArray()) })"
         errorLine2="                                                                                                                                     ~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/PlayerController.kt"
+            file="src/main/java/id/volvasight/muvyn/player/PlayerController.kt"
             line="209"
             column="134"/>
     </issue>
@@ -503,7 +503,7 @@
         errorLine1="    val kbps = (f.averageBitrate.takeIf { it > 0 } ?: f.bitrate.takeIf { it > 0 })?.let { (it + 500) / 1000 } ?: knownKbps?.takeIf { it > 0 }"
         errorLine2="                  ~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/Quality.kt"
+            file="src/main/java/id/volvasight/muvyn/player/Quality.kt"
             line="37"
             column="19"/>
     </issue>
@@ -514,7 +514,7 @@
         errorLine1="    val kbps = (f.averageBitrate.takeIf { it > 0 } ?: f.bitrate.takeIf { it > 0 })?.let { (it + 500) / 1000 } ?: knownKbps?.takeIf { it > 0 }"
         errorLine2="                                                        ~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/Quality.kt"
+            file="src/main/java/id/volvasight/muvyn/player/Quality.kt"
             line="37"
             column="57"/>
     </issue>
@@ -525,7 +525,7 @@
         errorLine1="    private val songCache: androidx.media3.datasource.cache.Cache? = null,"
         errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/settings/SettingsViewModel.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/settings/SettingsViewModel.kt"
             line="29"
             column="28"/>
     </issue>
@@ -536,7 +536,7 @@
         errorLine1="        _storage.value = Storage(songs.savedCount(), bytes, runCatching { covers?.size() }.getOrNull() ?: 0, runCatching { songCache?.cacheSpace }.getOrNull() ?: 0, db, phone)"
         errorLine2="                                                                                                                                      ~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/settings/SettingsViewModel.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/settings/SettingsViewModel.kt"
             line="46"
             column="135"/>
     </issue>
@@ -547,7 +547,7 @@
         errorLine1="        songCache?.let { c -> runCatching { c.keys.toList().forEach(c::removeResource) } }"
         errorLine2="                         ~">
         <location
-            file="src/main/java/com/spotifry/music/ui/settings/SettingsViewModel.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/settings/SettingsViewModel.kt"
             line="57"
             column="26"/>
     </issue>
@@ -558,7 +558,7 @@
         errorLine1="        songCache?.let { c -> runCatching { c.keys.toList().forEach(c::removeResource) } }"
         errorLine2="                                              ~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/settings/SettingsViewModel.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/settings/SettingsViewModel.kt"
             line="57"
             column="47"/>
     </issue>
@@ -569,7 +569,7 @@
         errorLine1="        songCache?.let { c -> runCatching { c.keys.toList().forEach(c::removeResource) } }"
         errorLine2="                                                                    ~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/settings/SettingsViewModel.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/settings/SettingsViewModel.kt"
             line="57"
             column="69"/>
     </issue>
@@ -580,7 +580,7 @@
         errorLine1="        player?.run { volume = songGain; pauseAtEndOfMediaItems = false }"
         errorLine2="                                         ~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/SleepTimer.kt"
+            file="src/main/java/id/volvasight/muvyn/player/SleepTimer.kt"
             line="51"
             column="42"/>
     </issue>
@@ -591,7 +591,7 @@
         errorLine1="        p.pauseAtEndOfMediaItems = s == SleepState.EndOfSong"
         errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/SleepTimer.kt"
+            file="src/main/java/id/volvasight/muvyn/player/SleepTimer.kt"
             line="60"
             column="11"/>
     </issue>
@@ -602,7 +602,7 @@
         errorLine1="    generateSequence(error) { it.cause }.any { it is java.io.EOFException || it is androidx.media3.common.ParserException }"
         errorLine2="                                                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/SongDataSource.kt"
+            file="src/main/java/id/volvasight/muvyn/player/SongDataSource.kt"
             line="115"
             column="84"/>
     </issue>
@@ -613,7 +613,7 @@
         errorLine1="    val heroH = LocalConfiguration.current.screenHeightDp.dp * .55f"
         errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/home/ArtistPage.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/home/ArtistPage.kt"
             line="170"
             column="17"/>
     </issue>
@@ -624,7 +624,7 @@
         errorLine1="    val heroH = LocalConfiguration.current.screenHeightDp.dp * .55f"
         errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/playlists/PlaylistDetail.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/playlists/PlaylistDetail.kt"
             line="257"
             column="17"/>
     </issue>
@@ -635,7 +635,7 @@
         errorLine1="fun EmptyState(title: String, body: String, buttonLabel: String? = null, onClick: () -> Unit = {}, modifier: Modifier = Modifier) {"
         errorLine2="                                                                                                   ~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/components/EmptyState.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/components/EmptyState.kt"
             line="20"
             column="100"/>
     </issue>
@@ -646,7 +646,7 @@
         errorLine1="internal fun LyricsPeek(lyrics: LyricsUi, sung: () -> Long, onShowAll: () -> Unit, onRetry: () -> Unit = {}, modifier: Modifier = Modifier) {"
         errorLine2="                                                                                                             ~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/nowplaying/LyricsPeek.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/nowplaying/LyricsPeek.kt"
             line="48"
             column="110"/>
     </issue>
@@ -657,7 +657,7 @@
         errorLine1="    onRemove: (String) -> Unit = {}, onClearHistory: () -> Unit = {}, modifier: Modifier = Modifier, bottomInset: Dp = 0.dp,"
         errorLine2="                                                                      ~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/home/SearchScreen.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/home/SearchScreen.kt"
             line="82"
             column="71"/>
     </issue>
@@ -668,7 +668,7 @@
         errorLine1="    onMove: ((Int, Int) -> Unit)? = null, onRemove: ((Int) -> Unit)? = null, modifier: Modifier = Modifier,"
         errorLine2="                                                                             ~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/SongMenuSheet.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/SongMenuSheet.kt"
             line="167"
             column="78"/>
     </issue>
@@ -679,7 +679,7 @@
         errorLine1="    remember { SplashTargets.start() }"
         errorLine2="    ~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/Splash.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/Splash.kt"
             line="205"
             column="5"/>
     </issue>
@@ -712,7 +712,7 @@
         errorLine1="    var pickArtists by remember { mutableStateOf(0) }"
         errorLine2="                                  ~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/MainActivity.kt"
+            file="src/main/java/id/volvasight/muvyn/MainActivity.kt"
             line="272"
             column="35"/>
     </issue>
@@ -723,7 +723,7 @@
         errorLine1="    var pulled by remember { mutableStateOf(0f) }"
         errorLine2="                             ~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/nowplaying/NowPlayingScreen.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/nowplaying/NowPlayingScreen.kt"
             line="234"
             column="30"/>
     </issue>
@@ -734,7 +734,7 @@
         errorLine1="        var pulled by remember { mutableStateOf(0f) }"
         errorLine2="                                 ~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/nowplaying/NowPlayingScreen.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/nowplaying/NowPlayingScreen.kt"
             line="417"
             column="34"/>
     </issue>
@@ -745,7 +745,7 @@
         errorLine1="    var hintTick by remember { mutableStateOf(0) }"
         errorLine2="                               ~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/nowplaying/NowPlayingScreen.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/nowplaying/NowPlayingScreen.kt"
             line="575"
             column="32"/>
     </issue>
@@ -756,7 +756,7 @@
         errorLine1="    var dragFrom by remember { mutableStateOf(-1) }"
         errorLine2="                               ~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/SongMenuSheet.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/SongMenuSheet.kt"
             line="172"
             column="32"/>
     </issue>
@@ -778,7 +778,7 @@
         errorLine1="                    Modifier.fillMaxWidth().offset(y = minOf(maxHeight - body, shown + 16.dp)).onSizeChanged { body = with(density) { it.height.toDp() } }"
         errorLine2="                                            ~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/nowplaying/NowPlayingScreen.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/nowplaying/NowPlayingScreen.kt"
             line="194"
             column="45"/>
     </issue>
@@ -822,7 +822,7 @@
         errorLine1="        prefs.edit().putStringSet(&quot;not_suggested&quot;, if (no) notSuggested() + id else notSuggested() - id).apply()"
         errorLine2="        ~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/AppContainer.kt"
+            file="src/main/java/id/volvasight/muvyn/AppContainer.kt"
             line="144"
             column="9"/>
     </issue>
@@ -833,7 +833,7 @@
         errorLine1="        prefs.edit().putString(&quot;recent_searches&quot;, it.joinToString(&quot;\n&quot;)).apply()"
         errorLine2="        ~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/AppContainer.kt"
+            file="src/main/java/id/volvasight/muvyn/AppContainer.kt"
             line="153"
             column="9"/>
     </issue>
@@ -844,7 +844,7 @@
         errorLine1="    val one = android.graphics.Bitmap.createScaledBitmap(cover, 1, 1, true)"
         errorLine2="              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/components/Cover.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/components/Cover.kt"
             line="205"
             column="15"/>
     </issue>
@@ -855,7 +855,7 @@
         errorLine1="    val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(one.getPixel(0, 0), it) }"
         errorLine2="                                                                     ~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/components/Cover.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/components/Cover.kt"
             line="206"
             column="70"/>
     </issue>
@@ -866,7 +866,7 @@
         errorLine1="    val small = android.graphics.Bitmap.createScaledBitmap(cover, side, side, true)"
         errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/components/Cover.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/components/Cover.kt"
             line="229"
             column="17"/>
     </issue>
@@ -877,7 +877,7 @@
         errorLine1="    fun put(id: String, db: Float) = prefs.edit().putFloat(id, db).apply()"
         errorLine2="                                     ~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/Loudness.kt"
+            file="src/main/java/id/volvasight/muvyn/player/Loudness.kt"
             line="159"
             column="38"/>
     </issue>
@@ -888,7 +888,7 @@
         errorLine1="        val fitted = if (scale &lt; 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt().coerceAtLeast(1), (bmp.height * scale).toInt().coerceAtLeast(1), true) else bmp"
         errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/data/NameLogos.kt"
+            file="src/main/java/id/volvasight/muvyn/data/NameLogos.kt"
             line="25"
             column="38"/>
     </issue>
@@ -899,7 +899,7 @@
         errorLine1="        val small = Bitmap.createScaledBitmap(b, minOf(b.width, 120), minOf(b.height, 60), true)"
         errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/data/NameLogos.kt"
+            file="src/main/java/id/volvasight/muvyn/data/NameLogos.kt"
             line="39"
             column="21"/>
     </issue>
@@ -910,7 +910,7 @@
         errorLine1="        Bitmap.createBitmap(MAX_WIDTH, outH, Bitmap.Config.ARGB_8888).also { svg.renderToCanvas(Canvas(it)) }"
         errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/data/NameLogos.kt"
+            file="src/main/java/id/volvasight/muvyn/data/NameLogos.kt"
             line="56"
             column="9"/>
     </issue>
@@ -918,10 +918,10 @@
     <issue
         id="UseKtx"
         message="Use the KTX extension function `String.toUri` instead?"
-        errorLine1="            if (spec.uri.scheme == &quot;https&quot;) spec.withUri(android.net.Uri.parse(com.spotifry.music.data.source.artAt(spec.uri.toString(), large = true))) else spec"
+        errorLine1="            if (spec.uri.scheme == &quot;https&quot;) spec.withUri(android.net.Uri.parse(id.volvasight.muvyn.data.source.artAt(spec.uri.toString(), large = true))) else spec"
         errorLine2="                                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/PlaybackService.kt"
+            file="src/main/java/id/volvasight/muvyn/player/PlaybackService.kt"
             line="271"
             column="58"/>
     </issue>
@@ -932,7 +932,7 @@
         errorLine1="    return if (box.size > maxSide) Bitmap.createScaledBitmap(square, maxSide, maxSide, true) else square"
         errorLine2="                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/data/PlaylistCovers.kt"
+            file="src/main/java/id/volvasight/muvyn/data/PlaylistCovers.kt"
             line="26"
             column="36"/>
     </issue>
@@ -943,7 +943,7 @@
         errorLine1="    val px = covers.map { Bitmap.createScaledBitmap(it, 1, 1, true).getPixel(0, 0) }"
         errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/playlists/PlaylistDetail.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/playlists/PlaylistDetail.kt"
             line="246"
             column="27"/>
     </issue>
@@ -954,7 +954,7 @@
         errorLine1="    val px = covers.map { Bitmap.createScaledBitmap(it, 1, 1, true).getPixel(0, 0) }"
         errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/playlists/PlaylistDetail.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/playlists/PlaylistDetail.kt"
             line="246"
             column="27"/>
     </issue>
@@ -965,7 +965,7 @@
         errorLine1="    val one = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)"
         errorLine2="              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/playlists/PlaylistDetail.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/playlists/PlaylistDetail.kt"
             line="247"
             column="15"/>
     </issue>
@@ -976,7 +976,7 @@
         errorLine1="    one.setPixel(0, 0, android.graphics.Color.rgb(px.sumOf { android.graphics.Color.red(it) } / px.size, px.sumOf { android.graphics.Color.green(it) } / px.size, px.sumOf { android.graphics.Color.blue(it) } / px.size))"
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/playlists/PlaylistDetail.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/playlists/PlaylistDetail.kt"
             line="248"
             column="5"/>
     </issue>
@@ -987,7 +987,7 @@
         errorLine1="    fun forgetBetter(id: String) { better.edit().remove(id).apply(); tried.remove(id) }"
         errorLine2="                                   ~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/QualityUpgrader.kt"
+            file="src/main/java/id/volvasight/muvyn/player/QualityUpgrader.kt"
             line="179"
             column="36"/>
     </issue>
@@ -998,7 +998,7 @@
         errorLine1="            this.better.edit().putString(id, origin).apply()"
         errorLine2="            ~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/QualityUpgrader.kt"
+            file="src/main/java/id/volvasight/muvyn/player/QualityUpgrader.kt"
             line="193"
             column="13"/>
     </issue>
@@ -1009,7 +1009,7 @@
         errorLine1="    val out = Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888)"
         errorLine2="              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/share/ShareCard.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/share/ShareCard.kt"
             line="64"
             column="15"/>
     </issue>
@@ -1020,7 +1020,7 @@
         errorLine1="    fun StaticLayout.drawAt(x: Float, y: Float) { c.save(); c.translate(x, y); draw(c); c.restore() }"
         errorLine2="                                                  ~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/share/ShareCard.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/share/ShareCard.kt"
             line="79"
             column="51"/>
     </issue>
@@ -1031,7 +1031,7 @@
         errorLine1="    c.save()"
         errorLine2="    ~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/ui/share/ShareCard.kt"
+            file="src/main/java/id/volvasight/muvyn/ui/share/ShareCard.kt"
             line="152"
             column="5"/>
     </issue>
@@ -1042,7 +1042,7 @@
         errorLine1="                    dataSpec.withUri(Uri.parse(if (stream.origin == &quot;youtube&quot; &amp;&amp; dataSpec.position == 0L) openRange(stream.url) else stream.url))"
         errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/SongDataSource.kt"
+            file="src/main/java/id/volvasight/muvyn/player/SongDataSource.kt"
             line="67"
             column="38"/>
     </issue>
@@ -1053,7 +1053,7 @@
         errorLine1="            result.getOrNull()?.takeIf { it.isNotEmpty() }?.let { _log.value = it; prefs.edit().putString(LOG, it.toJson()).apply() }"
         errorLine2="                                                                                   ~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/data/Updates.kt"
+            file="src/main/java/id/volvasight/muvyn/data/Updates.kt"
             line="133"
             column="84"/>
     </issue>
@@ -1064,7 +1064,7 @@
         errorLine1="            _lastChecked.value = now(); prefs.edit().putLong(LAST_CHECK, _lastChecked.value).apply()"
         errorLine2="                                        ~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/data/Updates.kt"
+            file="src/main/java/id/volvasight/muvyn/data/Updates.kt"
             line="156"
             column="41"/>
     </issue>
@@ -1075,7 +1075,7 @@
         errorLine1="    fun later(release: Release) { _later.value = release.version; prefs.edit().putString(LATER, release.version).apply() }"
         errorLine2="                                                                  ~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/data/Updates.kt"
+            file="src/main/java/id/volvasight/muvyn/data/Updates.kt"
             line="168"
             column="67"/>
     </issue>
@@ -1086,7 +1086,7 @@
         errorLine1="            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse(&quot;package:${context.packageName}&quot;))"
         errorLine2="                                                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/data/Updates.kt"
+            file="src/main/java/id/volvasight/muvyn/data/Updates.kt"
             line="222"
             column="64"/>
     </issue>
@@ -1097,7 +1097,7 @@
         errorLine1="        p.edit().putString(&quot;id&quot;, id).putString(&quot;title&quot;, title).putString(&quot;artist&quot;, artist).putBoolean(&quot;playing&quot;, playing).apply()"
         errorLine2="        ~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/Widget.kt"
+            file="src/main/java/id/volvasight/muvyn/player/Widget.kt"
             line="49"
             column="9"/>
     </issue>
@@ -1108,7 +1108,7 @@
         errorLine1="        cover?.let { b -> runCatching { coverFile(c).outputStream().use { Bitmap.createScaledBitmap(b, 300, 300 * b.height / b.width, true).compress(Bitmap.CompressFormat.PNG, 100, it) } } }"
         errorLine2="                                                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/spotifry/music/player/Widget.kt"
+            file="src/main/java/id/volvasight/muvyn/player/Widget.kt"
             line="51"
             column="75"/>
     </issue>

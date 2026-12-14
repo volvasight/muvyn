@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping with Spotifry. Bug reports, ideas and pull requests are all welcome.
+Thanks for helping with MUVYN. Bug reports, ideas and pull requests are all welcome.
 
 By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
@@ -9,7 +9,7 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 Open an [issue](../../issues/new/choose) with:
 
 - which app: Android, Linux, Windows or Mac
-- the Spotifry version (Settings → About) and your Android version or operating system
+- the MUVYN version (Settings → About) and your Android version or operating system
 - what you did, what you expected and what happened instead
 - for a song that won't play or sounds wrong, the song's name, and whether it's a download, a saved song or a stream
 - for a radio station, the station's name and country
@@ -47,7 +47,7 @@ When a feature exists on both the phone and the desktop, put the logic in `share
 
 ## Things to keep in mind
 
-- **No ads, no accounts.** Spotifry has no server of its own. Anything that sends data off the device must send as little as possible, have a switch in Settings and be described in the README: what is sent, to whom, and how to turn it off.
+- **No ads, no accounts.** MUVYN has no server of its own. Anything that sends data off the device must send as little as possible, have a switch in Settings and be described in the README: what is sent, to whom, and how to turn it off.
 - **Older phones.** The Android app supports Android 7 and newer. Before using a newer Android call, check it's available there (`./gradlew :app:lintRelease` reports these as `NewApi`).
 - **Light on the phone.** Don't make screens redraw when nothing changes. Blur is only used on the mini player and the Now playing panel.
 - **Plain words.** Text in the app is short and says what happens, with no jargon. Comments in code say why something is done, in plain words. Match the style of the code around your change.
@@ -71,4 +71,4 @@ Keep one topic per pull request. In the description, say:
 
 ## License
 
-Spotifry is released under the [GPL-3.0](LICENSE), because NewPipe Extractor, which it uses, is GPL-3.0. By contributing you agree that your work is released under the same license.
+MUVYN is released under the [GPL-3.0](LICENSE), because NewPipe Extractor, which it uses, is GPL-3.0. By contributing you agree that your work is released under the same license.

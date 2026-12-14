@@ -1,6 +1,6 @@
 name: macos
 
-# Builds Spotifry for desktop on a Mac (Apple chip) GitHub lends for a few minutes, runs the tests there, starts the
+# Builds MUVYN for desktop on a Mac (Apple chip) GitHub lends for a few minutes, runs the tests there, starts the
 # packaged app and takes a picture of it. The disk image and the pictures are kept under "Artifacts" on the run's page.
 on:
   # MUVYN is Android-first: manual runs only, nothing builds or releases under the old name.
@@ -59,7 +59,7 @@ jobs:
           open "$app"
           sleep 30
           screencapture -x app-started.png || true
-          ps -axo pid,comm | grep -iE "spotifry|mpv" | grep -v grep || true
+          ps -axo pid,comm | grep -iE "muvyn|mpv" | grep -v grep || true
           pgrep -f "$app/Contents/MacOS" > /dev/null || { echo "the app closed by itself"; exit 1; }
           pgrep -x mpv > /dev/null || { echo "mpv did not start: the app has no player"; exit 1; }
           pkill -f "$app/Contents/MacOS" || true; pkill -x mpv || true
@@ -69,7 +69,7 @@ jobs:
         run: |
           mkdir -p out
           v=$(sed -n 's/.*packageVersion = "\(.*\)".*/\1/p' desktop/build.gradle.kts | head -1)
-          for f in desktop/build/compose/binaries/main/dmg/*.dmg; do cp "$f" "out/Spotifry-$v-macos-arm64.dmg"; done
+          for f in desktop/build/compose/binaries/main/dmg/*.dmg; do cp "$f" "out/MUVYN-$v-macos-arm64.dmg"; done
           ls -la out
 
       - uses: actions/upload-artifact@v4

@@ -47,28 +47,28 @@ jobs:
         working-directory: ios/iosApp
         run: |
           v=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' ../../app/build.gradle.kts | head -1)
-          xcodebuild -project Spotifry.xcodeproj -scheme Spotifry -configuration Release -sdk iphoneos -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=$v archive -archivePath build/Spotifry.xcarchive
+          xcodebuild -project MUVYN.xcodeproj -scheme MUVYN -configuration Release -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=$v archive -archivePath build/MUVYN.xcarchive
           mkdir -p Payload out
-          cp -R build/Spotifry.xcarchive/Products/Applications/Spotifry.app Payload/
-          zip -qry "out/Spotifry-$v-beta-ios.ipa" Payload
-          unzip -l "out/Spotifry-$v-beta-ios.ipa" | grep -E "Info.plist|Spotifry$"
+          cp -R build/MUVYN.xcarchive/Products/Applications/MUVYN.app Payload/
+          zip -qry "out/MUVYN-$v-beta-ios.ipa" Payload
+          unzip -l "out/MUVYN-$v-beta-ios.ipa" | grep -E "Info.plist|MUVYN$"
 
       - name: Start the app in a simulator and take a picture
         working-directory: ios/iosApp
         run: |
-          xcodebuild -project Spotifry.xcodeproj -scheme Spotifry -configuration Release -sdk iphonesimulator -derivedDataPath build-sim \
+          xcodebuild -project MUVYN.xcodeproj -scheme MUVYN -configuration Release -sdk iphonesimulator -derivedDataPath build-sim \
             CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build
-          app=build-sim/Build/Products/Release-iphonesimulator/Spotifry.app
+          app=build-sim/Build/Products/Release-iphonesimulator/MUVYN.app
           dev=$(xcrun simctl list devices available | grep -m1 "iPhone" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
           xcrun simctl boot "$dev"
           xcrun simctl bootstatus "$dev" -b
           xcrun simctl install booted "$app"
-          pid=$(xcrun simctl launch booted com.spotifry.music | sed 's/.*: //')
+          pid=$(xcrun simctl launch booted id.volvasight.muvyn | sed 's/.*: //')
           sleep 15
           xcrun simctl io booted screenshot app-started.png
-          xcrun simctl terminate booted com.spotifry.music
-          pid=$(xcrun simctl launch booted com.spotifry.music -search "get lucky" | sed 's/.*: //')
+          xcrun simctl terminate booted id.volvasight.muvyn
+          pid=$(xcrun simctl launch booted id.volvasight.muvyn -search "get lucky" | sed 's/.*: //')
           sleep 20
           xcrun simctl io booted screenshot search.png
           kill -0 "$pid" || python3 ../crash-report.py
@@ -78,14 +78,14 @@ jobs:
       - name: Play a song in the simulator
         working-directory: ios/iosApp
         run: |
-          xcrun simctl terminate booted com.spotifry.music
-          pid=$(xcrun simctl launch --stderr="$PWD/play-stderr.log" booted com.spotifry.music -play 4D7u5KF7SP8 | sed 's/.*: //')
+          xcrun simctl terminate booted id.volvasight.muvyn
+          pid=$(xcrun simctl launch --stderr="$PWD/play-stderr.log" booted id.volvasight.muvyn -play 4D7u5KF7SP8 | sed 's/.*: //')
           sleep 25
           xcrun simctl io booted screenshot play.png
-          xcrun simctl spawn booted log show --last 2m --style compact --predicate 'eventMessage CONTAINS "spotifry play at"' > play.log || true
+          xcrun simctl spawn booted log show --last 2m --style compact --predicate 'eventMessage CONTAINS "muvyn play at"' > play.log || true
           cat play-stderr.log >> play.log 2>/dev/null || true
-          grep "spotifry play at" play.log | tail -5
-          ms=$(grep -o 'spotifry play at [0-9]*' play.log | grep -o '[0-9]*$' | sort -n | tail -1)
+          grep "muvyn play at" play.log | tail -5
+          ms=$(grep -o 'muvyn play at [0-9]*' play.log | grep -o '[0-9]*$' | sort -n | tail -1)
           echo "position: ${ms:-none} ms"
           kill -0 "$pid" || { python3 ../crash-report.py; echo "the app closed by itself"; exit 1; }
           # YouTube bot-checks GitHub's data-centre network, so "did not play" here is a warning; a crash still fails
@@ -128,7 +128,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ipa=$(find artifact -name "*.ipa" | head -1)
-          v=$(basename "$ipa" | sed -E 's/^Spotifry-(.*)-beta-ios\.ipa$/\1/')
+          v=$(basename "$ipa" | sed -E 's/^MUVYN-(.*)-beta-ios\.ipa$/\1/')
           tag="ios-v$v-beta"
           mkdir -p out
           cp "$ipa" out/
@@ -140,7 +140,7 @@ jobs:
           This is a beta for iPhone. It can have bugs.
 
           1. Install AltStore, SideStore or Sideloadly on your iPhone or computer (see the README for which one fits you).
-          2. In AltStore or SideStore, add this source address: https://alnyz.github.io/spotifry/ios/source.json (or open the .ipa file with the app).
+          2. In AltStore or SideStore, add this source address: https://volvasight.github.io/muvyn/ios/source.json (or open the .ipa file with the app).
           3. A free Apple ID needs a refresh every 7 days, and allows 3 apps at a time.
           EOF
           # a run that failed after this step can be run again: the files of the existing pre-release are replaced
@@ -148,7 +148,7 @@ jobs:
             gh release upload "$tag" "out/$(basename "$ipa")" out/source.json --clobber
           else
             gh release create "$tag" "out/$(basename "$ipa")" out/source.json --target "$GITHUB_SHA" --prerelease --latest=false \
-              --title "Spotifry for iPhone $v (beta)" --notes-file out/notes.md
+              --title "MUVYN for iPhone $v (beta)" --notes-file out/notes.md
           fi
           mkdir -p site/ios
           cp out/source.json site/ios/source.json
