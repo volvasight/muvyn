@@ -73,7 +73,7 @@ configurations.matching { it.name == "runtimeClasspath" || it.name == "testRunti
 
 compose.desktop {
     application {
-        mainClass = "com.spotifry.desktop.MainKt"
+        mainClass = "id.volvasight.muvyn.desktop.MainKt"
         javaHome = java25.get().metadata.installationPath.asFile.path
         // JDAVE calls native code through Java's foreign function API
         jvmArgs += "--enable-native-access=ALL-UNNAMED"
@@ -86,7 +86,7 @@ compose.desktop {
         }
         nativeDistributions {
             // an app folder with its own Java inside; packaging/build-appimage.sh turns it into one AppImage file
-            packageName = "spotifry"
+            packageName = "muvyn"
             // the Windows installer and the macOS disk image; Linux is packed by packaging/build-appimage.sh from createDistributable
             targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi, org.jetbrains.compose.desktop.application.dsl.TargetFormat.Dmg)
             packageVersion = "1.8.0"
@@ -95,17 +95,17 @@ compose.desktop {
             // files that travel inside the installed app: mpv, ffmpeg and ffprobe, put in app-resources/windows (and app-resources/macos)
             // by the build recipe (.github/workflows/windows.yml and macos.yml) before packaging; nothing in the repo
             appResourcesRootDir.set(project.layout.projectDirectory.dir("app-resources"))
-            linux { iconFile.set(project.file("packaging/spotifry.png")); appCategory = "AudioVideo" }
+            linux { iconFile.set(project.file("packaging/muvyn.png")); appCategory = "AudioVideo" }
             windows {
-                iconFile.set(project.file("packaging/spotifry.ico"))
-                menuGroup = "Spotifry"; shortcut = true; perUserInstall = true; dirChooser = true
+                iconFile.set(project.file("packaging/muvyn.ico"))
+                menuGroup = "MUVYN"; shortcut = true; perUserInstall = true; dirChooser = true
                 upgradeUuid = "6e0f4f0e-3f0c-4a54-9a8b-7a1f2c5d9b31"
             }
             // no Apple developer account: the app is signed only by itself, so the first start needs "Open Anyway" in Privacy & Security
             macOS {
-                iconFile.set(project.file("packaging/spotifry.icns"))
-                packageName = "Spotifry"; dockName = "Spotifry"
-                bundleID = "com.spotifry.desktop"
+                iconFile.set(project.file("packaging/muvyn.icns"))
+                packageName = "MUVYN"; dockName = "MUVYN"
+                bundleID = "id.volvasight.muvyn.desktop"
                 appCategory = "public.app-category.music"
                 minimumSystemVersion = "12.0"
             }

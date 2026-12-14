@@ -9,7 +9,7 @@ import org.objectweb.asm.Opcodes
 /**
  * The YouTube reader (NewPipe) calls URLEncoder.encode / URLDecoder.decode with a Charset, which Android only has from
  * version 13 and the build tool does not cover. On older phones that crashed every search. This points those two calls
- * at [com.spotifry.music.Compat], which does the same with the charset's name.
+ * at [id.volvasight.muvyn.Compat], which does the same with the charset's name.
  */
 abstract class OldAndroidCompat : AsmClassVisitorFactory<InstrumentationParameters.None> {
     override fun isInstrumentable(classData: ClassData) = classData.className.startsWith("org.schabi.newpipe.")
@@ -22,9 +22,9 @@ abstract class OldAndroidCompat : AsmClassVisitorFactory<InstrumentationParamete
                         val charsetCall = opcode == Opcodes.INVOKESTATIC && descriptor == "(Ljava/lang/String;Ljava/nio/charset/Charset;)Ljava/lang/String;"
                         when {
                             charsetCall && owner == "java/net/URLEncoder" && name == "encode" ->
-                                super.visitMethodInsn(opcode, "com/spotifry/music/Compat", "urlEncode", descriptor, false)
+                                super.visitMethodInsn(opcode, "id/volvasight/muvyn/Compat", "urlEncode", descriptor, false)
                             charsetCall && owner == "java/net/URLDecoder" && name == "decode" ->
-                                super.visitMethodInsn(opcode, "com/spotifry/music/Compat", "urlDecode", descriptor, false)
+                                super.visitMethodInsn(opcode, "id/volvasight/muvyn/Compat", "urlDecode", descriptor, false)
                             else -> super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
                         }
                     }
