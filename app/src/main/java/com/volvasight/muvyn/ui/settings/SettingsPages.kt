@@ -3,6 +3,8 @@ package com.volvasight.muvyn.ui.settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -276,17 +279,22 @@ fun AboutSettings(updates: com.volvasight.muvyn.data.Updates, errorLog: com.volv
                 onClick = updates::check,
             )
             Item("Move with Music", "A fork of Alnyz's open-source music player, free software under the GPL-3.0 licence. Not affiliated with Spotify or YouTube.")
-            Item("abah_wae", leading = {
-                Image(
-                    painterResource(R.drawable.abah_wae_profile), "abah_wae",
-                    Modifier.size(44.dp).clip(CircleShape), contentScale = ContentScale.Crop,
-                )
-            })
             Item("Music from YouTube", "Through NewPipe Extractor ${BuildConfig.NEWPIPE_VERSION}.")
             Item("Lyrics", "Each source gets the song's title, artist and length; YouTube Music gets the song's YouTube id.")
             if (BUILT_IN_LOGOS) Item("Artist logos", "Official logos from fanart.tv.")
         }
         ErrorLogGroup(errorLog)
+        Column(
+            Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 8.dp),
+            Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+        ) {
+            Text("by", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Image(
+                painterResource(R.drawable.abah_wae_profile), "abah_wae",
+                Modifier.size(52.dp).clip(CircleShape), contentScale = ContentScale.Crop,
+            )
+            Text("abah_wae", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        }
     }
 }
 
