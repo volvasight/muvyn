@@ -22,9 +22,9 @@ abstract class OldAndroidCompat : AsmClassVisitorFactory<InstrumentationParamete
                         val charsetCall = opcode == Opcodes.INVOKESTATIC && descriptor == "(Ljava/lang/String;Ljava/nio/charset/Charset;)Ljava/lang/String;"
                         when {
                             charsetCall && owner == "java/net/URLEncoder" && name == "encode" ->
-                                super.visitMethodInsn(opcode, "id/volvasight/muvyn/Compat", "urlEncode", descriptor, false)
+                                super.visitMethodInsn(opcode, "com/volvasight/muvyn/Compat", "urlEncode", descriptor, false)
                             charsetCall && owner == "java/net/URLDecoder" && name == "decode" ->
-                                super.visitMethodInsn(opcode, "id/volvasight/muvyn/Compat", "urlDecode", descriptor, false)
+                                super.visitMethodInsn(opcode, "com/volvasight/muvyn/Compat", "urlDecode", descriptor, false)
                             else -> super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
                         }
                     }
