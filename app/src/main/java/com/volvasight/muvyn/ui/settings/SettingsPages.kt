@@ -276,7 +276,7 @@ fun AboutSettings(updates: com.volvasight.muvyn.data.Updates, errorLog: com.volv
                 onClick = updates::check,
             )
             Item("Move with Music", "A fork of Alnyz's open-source music player, free software under the GPL-3.0 licence. Not affiliated with Spotify or YouTube.")
-            Item("Tester", "abah_wae", leading = {
+            Item("abah_wae", leading = {
                 Image(
                     painterResource(R.drawable.abah_wae_profile), "abah_wae",
                     Modifier.size(44.dp).clip(CircleShape), contentScale = ContentScale.Crop,
