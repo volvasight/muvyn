@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Download Spotifry: every version for Android, Linux, Windows and Mac</title>
-<meta name="description" content="Download Spotifry for Android, Linux, Windows or Mac. The newest version first, every older version below with what changed.">
+<title>Download MUVYN: every version for Android, Linux, Windows and Mac</title>
+<meta name="description" content="Download MUVYN for Android, Linux, Windows or Mac. The newest version first, every older version below with what changed.">
 <meta name="theme-color" content="#0c0d10">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://alnyz.github.io/spotifry/download/">
-<meta property="og:title" content="Download Spotifry: every version for Android, Linux, Windows and Mac">
-<meta property="og:description" content="Download Spotifry for Android, Linux, Windows or Mac. The newest version first, every older version below with what changed.">
-<meta property="og:image" content="https://alnyz.github.io/spotifry/img/og.jpg">
+<meta property="og:url" content="https://volvasight.github.io/muvyn/download/">
+<meta property="og:title" content="Download MUVYN: every version for Android, Linux, Windows and Mac">
+<meta property="og:description" content="Download MUVYN for Android, Linux, Windows or Mac. The newest version first, every older version below with what changed.">
+<meta property="og:image" content="https://volvasight.github.io/muvyn/img/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="https://alnyz.github.io/spotifry/download/">
+<link rel="canonical" href="https://volvasight.github.io/muvyn/download/">
 <link rel="icon" href="../img/logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -213,7 +213,7 @@ body { background: #0c0d10; }
 <header class="nav nav--centre is-glass is-dark">
   <div class="wrap nav__bar">
     <a class="skip" href="#files">Skip to the downloads</a>
-    <a class="nav__logo" href="../"><img src="../img/logo.svg" alt="" width="28" height="28">Spotifry</a>
+    <a class="nav__logo" href="../"><img src="../img/logo.svg" alt="" width="28" height="28">MUVYN</a>
     <nav class="nav__links" aria-label="Main">
       <div class="nav__item"><a class="nav__link" href="../#tour">Tour</a></div>
       <div class="nav__item"><a class="nav__link" href="../#drum">Features</a></div>
@@ -222,7 +222,7 @@ body { background: #0c0d10; }
       <div class="nav__item"><a class="nav__link" href="../#faq">Questions</a></div>
     </nav>
     <div class="nav__actions">
-      <a class="btn btn--secondary" href="https://github.com/Alnyz/spotifry/">GitHub</a>
+      <a class="btn btn--secondary" href="https://github.com/volvasight/muvyn/">GitHub</a>
     </div>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -235,14 +235,14 @@ body { background: #0c0d10; }
     <div class="wrap">
       <div class="dlh__top">
         <div>
-          <h1 id="dl-h" class="dlh__h">Download Spotifry</h1>
+          <h1 id="dl-h" class="dlh__h">Download MUVYN</h1>
           <p class="t-lead muted dlh__lead">Free, no account. For your phone and your computer.</p>
           <div class="dlh__main">
             <div id="main-dl">
-              <a class="btn btn--primary" href="https://github.com/Alnyz/spotifry/releases/latest">Download</a>
+              <a class="btn btn--primary" href="https://github.com/volvasight/muvyn/releases/latest">Download</a>
               <span class="dlh__meta">Loading the newest version…</span>
             </div>
-            <a class="dlh__store" href="https://www.appsapk.com/spotifry/?utm_source=dev_share&utm_medium=referral&utm_campaign=222967&ref=p160"><img src="https://developers.appsapk.com/badge/222967.svg" alt="Get it on AppsApk" width="180" height="54" loading="lazy"></a>
+            <a class="dlh__store" href="https://www.appsapk.com/muvyn/?utm_source=dev_share&utm_medium=referral&utm_campaign=222967&ref=p160"><img src="https://developers.appsapk.com/badge/222967.svg" alt="Get it on AppsApk" width="180" height="54" loading="lazy"></a>
           </div>
         </div>
         <aside class="new" id="new" aria-labelledby="new-h">
@@ -273,7 +273,7 @@ body { background: #0c0d10; }
 
 <script>
 (() => {
-  const REPO = 'Alnyz/spotifry';
+  const REPO = 'volvasight/muvyn';
   const OS = {
     android: { name: 'Android', need: 'Android 7 or newer. The app updates itself after this.' },
     linux:   { name: 'Linux',   need: 'AppImage. Needs mpv and ffmpeg installed.' },
@@ -382,7 +382,7 @@ body { background: #0c0d10; }
 
   /* the iPhone beta lives in its own ios-vX.Y.Z-beta pre-release (only an .ipa); it never counts as a version of the row list above */
   let ios = null;
-  const SOURCE = 'https://alnyz.github.io/spotifry/ios/source.json';
+  const SOURCE = 'https://volvasight.github.io/muvyn/ios/source.json';
   function iosCard() {
     const f = ios && ios.f;
     const row = f ? `<div class="plat__files"><a class="file" href="${f.browser_download_url}" aria-label="Download iPhone beta, ${size(f.size)}"><span>${esc(ios.v)} · beta</span><small>${size(f.size)}</small>${arrow}</a></div>
