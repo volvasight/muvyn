@@ -15,6 +15,7 @@ import id.volvasight.muvyn.data.source.NewPipeSource
 import id.volvasight.muvyn.data.source.Song
 import id.volvasight.muvyn.player.PlaybackEvents
 import id.volvasight.muvyn.player.PlayerController
+import id.volvasight.muvyn.player.SONG_SOURCE_KEY
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -101,7 +102,7 @@ class AppContainer(private val context: Context) {
     /** The service the playing song's cached copy came from; null when it isn't in the cache (a file on the phone). */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun songOrigin(id: String): String? =
-        if (songCache.getCachedSpans(id).isEmpty()) null else songCache.getContentMetadata(id).get(id.volvasight.muvyn.player.SONG_SOURCE_KEY, null as String?) ?: "youtube"
+        if (songCache.getCachedSpans(id).isEmpty()) null else songCache.getContentMetadata(id).get(SONG_SOURCE_KEY, null as String?) ?: "youtube"
 
     /** Songs listened to in the last 24 hours: Shuffle plays them in the second half. */
     suspend fun recentlyPlayed(): Set<String> = db.plays().playedSince(System.currentTimeMillis() - 24 * 60 * 60 * 1000L).toSet()
@@ -153,7 +154,7 @@ class AppContainer(private val context: Context) {
     val bulkSave = id.volvasight.muvyn.data.BulkSave(
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO),
         { s, normal -> downloads.save(s, normal, quiet = true) }, // the batch sends one message for all its failures
-        { id -> downloads.state(id).first { it !is id.volvasight.muvyn.data.DownloadState.Waiting && it !is id.volvasight.muvyn.data.DownloadState.Downloading } },
+        { songId -> downloads.state(songId).first { it !is id.volvasight.muvyn.data.DownloadState.Waiting && it !is id.volvasight.muvyn.data.DownloadState.Downloading } },
         { id.volvasight.muvyn.data.exportSong(context.applicationContext, db.songs(), it) },
     )
     private val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)

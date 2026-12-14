@@ -4,6 +4,9 @@ import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.PrimaryKey
+import id.volvasight.muvyn.data.NameLook
+import id.volvasight.muvyn.data.NameShow
+import id.volvasight.muvyn.data.NameStyle
 import id.volvasight.muvyn.data.source.Song
 
 @Entity(tableName = "songs")
@@ -37,7 +40,7 @@ data class PlaylistEntity(
     val nameShow: String? = null,
 )
 
-fun PlaylistEntity.look() = id.volvasight.muvyn.data.NameLook(id.volvasight.muvyn.data.NameShow.of(nameShow), id.volvasight.muvyn.data.NameStyle.of(nameStyle), nameLogo, logoTint)
+fun PlaylistEntity.look() = NameLook(NameShow.of(nameShow), NameStyle.of(nameStyle), nameLogo, logoTint)
 
 @Entity(
     tableName = "playlist_songs",
@@ -86,6 +89,6 @@ data class PlaylistWithCounts(val id: Long, val name: String, val songCount: Int
     val nameStyle: String? = null, val nameLogo: String? = null, val logoTint: Boolean = true, val nameShow: String? = null,
 )
 
-fun PlaylistWithCounts.look() = id.volvasight.muvyn.data.NameLook(id.volvasight.muvyn.data.NameShow.of(nameShow), id.volvasight.muvyn.data.NameStyle.of(nameStyle), nameLogo, logoTint)
+fun PlaylistWithCounts.look() = NameLook(NameShow.of(nameShow), NameStyle.of(nameStyle), nameLogo, logoTint)
 
 data class PlaylistCoverRow(val playlistId: Long, @Embedded val song: SongEntity)
