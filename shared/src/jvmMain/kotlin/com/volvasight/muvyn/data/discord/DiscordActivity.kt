@@ -9,7 +9,7 @@ import kotlin.math.abs
 const val DISCORD_APP_ID = "1575113956924588182"
 
 /** The app's logo, which Discord fetches itself, so it has to be a public picture. */
-const val DISCORD_LOGO = "https://raw.githubusercontent.com/volvasight/muvyn/main/desktop/packaging/muvyn.png"
+const val DISCORD_LOGO = "https://raw.githubusercontent.com/volvasight/muvyn/main/app/src/main/res/drawable-nodpi/splash_logo.png"
 
 private const val SITE = "https://volvasight.github.io/muvyn/"
 private const val BUTTON = "Get MUVYN"

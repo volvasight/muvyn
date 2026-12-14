@@ -1,6 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// Code the Android app, the desktop app and the iPhone app share.
+// Code the Android app uses, kept apart from the Android UI so it can be tested on the JVM.
 // the Kotlin plugin is already on the build classpath (buildSrc), so it is applied without a version
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
@@ -9,8 +9,6 @@ plugins {
 
 kotlin {
     jvm { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
-    iosArm64()
-    iosSimulatorArm64()
 
     sourceSets {
         commonMain.dependencies {
@@ -27,7 +25,7 @@ kotlin {
             api(libs.newpipe)
             api(libs.okhttp)
             api(libs.room.runtime)
-            // org.json is built into Android, so it must not ship in the app; the desktop app adds it to its own run
+            // org.json is built into Android, so it must not ship in the app; JVM tests add it themselves
             compileOnly("org.json:json:20240303")
         }
         jvmTest.dependencies {
