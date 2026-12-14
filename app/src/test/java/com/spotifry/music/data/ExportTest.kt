@@ -11,10 +11,10 @@ class ExportTest {
         assertEquals("Song.webm", exportName("Song", "", "webm"))
     }
     @Test fun musicFilesGoToMusicAndWebmGoesToDownload() {
-        assertEquals("Music/Spotifry", exportPlace("flac").folder)
+        assertEquals("Music/MUVYN", exportPlace("flac").folder)
         assertEquals("audio/mp4", exportPlace("m4a").mime)
         // Android reads .webm as video and refuses it in the Music folder
-        assertEquals("Download/Spotifry", exportPlace("webm").folder)
+        assertEquals("Download/MUVYN", exportPlace("webm").folder)
         assertEquals(ExportTo.Downloads, exportPlace("WEBM").collection)
         assertEquals(ExportTo.Downloads, exportPlace("xyz").collection)
     }

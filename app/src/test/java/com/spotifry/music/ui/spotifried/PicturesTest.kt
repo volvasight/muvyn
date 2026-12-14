@@ -132,9 +132,9 @@ class PicturesTest {
 
     @Test fun drawCardStillMatchesBeforeRefactor() {
         val b = drawCard(ApplicationProvider.getApplicationContext(), "Paper Lanterns", "Hollow Birds", null, listOf(null), false, true, CardBackground.BLACK, null, Color(0xFFFF7A3D))
-        // the hash recorded from drawCard before its watermark was moved into drawWatermark
+        // the hash recorded from drawCard with the MUVYN watermark (CI run 49327322322)
         val band = IntArray(1080 * 160).also { b.getPixels(it, 0, 1080, 0, 0, 1080, 160) }
-        assertEquals(-609345572, band.contentHashCode())
+        assertEquals(996037014, band.contentHashCode())
     }
 
     @Test fun topSongWaitsForTheCover() {
