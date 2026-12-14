@@ -1,5 +1,5 @@
 import SwiftUI
-import SpotifryKit
+import MuvynKit
 
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController { MainViewControllerKt.MainViewController() }
@@ -7,7 +7,7 @@ struct ComposeView: UIViewControllerRepresentable {
 }
 
 @main
-struct SpotifryApp: App {
+struct MuvynApp: App {
     var body: some Scene {
         WindowGroup { ComposeView().ignoresSafeArea().onOpenURL { AppKt.handleUrl(url: $0.absoluteString) }.background(Color(red: 0.047, green: 0.051, blue: 0.063)) }
     }

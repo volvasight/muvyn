@@ -1,4 +1,4 @@
-// The iPhone app's Kotlin side: a Compose screen on top of :shared, packed as the SpotifryKit framework the Swift shell loads.
+// The iPhone app's Kotlin side: a Compose screen on top of :shared, packed as the MuvynKit framework the Swift shell loads.
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
     alias(libs.plugins.kotlin.compose)
@@ -7,7 +7,7 @@ plugins {
 
 kotlin {
     listOf(iosArm64(), iosSimulatorArm64()).forEach {
-        it.binaries.framework { baseName = "SpotifryKit"; isStatic = true }
+        it.binaries.framework { baseName = "MuvynKit"; isStatic = true }
     }
     sourceSets {
         iosMain.dependencies {

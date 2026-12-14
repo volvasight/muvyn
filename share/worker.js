@@ -58,7 +58,7 @@ export function page(list, code, base, android = false) {
   const count = `${n} song${n === 1 ? '' : 's'}`;
   const title = escapeHtml(`${list.name} · ${count}`);
   const link = `${base}/${code}`;
-  const open = android ? `intent://${new URL(base).host}/${code}#Intent;scheme=https;package=com.spotifry.music;S.browser_fallback_url=${encodeURIComponent('https://alnyz.github.io/spotifry/')};end` : link;
+  const open = android ? `intent://${new URL(base).host}/${code}#Intent;scheme=https;package=id.volvasight.muvyn;S.browser_fallback_url=${encodeURIComponent('https://volvasight.github.io/muvyn/')};end` : link;
   const rows = list.songs
     .map(
       (s) =>
@@ -70,10 +70,10 @@ export function page(list, code, base, android = false) {
 <meta property="og:title" content="${title}">
 <meta property="og:image" content="${escapeHtml(cover(list.songs[0].id, 'hqdefault'))}">
 <meta property="og:url" content="${escapeHtml(link)}">
-<meta property="og:site_name" content="Spotifry">
+<meta property="og:site_name" content="MUVYN">
 <style>body{margin:0;background:#0C0D10;color:#eee;font:16px system-ui,sans-serif}main{max-width:640px;margin:0 auto;padding:24px 16px}h1{margin:0 0 4px}p{margin:0 0 16px;color:#999}.btns{display:flex;gap:8px;margin-bottom:20px}a.b{flex:1;text-align:center;padding:12px;border-radius:24px;border:1px solid #FF8A3D;color:#FF8A3D;text-decoration:none;font-weight:600}a.b.p{background:#FF8A3D;color:#0C0D10}ul{list-style:none;margin:0;padding:0}li{display:flex;gap:12px;align-items:center;margin-bottom:10px}img{width:80px;height:45px;object-fit:cover;border-radius:6px;background:#1a1b20}li div{min-width:0;display:flex;flex-direction:column}li b,li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}li span{color:#999;font-size:14px}</style>
 </head><body><main><h1>${escapeHtml(list.name)}</h1><p>${count}</p>
-<div class="btns"><a class="b p" href="${escapeHtml(open)}">Open in Spotifry</a><a class="b" href="https://alnyz.github.io/spotifry/download/">Get Spotifry</a></div>
+<div class="btns"><a class="b p" href="${escapeHtml(open)}">Open in MUVYN</a><a class="b" href="https://volvasight.github.io/muvyn/download/">Get MUVYN</a></div>
 <ul>${rows}</ul></main></body></html>`;
 }
 
@@ -163,14 +163,14 @@ export default {
       return json([
         {
           relation: ['delegate_permission/common.handle_all_urls'],
-          target: { namespace: 'android_app', package_name: 'com.spotifry.music', sha256_cert_fingerprints: [env.ANDROID_CERT_SHA256] },
+          target: { namespace: 'android_app', package_name: 'id.volvasight.muvyn', sha256_cert_fingerprints: [env.ANDROID_CERT_SHA256] },
         },
       ]);
 
     m = path.match(/^\/([0-9a-zA-Z]{7})$/);
     if (m && request.method === 'GET') {
       const list = await loadList(env, m[1]);
-      if (!list) return html('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not found</title><body style="background:#0C0D10;color:#eee;font:16px system-ui;text-align:center;padding:48px"><h1>Link not found</h1><p><a style="color:#FF8A3D" href="https://alnyz.github.io/spotifry/download/">Get Spotifry</a></p>', 404);
+      if (!list) return html('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not found</title><body style="background:#0C0D10;color:#eee;font:16px system-ui;text-align:center;padding:48px"><h1>Link not found</h1><p><a style="color:#FF8A3D" href="https://volvasight.github.io/muvyn/download/">Get MUVYN</a></p>', 404);
       const android = /Android/i.test(request.headers.get('user-agent') ?? '');
       return html(page(list, m[1], url.origin, android));
     }

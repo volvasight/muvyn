@@ -135,15 +135,15 @@ test('page has og:title and og:image of the first song', () => {
   assert.ok(!html.includes('intent://'));
   assert.ok(html.includes('href="https://x.dev/abcdefg"'));
   const droid = page({ name: 'chill', songs: [song(0)] }, 'abcdefg', 'https://x.dev', true);
-  assert.ok(droid.includes('intent://x.dev/abcdefg#Intent;scheme=https;package=com.spotifry.music;'));
-  assert.ok(html.includes('https://alnyz.github.io/spotifry/download/'));
-  assert.ok(droid.includes(`;S.browser_fallback_url=${encodeURIComponent('https://alnyz.github.io/spotifry/')};end`));
+  assert.ok(droid.includes('intent://x.dev/abcdefg#Intent;scheme=https;package=id.volvasight.muvyn;'));
+  assert.ok(html.includes('https://volvasight.github.io/muvyn/download/'));
+  assert.ok(droid.includes(`;S.browser_fallback_url=${encodeURIComponent('https://volvasight.github.io/muvyn/')};end`));
 });
 
 test('assetlinks.json names the package and the fingerprint', async () => {
   const r = await get(env(), '/.well-known/assetlinks.json');
   const j = await r.json();
-  assert.equal(j[0].target.package_name, 'com.spotifry.music');
+  assert.equal(j[0].target.package_name, 'id.volvasight.muvyn');
   assert.deepEqual(j[0].target.sha256_cert_fingerprints, ['AA:BB']);
 });
 

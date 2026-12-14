@@ -1,10 +1,10 @@
-name = "spotifry"
+name = "muvyn"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "spotifry-lists"
+database_name = "muvyn-lists"
 database_id = "763bc94a-0510-4041-b171-a4baac6b7e59"
 
 [vars]
