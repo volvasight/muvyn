@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 
 class PlayerController(
@@ -68,21 +70,51 @@ class PlayerController(
     private fun restore(c: MediaController) {
         val last = runCatching { lastQueueFile.readText() }.getOrNull()?.let(LastQueue::decode) ?: return
         from = last.from
+        // before setMediaItems, whose events already save again: the saved smart flag must survive that
+        smart = last.smart && last.shuffle
         c.setMediaItems(last.songs.map { it.toMediaItem() }, last.index, last.positionMs)
         c.shuffleModeEnabled = last.shuffle
         c.repeatMode = last.repeatMode
+        // put back the exact play order shuffle had, instead of a fresh random one
+        if (last.shuffle) last.order?.drop(1)?.takeIf { it.isNotEmpty() }?.let { setUpcoming(c, it) }
         // not prepared: nothing loads or plays until the play button, which prepares it (see toggle)
     }
 
-    /** Written on every change and every 10 s while playing, so a closed app loses at most 10 s of position. */
+    // saves are coalesced behind one writer: bursts of player events keep only the newest text,
+    // and the mutex keeps two writes from ever interleaving on disk. Main-thread fields only.
+    private val saveMutex = Mutex()
+    private var saveJob: kotlinx.coroutines.Job? = null
+    private var pendingSave: String? = null
+    private var hasPendingSave = false
+
+    /**
+     * Written on every change and every 10 s while playing, so a closed app loses at most 10 s of position.
+     * An emptied queue removes the file instead of leaving the old queue to resurrect on the next start.
+     */
     private fun save(c: MediaController) {
-        if (c.mediaItemCount == 0) return
-        val text = LastQueue(
+        val text = if (c.mediaItemCount == 0) null else LastQueue(
             (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }, c.currentMediaItemIndex,
             c.currentPosition.coerceAtLeast(0), c.shuffleModeEnabled, c.repeatMode, from,
+            smart = smart && c.shuffleModeEnabled, order = playOrder(c),
         ).encode()
-        scope.launch(Dispatchers.IO) { runCatching { lastQueueFile.writeText(text) } }
+        synchronized(this) {
+            pendingSave = text; hasPendingSave = true
+            if (saveJob?.isActive == true) return // the writer picks up the newest text
+            saveJob = scope.launch(Dispatchers.IO) {
+                while (true) {
+                    delay(SAVE_DEBOUNCE_MS)
+                    val next: String?
+                    synchronized(this@PlayerController) {
+                        if (!hasPendingSave) { saveJob = null; return@launch }
+                        next = pendingSave; pendingSave = null; hasPendingSave = false
+                    }
+                    saveMutex.withLock { runCatching { writeLastQueue(lastQueueFile, next) } }
+                }
+            }
+        }
     }
+
+    private companion object { const val SAVE_DEBOUNCE_MS = 250L }
 
     private fun publish(c: MediaController) {
         if (!c.shuffleModeEnabled) smart = false

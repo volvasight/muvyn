@@ -16,8 +16,12 @@ import com.volvasight.muvyn.data.BackupError
 import com.volvasight.muvyn.data.BackupFile
 import com.volvasight.muvyn.data.BackupPartlyApplied
 import com.volvasight.muvyn.data.Backups
+import com.volvasight.muvyn.data.addOnsForRestore
 import com.volvasight.muvyn.data.backupFileName
+import com.volvasight.muvyn.data.droppedAddOns
 import com.volvasight.muvyn.data.readBackup
+import com.volvasight.muvyn.data.source.AddOn
+import com.volvasight.muvyn.data.source.host
 import com.volvasight.muvyn.data.summary
 import com.volvasight.muvyn.data.writeBackup
 import kotlinx.coroutines.CancellationException
@@ -32,7 +36,8 @@ sealed interface BackupStep {
     data object None : BackupStep
     data class Working(val text: String) : BackupStep
     data class Note(val title: String, val text: String) : BackupStep
-    data class Confirm(val file: BackupFile, val unusableSettings: Int = 0) : BackupStep
+    /** [addOns] are the ones the restore would add, switched off; [droppedAddOns] break the add-on rules and stay out. */
+    data class Confirm(val file: BackupFile, val unusableSettings: Int = 0, val addOns: List<AddOn> = emptyList(), val droppedAddOns: Int = 0) : BackupStep
 }
 
 /** Survives Android's file dialog and a rotation; the dialogs below only draw [step]. */
@@ -60,7 +65,7 @@ class BackupViewModel(
         _step.value = BackupStep.Working("Reading the backup…")
         _step.value = try {
             val file = (input(uri) ?: throw BackupError(CANT_OPEN)).use(::readBackup)
-            BackupStep.Confirm(file, backups.unusableSettings(file).size)
+            BackupStep.Confirm(file, backups.unusableSettings(file).size, file.addOnsForRestore(), file.droppedAddOns())
         } catch (e: CancellationException) { throw e } catch (e: BackupError) {
             BackupStep.Note("Couldn't restore", e.message.orEmpty())
         } catch (e: Exception) {
@@ -107,7 +112,11 @@ fun rememberBackupActions(vm: BackupViewModel): BackupActions {
             text = {
                 val left = s.unusableSettings
                 val skipped = if (left == 0) "" else " $left ${if (left == 1) "setting" else "settings"} in the file can't be used and ${if (left == 1) "stays" else "stay"} as ${if (left == 1) "it is" else "they are"} here."
-                Text("${s.file.summary()}.\n\nThese join what's on this phone; nothing newer is overwritten. Your settings are replaced by the ones in the backup.$skipped The app restarts, so music stops.")
+                val addOns = if (s.addOns.isEmpty()) "" else "\n\nAdd-ons in this backup: " +
+                    s.addOns.joinToString(", ") { "${it.name} (${it.host})" } +
+                    ". ${if (s.addOns.size == 1) "It is" else "They are"} added switched off; turn ${if (s.addOns.size == 1) "it" else "them"} on in Settings only if you trust ${if (s.addOns.size == 1) "it" else "them"}."
+                val dropped = if (s.droppedAddOns == 0) "" else "\n\n${s.droppedAddOns} add-on${if (s.droppedAddOns == 1) "" else "s"} in the file ${if (s.droppedAddOns == 1) "doesn't" else "don't"} follow the add-on rules (https, or http only on your home network) and won't be added."
+                Text("${s.file.summary()}.\n\nThese join what's on this phone; nothing newer is overwritten. Your settings are replaced by the ones in the backup.$skipped$addOns$dropped\n\nThe app restarts, so music stops.")
             },
             confirmButton = { TextButton({ vm.restore(s.file) }) { Text("Restore") } },
             dismissButton = { TextButton(vm::dismiss) { Text("Cancel") } },

@@ -28,6 +28,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+          persist-credentials: false
       - name: Put the newest release version into the page
         env:
           GH_TOKEN: ${{ github.token }}

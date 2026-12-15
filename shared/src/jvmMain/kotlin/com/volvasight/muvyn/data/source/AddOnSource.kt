@@ -4,13 +4,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -38,8 +41,11 @@ class AddOnSource(
     /** Per call, and for the reply to start: some add-ons take 15 s. */
     limitMs: Long = 20_000,
 ) {
-    // some add-ons take 4-15 s a call; the race gives an add-on's whole lookup (three calls) a minute, see ChoosingSource
+    // some add-ons take 4-15 s a call; the race gives an add-on's whole lookup (three calls) a minute, see ChoosingSource.
+    // Its own client, never the shared one: an add-on's answers (and its redirects) may not point the phone at
+    // the home network or downgrade https to http, see [guardedForAddOn].
     private val client = client.newBuilder().callTimeout(limitMs, TimeUnit.MILLISECONDS).readTimeout(limitMs, TimeUnit.MILLISECONDS).build()
+        .let { c -> addOn.base.toHttpUrlOrNull()?.let { c.guardedForAddOn(it) } ?: c }
     private val _status = MutableStateFlow<AddOnStatus>(AddOnStatus.Unknown)
     val status: StateFlow<AddOnStatus> = _status
     private val failures = AtomicInteger()
@@ -82,6 +88,9 @@ class AddOnSource(
                 ?: return answered(miss(song, "the stream answer isn't JSON"))
             if (stream.optBoolean("encrypted")) return answered(miss(song, "the stream is encrypted"))
             val url = stream.optString("url").takeIf { it.isNotEmpty() }?.let { base.resolve(it) } ?: return answered(miss(song, "no stream link"))
+            // the link is the add-on's word, not the listener's: https anywhere public, plain http only back to a
+            // home-network add-on itself, and a public add-on never into the home network
+            if (!addOnUrlAllowed(base, url)) return answered(miss(song, "the stream link points somewhere an add-on may not"))
             // the first bytes say whether it really is FLAC; the range's total gives the bitrate for the label.
             // An HLS playlist, a lossy file or a server that ignores Range is no match; a DASH playlist is read below
             val total = if (stream.optString("format") == "dash" || stream.optString("manifest") == "dash") DASH
@@ -149,4 +158,91 @@ class AddOnSource(
         /** The Range probe's answer for a DASH playlist. */
         const val DASH = -2L
     }
+}
+
+/**
+ * Where an add-on may point the phone. The add-on at [base] was added by the listener; the links in its answers
+ * were not. https to a public host is fine (a CDN), plain http only back to the add-on's own host and only when
+ * that host is on the home network, and a public add-on may never point at a private, loopback or link-local
+ * address. Anything that isn't http/https is refused.
+ */
+internal fun addOnUrlAllowed(base: HttpUrl, url: HttpUrl): Boolean = when (url.scheme) {
+    "https" -> isPrivateOrLocalHost(base.host) || !isPrivateOrLocalHost(url.host)
+    "http" -> url.host.equals(base.host, ignoreCase = true) && isPrivateOrLocalHost(base.host)
+    else -> false
+}
+
+internal fun addOnUrlAllowed(base: HttpUrl, url: String): Boolean =
+    url.toHttpUrlOrNull()?.let { addOnUrlAllowed(base, it) } ?: false
+
+/**
+ * A client for one add-on's traffic, derived from the shared one so pools and timeouts stay: https never
+ * downgrades to http (nor http upgrades by redirect), every request — the first and each redirect hop, which a
+ * network interceptor sees — must pass [addOnUrlAllowed], and a public add-on's hostnames may not resolve into
+ * the home network. A home-network add-on is left to resolve as it likes: pointing around its own network is
+ * what it is for.
+ */
+internal fun OkHttpClient.guardedForAddOn(base: HttpUrl): OkHttpClient {
+    val resolve = dns
+    return newBuilder()
+        .followSslRedirects(false)
+        .dns(Dns { host ->
+            val addresses = resolve.lookup(host)
+            if (isPrivateOrLocalHost(base.host) || isPrivateOrLocalHost(host)) addresses
+            else addresses.filterNot { isPrivateOrLocalHost(it.hostAddress.orEmpty()) }
+                .ifEmpty { throw UnknownHostException("$host resolves only to a private address") }
+        })
+        .addNetworkInterceptor { chain ->
+            val url = chain.request().url
+            if (!addOnUrlAllowed(base, url)) throw IOException("add-on link not allowed: ${url.scheme}://${url.host}")
+            chain.proceed(chain.request())
+        }
+        .build()
+}
+
+/** A private, loopback, link-local, multicast or otherwise non-public host: an IP literal in such a range, or a local name. */
+fun isPrivateOrLocalHost(raw: String): Boolean {
+    val host = raw.trim().trim('[', ']').substringBefore('%').lowercase().trimEnd('.')
+    if (host.isEmpty() || host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+        host.endsWith(".home.arpa") || host.endsWith(".internal")
+    ) return true
+    val v4 = host.split('.').map { it.toIntOrNull() }
+    if (v4.size == 4 && v4.all { it != null && it in 0..255 }) return isPrivateV4(v4.filterNotNull())
+    if (':' in host) return isPrivateV6(host)
+    return false
+}
+
+private fun isPrivateV4(n: List<Int>): Boolean = when (n[0]) {
+    0, 10, 127 -> true // this network, private, loopback
+    100 -> n[1] in 64..127 // CGNAT shared address space
+    169 -> n[1] == 254 // link-local
+    172 -> n[1] in 16..31 // private
+    192 -> n[1] == 168 || n[1] == 0 || (n[1] == 88 && n[2] == 99) // private, IETF special, 6to4 relay (deprecated)
+    198 -> n[1] in 18..19 || (n[1] == 51 && n[2] == 100) // benchmarking, documentation
+    203 -> n[1] == 0 && n[2] == 113 // documentation
+    else -> n[0] >= 224 // multicast and reserved
+}
+
+private fun isPrivateV6(host: String): Boolean {
+    // an IPv4 tail (::ffff:192.168.1.1) is judged by the IPv4 rules
+    val tail = host.substringAfterLast(':')
+    if ('.' in tail) {
+        val v4 = tail.split('.').map { it.toIntOrNull() }
+        if (v4.size == 4 && v4.all { it != null && it in 0..255 }) return isPrivateV4(v4.filterNotNull())
+    }
+    val halves = host.split("::")
+    if (halves.size > 2) return true
+    val head = halves[0].split(':').filter { it.isNotEmpty() }.map { it.toIntOrNull(16) }
+    val rest = if (halves.size == 2) halves[1].split(':').filter { it.isNotEmpty() }.map { it.toIntOrNull(16) } else emptyList()
+    if (head.any { it == null } || rest.any { it == null }) return true
+    val groups = head.filterNotNull() + List((8 - head.size - rest.size).coerceAtLeast(0)) { 0 } + rest.filterNotNull()
+    if (groups.size != 8 || groups.any { it !in 0..0xffff }) return true
+    val first = groups[0]
+    return groups.all { it == 0 } || // unspecified
+        (groups.dropLast(1).all { it == 0 } && groups[7] == 1) || // loopback
+        first in 0xfe80..0xfebf || // link-local
+        first and 0xfe00 == 0xfc00 || // unique local
+        first and 0xff00 == 0xff00 || // multicast
+        (first == 0x2001 && groups[1] == 0xdb8) || // documentation
+        (first == 0x0064 && groups[1] == 0xff9b && groups[2] == 1) // local-use NAT64
 }

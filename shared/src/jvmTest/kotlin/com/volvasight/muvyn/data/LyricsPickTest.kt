@@ -49,6 +49,39 @@ class LyricsPickTest {
         assertEquals(0, asked.count { it == "lrclib.net" })
     }
 
+    @Test fun aFileOnThisPhoneIsNeverAskedAboutOnline() = runBlocking {
+        val asked = mutableListOf<String>()
+        val s = source(asked)
+        val local = song.copy(id = "local:42")
+        assertNull(s.get(local))
+        assertNull(s.get(local, pick = Lyrics.LRCLIB))
+        assertNull(s.from(local, Lyrics.LRCLIB))
+        assertEquals(emptyList<String>(), asked)
+    }
+
+    /** KuGou has the song timed; no later tier (or LRCLIB) may be asked once the top tier answers. */
+    @Test fun theTopTierAnsweringStopsTheRest() = runBlocking {
+        val asked = mutableListOf<String>()
+        val candidates = """{"candidates":[{"id":"1","accesskey":"k","song":"Konco Mesra","singer":"Nella Kharisma","duration":301000}]}"""
+        val lrc = java.util.Base64.getEncoder().encodeToString("[00:01.00] first line\n[00:05.00] second line".toByteArray())
+        val s = LyricsSource(OkHttpClient.Builder().addInterceptor { c ->
+            asked += c.request().url.host
+            val url = c.request().url
+            val body = when {
+                url.host != "lyrics.kugou.com" -> null
+                url.encodedPath.endsWith("/search") -> candidates
+                url.queryParameter("fmt") == "lrc" -> """{"content":"$lrc"}"""
+                else -> """{"content":"not karaoke"}"""
+            }
+            Response.Builder().request(c.request()).protocol(Protocol.HTTP_1_1).code(if (body == null) 404 else 200).message("x")
+                .body((body ?: "").toResponseBody()).build()
+        }.build())
+        val found = s.get(song) as Lyrics.Timed
+        assertEquals(Lyrics.KUGOU, found.from)
+        assertEquals("first line", found.lines.first().text)
+        assertEquals(setOf("lyrics.kugou.com"), asked.toSet())
+    }
+
     @Test fun onlyTheSourcesLeftOnAreListed() {
         assertEquals(Lyrics.SOURCES - setOf(Lyrics.NETEASE, Lyrics.UNISON), source(off = setOf(Lyrics.NETEASE, Lyrics.UNISON)).enabledSources())
     }

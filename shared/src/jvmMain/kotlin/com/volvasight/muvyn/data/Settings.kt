@@ -6,6 +6,7 @@ import com.volvasight.muvyn.player.EQ_PRESETS
 import com.volvasight.muvyn.player.AUTOEQ_PREFIX
 import com.volvasight.muvyn.player.eqFromOldBands
 import com.volvasight.muvyn.data.source.AddOn
+import com.volvasight.muvyn.data.source.validated
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -313,12 +314,17 @@ class Settings(private val prefs: Prefs) {
         val all = listOf(MONOCHROME) + _addOns.value.map { it.origin }
         return (order.filter { it in all } + all).distinct()
     }
-    // a value that doesn't read is treated as none, so a bad backup can't stop the app opening
+    // a value that doesn't read is treated as none, so a bad backup can't stop the app opening; each entry is
+    // checked again against the add-by-hand rules (https, or http only at home), and one bad entry drops only itself
     private fun readAddOns(): List<AddOn> = runCatching {
         val a = org.json.JSONArray(prefs.getString(ADD_ONS, null) ?: return emptyList())
-        List(a.length()) { a.getJSONObject(it) }.map { o ->
-            AddOn(o.getString("key"), o.getString("base"), o.getString("name"), o.optString("version"), o.optBoolean("on", true), o.optBoolean("wifiOnly"))
-        }
+        List(a.length()) { a.optJSONObject(it) }.mapNotNull { o ->
+            o?.let {
+                runCatching {
+                    AddOn(it.getString("key"), it.getString("base"), it.getString("name"), it.optString("version"), it.optBoolean("on", true), it.optBoolean("wifiOnly")).validated()
+                }.getOrNull()
+            }
+        }.distinctBy { it.key }
     }.getOrDefault(emptyList())
     private fun readAddOnNames(): Map<String, String> = runCatching {
         val o = org.json.JSONObject(prefs.getString(ADD_ON_NAMES, null) ?: return emptyMap())

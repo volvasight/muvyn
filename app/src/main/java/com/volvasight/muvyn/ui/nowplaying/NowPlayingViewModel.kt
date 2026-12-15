@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.flow
 import com.volvasight.muvyn.data.Lyrics
+import com.volvasight.muvyn.data.source.isLocal
 import com.volvasight.muvyn.data.source.isRadio
 import com.volvasight.muvyn.data.LyricsSource
 
@@ -64,15 +65,31 @@ class NowPlayingViewModel(
 
     private val lyricsRetry = MutableStateFlow(0)
 
+    /**
+     * Whether the listener has opened lyrics at least once since this screen's view model was made. Until then no
+     * song is looked up online at all — the peek under the title just says "Lyrics" — so merely playing a song never
+     * broadcasts it to the lyrics sites (or, once lyrics arrive, to the translator). After the first opening, the
+     * song playing now is prefetched as songs change, so the peek line and the next opening are instant; that is the
+     * one deliberate exception, and it only ever covers the current song.
+     */
+    private val lyricsOpened = MutableStateFlow(false)
+
+    /** Lyrics mode was opened: look the current song up (and, from now on, prefetch each song as it starts). */
+    fun onLyricsOpened() { lyricsOpened.value = true }
+
     private val pickNow = combine(player.state.map { it.current?.id }.distinctUntilChanged(), picks) { id, all -> id?.let(all::get) }.distinctUntilChanged()
     private var lyricsFor: String? = null
 
-    /** Lyrics for the song playing now; looked up again when the song changes, after Try again, or when its source pick changes. */
-    val lyrics: StateFlow<LyricsUi> = combine(player.state.map { it.current }.distinctUntilChanged { a, b -> a?.id == b?.id }, lyricsRetry, pickNow) { s, _, pick -> s to pick }
-        .flatMapLatest { (song, pick) ->
+    /**
+     * Lyrics for the song playing now: nothing is looked up until lyrics are first opened ([onLyricsOpened]);
+     * after that, looked up again when the song changes, after Try again, or when its source pick changes.
+     * Radio and files on this phone are never looked up online.
+     */
+    val lyrics: StateFlow<LyricsUi> = combine(player.state.map { it.current }.distinctUntilChanged { a, b -> a?.id == b?.id }, lyricsRetry, pickNow, lyricsOpened) { s, _, pick, opened -> Triple(s, pick, opened) }
+        .flatMapLatest { (song, pick, opened) ->
             flow {
                 val src = lyricsSource
-                if (song == null || src == null || song.isRadio) { lyricsFor = null; emit(LyricsUi.None); return@flow }
+                if (song == null || src == null || song.isRadio || song.isLocal || !opened) { lyricsFor = null; emit(LyricsUi.None); return@flow }
                 // switching source on the same song keeps the old lyrics up until the new ones are there
                 if (song.id != lyricsFor) emit(LyricsUi.Loading)
                 lyricsFor = song.id
@@ -89,9 +106,13 @@ class NowPlayingViewModel(
     val sources: StateFlow<List<SourceRow>> = _sources
     private var checking: Job? = null
 
-    /** Asks every source in use for the song playing now, all at once; the sheet fills in as each answers. */
+    /**
+     * Asks every source in use for the song playing now, all at once; the sheet fills in as each answers. This is
+     * the one deliberate broadcast, and only because the listener opened the source sheet to compare them.
+     */
     fun checkSources() {
-        val song = player.state.value.current ?: return
+        onLyricsOpened() // the source sheet is only reached from inside lyrics, so this counts as opening them
+        val song = player.state.value.current?.takeUnless { it.isLocal || it.isRadio } ?: return
         val src = lyricsSource ?: return
         checking?.cancel()
         val names = src.enabledSources()
@@ -106,7 +127,8 @@ class NowPlayingViewModel(
         }
     }
 
-    fun retryLyrics() { lyricsRetry.value++ }
+    /** Try again, from lyrics mode or the peek: an explicit ask, so it also counts as opening lyrics. */
+    fun retryLyrics() { onLyricsOpened(); lyricsRetry.value++ }
 
     /** The listener's note on the song playing now, or null. */
     val note: StateFlow<String?> = player.state.map { it.current?.id }.distinctUntilChanged()

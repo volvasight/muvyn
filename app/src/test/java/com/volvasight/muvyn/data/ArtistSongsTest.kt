@@ -40,17 +40,18 @@ class ArtistSongsTest {
     @Test fun clickingTheArtistOpensTheSongsOwnChannelNotASameNamedOne() = runBlocking {
         val s = Source()
         val song = Song("g9XtGlfPCvw", "t", "KALA", 200, null, artistUrl = "https://www.youtube.com/@KALA-dark")
-        assertEquals(
-            PageLink(SearchType.ARTISTS, "https://www.youtube.com/@KALA-dark", "KALA", "", null),
-            s.artistPageFor(song),
-        )
+        val page = s.artistPageFor(song)!!
+        assertEquals(PageLink(SearchType.ARTISTS, "https://www.youtube.com/@KALA-dark", "KALA", "", null), page.link)
+        assertTrue(page.fromOwnChannel)
         assertEquals(0, s.lookups.get())
     }
 
     @Test fun aSongWithoutAChannelFallsBackToTheName() = runBlocking {
         val s = Source()
         val song = Song("aaaaaaaaaaa", "t", "KALA", 200, null)
-        assertEquals("url/KALA", s.artistPageFor(song)?.url)
+        assertEquals("url/KALA", s.artistPageFor(song)?.link?.url)
+        // found by name only: a guess, never to be stored as the song's artistUrl
+        assertEquals(false, s.artistPageFor(song)?.fromOwnChannel)
         assertEquals(1, s.lookups.get())
     }
 
@@ -71,7 +72,8 @@ class ArtistSongsTest {
             }
         }
         val song = Song("g9XtGlfPCvw", "Beautifully Unfinished", "KALA MUSIC", 200, null)
-        assertEquals("https://www.youtube.com/@KALA-dark", s.artistPageFor(song)?.url)
+        assertEquals("https://www.youtube.com/@KALA-dark", s.artistPageFor(song)?.link?.url)
+        assertTrue(s.artistPageFor(song)!!.fromOwnChannel)
         assertEquals(1, s.asked)
     }
 
@@ -84,7 +86,7 @@ class ArtistSongsTest {
                 listOf(PageLink(SearchType.ARTISTS, "url/$query", query, "", null))
             override suspend fun artistLinkFor(song: Song): PageLink = throw java.io.IOException("offline")
         }
-        assertEquals("url/Tulus", s.artistPageFor(Song("aaaaaaaaaaa", "t", "Tulus", 200, null))?.url)
+        assertEquals("url/Tulus", s.artistPageFor(Song("aaaaaaaaaaa", "t", "Tulus", 200, null))?.link?.url)
     }
 
     @Test fun neverMoreThanTwoRequestsAtOnceAndOnlyTheFirstSixArtists() = runBlocking {

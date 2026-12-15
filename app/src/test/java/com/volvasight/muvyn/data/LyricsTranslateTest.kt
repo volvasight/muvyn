@@ -34,6 +34,19 @@ class LyricsTranslateTest {
         assertFalse(LyricsTranslate.sameLanguage(null, "id"))
     }
 
+    @Test fun aSameLanguageBatchIsNotResentWithTheNext() {
+        // 100 long lines need several batches; each is already in the phone's language (null)
+        val sizes = mutableListOf<Int>()
+        val out = LyricsTranslate.translateAll(List(100) { "x".repeat(100) }, "id") { batch, _ -> sizes += batch.size; null }
+        assertEquals(100, sizes.sum()) // every line asked once, none carried into the next batch
+        assertEquals(List(100) { "" }, out)
+    }
+
+    @Test fun translatedBatchesLandOnTheirOwnLines() {
+        val out = LyricsTranslate.translateAll(listOf("hello", "", "world"), "id") { batch, _ -> batch.map { "T:$it" } }
+        assertEquals(listOf("T:hello", "", "T:world"), out)
+    }
+
     @Test fun markersSplitLinesBackApart() {
         val out = LyricsTranslate.splitByMarkers("__MUVYN_LINE_0__\nsatu\n__MUVYN_LINE_1__\ndua", 2)
         assertEquals(listOf("satu", "dua"), out)

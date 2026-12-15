@@ -1,6 +1,7 @@
 package com.volvasight.muvyn.data
 
 import com.volvasight.muvyn.data.source.Song
+import com.volvasight.muvyn.data.source.isLocal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -41,8 +42,10 @@ sealed interface Lyrics {
         const val LASTWAVE = "Lastwave"
         const val YOUTUBE_MUSIC = "YouTube Music"
         /**
-         * Every source, best first: asked together; YouTube Music's timed lyrics win (made for that exact upload), then
-         * word-timed beats line-timed, then the earlier wins. LRCLIB is asked only when the rest have no timed lyrics.
+         * Every source, best first, asked in tiers (see [LyricsSource.fromSources]): the top tier first, the next only
+         * when no tier so far has timed lyrics, so a song is not broadcast to every site at once. Within what was asked,
+         * YouTube Music's timed lyrics win (made for that exact upload), then word-timed beats line-timed, then the
+         * earlier wins. LRCLIB is asked only when the rest have no timed lyrics.
          */
         val SOURCES = listOf(YOUTUBE_MUSIC, KUGOU, BETTER_LYRICS, LRC_RED, PORTATO, SIMPMUSIC, NETEASE, DEEZER, LASTWAVE, UNISON, LRCLIB)
     }
@@ -58,9 +61,13 @@ fun Lyrics.kind(): LyricsKind = when {
 }
 
 /**
- * Lyrics timed word by word from BetterLyrics (lyrics-api.boidu.dev) or lrc.red, both Apple Music's timings, asked at
- * the same time; a word-timed answer beats a line-timed one, then the earlier in [Lyrics.SOURCES] wins. LRCLIB (lrclib.net, timed by line) is asked only if none has the song.
- * All free, no account; all get the song's title, artist and length. [off] names the sources the listener turned off.
+ * Lyrics from the sites in [Lyrics.SOURCES], asked in tiers rather than all at once: YouTube Music and KuGou first,
+ * then the other word-timed sites a few at a time, each tier only when the ones before it had no timed lyrics, and
+ * LRCLIB (lrclib.net, timed by line) only if none of them has timed lyrics. A word-timed answer beats a line-timed
+ * one, then the earlier in [Lyrics.SOURCES] wins.
+ * All free, no account; a site that is asked gets the song's title, artist and length. [off] names the sources the
+ * listener turned off. A file on this phone ("local:" id) is never asked about online: there is no embedded-lyrics
+ * path yet, so it simply has no lyrics here.
  * Null means no source has lyrics for the song; an exception means LRCLIB couldn't be asked (offline, busy).
  */
 class LyricsSource(
@@ -122,6 +129,7 @@ class LyricsSource(
      * Lyrics source sheet and a source the listener picked.
      */
     suspend fun from(song: Song, source: String): Lyrics? {
+        if (song.isLocal) return null // a file on this phone is not broadcast to lyrics sites
         val key = song.id + "/" + source
         if (key in bySource) return bySource[key]
         val found = try {
@@ -136,6 +144,7 @@ class LyricsSource(
 
     /** [pick] is the source the listener chose for this song: used when it has lyrics, else the best one is. */
     suspend fun get(song: Song, pick: String? = null): Lyrics? {
+        if (song.isLocal) return null // a file on this phone is not broadcast to lyrics sites
         val skip = off()
         if (pick != null && pick !in skip) from(song, pick)?.let { return it }
         val key = song.id + skip.sorted()
@@ -151,14 +160,43 @@ class LyricsSource(
         Lyrics.SIMPMUSIC to ::simpMusic, Lyrics.NETEASE to ::netease, Lyrics.DEEZER to ::deezer, Lyrics.LASTWAVE to ::lastwave, Lyrics.UNISON to ::unison,
     )
 
+    /**
+     * The tiers, best sources first, in [Lyrics.SOURCES] order: the two that most often have this listener's songs,
+     * then the remaining word-timed sites a few at a time. LRCLIB is not here; [lookUp] asks it last, as before.
+     */
+    private val tiers = listOf(
+        listOf(Lyrics.YOUTUBE_MUSIC, Lyrics.KUGOU),
+        listOf(Lyrics.BETTER_LYRICS, Lyrics.LRC_RED, Lyrics.PORTATO),
+        listOf(Lyrics.SIMPMUSIC, Lyrics.NETEASE, Lyrics.DEEZER),
+        listOf(Lyrics.LASTWAVE, Lyrics.UNISON),
+    )
+
+    /**
+     * One tier at a time (together within a tier, each capped at about 4 seconds), stopping at the first tier with
+     * timed lyrics: synced lyrics stay preferred exactly as when all were asked at once, and the usual case — the top
+     * tier has the song — no longer waits for the slowest of ten sites. The trade-off: a line-timed answer in an early
+     * tier now wins over a word-timed one a later tier might have had, and a song only a late tier knows takes the
+     * tiers before it first (a few seconds each at worst, when a site hangs until its cap).
+     * Plain lyrics (only YouTube Music gives them here) are kept while the later tiers are asked for timed ones.
+     */
+    private suspend fun fromSources(song: Song, skip: Set<String>): Lyrics? {
+        var plain: Lyrics? = null
+        for (tier in tiers) {
+            val asked = tier.filter { it !in skip }
+            if (asked.isEmpty()) continue
+            val answers = coroutineScope { asked.map { async { asking.getValue(it)(song) } }.awaitAll() }.filterNotNull()
+            val best = bestOf(answers) ?: continue
+            if (best is Lyrics.Timed) return best
+            plain = plain ?: best
+        }
+        return plain
+    }
+
     /** YouTube Music's timed lyrics first; then word-timed beats line-timed, then timed beats plain; within each, the earlier in [Lyrics.SOURCES] wins. */
-    private suspend fun fromSources(song: Song, skip: Set<String>): Lyrics? = coroutineScope {
-        val asked = asking.filterKeys { it !in skip }.values.map { ask -> async { ask(song) } }
-        val answers = asked.awaitAll().filterNotNull() // all run together, each capped at 4 seconds
+    private fun bestOf(answers: List<Lyrics>): Lyrics? =
         answers.firstOrNull { it is Lyrics.Timed && it.from == Lyrics.YOUTUBE_MUSIC }
             ?: answers.firstOrNull { a -> a is Lyrics.Timed && a.lines.any { it.words.isNotEmpty() } }
             ?: answers.firstOrNull { it is Lyrics.Timed } ?: answers.firstOrNull()
-    }
 
     /** Time left of a source's 4 seconds, so a source that needs two or three requests still answers in 4 s in all. */
     private fun fetch(url: String, endAtMs: Long, post: String? = null, headers: Map<String, String> = emptyMap()): String? {

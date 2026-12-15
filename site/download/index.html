@@ -105,6 +105,9 @@ main > section.dlv { padding-top: var(--s-8, 72px); padding-bottom: 24px; }
 .seg button { position: relative; justify-content: center; transition: color .32s ease; }
 .seg button[aria-pressed="true"] { color: var(--bg); }
 
+.dlv__warn { margin: 0 0 var(--s-6, 40px); max-width: 72ch; color: var(--muted); font-size: 15px; line-height: 1.55;
+             border-left: 3px solid var(--accent); padding: 2px 0 2px 16px; }
+
 .vers { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .ver { border-bottom: 1px solid var(--line); padding: 22px 0; display: grid; grid-template-columns: 200px minmax(0, 1fr) auto; gap: 12px 32px; align-items: center; }
 .ver__id { display: grid; gap: 4px; }
@@ -256,6 +259,9 @@ body { background: #0c0d10; }
           <button type="button" data-order="old" aria-pressed="false">Terlama dulu</button>
         </div>
       </div>
+      <!-- one text node on purpose: assets/i18n.js swaps whole strings, so the English
+           pair for this sentence lives there, keyed by this exact Indonesian text -->
+      <p class="dlv__warn" role="note">Versi lama hanya untuk berjaga-jaga. Android biasanya menolak memasang versi yang lebih lama dari yang sudah terpasang (downgrade), dan data yang ditulis versi yang lebih baru bisa tidak terbaca oleh versi lama. Pakai versi terbaru kecuali kamu tahu persis kenapa butuh yang lama.</p>
       <ol class="vers" id="vers" aria-live="polite">
         <li class="ghost-row" aria-hidden="true"></li><li class="ghost-row" aria-hidden="true"></li><li class="ghost-row" aria-hidden="true"></li>
       </ol>

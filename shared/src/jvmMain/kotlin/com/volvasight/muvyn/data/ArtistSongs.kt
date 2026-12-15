@@ -92,12 +92,23 @@ suspend fun MusicSource.lookupArtist(name: String): PageLink? =
     }
 
 /**
- * The page for [song]'s artist. The song's own channel wins: a name search can land on a different artist who
- * shares the name. A song that carried no channel (older queue, shared, played from a saved file or another
- * source's copy, so resolving never taught it) asks its own video who uploaded it. Searching by name, exact
- * match only, is the last fallback.
+ * The page for [song]'s artist, and where it came from. [fromOwnChannel] is true only when the
+ * channel is the song's own (carried on the song, or answered by its own video via
+ * [MusicSource.artistLinkFor]): only then may the caller store it as the song's artistUrl.
+ * A page found by searching the name is a guess — it may open once, but must never be stored,
+ * or a same-named stranger becomes the song's permanent artist.
  */
-suspend fun MusicSource.artistPageFor(song: Song): PageLink? =
-    song.artistUrl?.takeIf { it.isNotBlank() }?.let { PageLink(SearchType.ARTISTS, it, song.artist.removeSuffix(" - Topic"), "", null) }
+class ArtistPage(val link: PageLink, val fromOwnChannel: Boolean)
+
+/**
+ * The song's own channel wins: a name search can land on a different artist who shares the name.
+ * A song that carried no channel (older queue, shared, played from a saved file or another
+ * source's copy, so resolving never taught it) asks its own video who uploaded it. Searching by
+ * name, exact match only, is the last fallback.
+ */
+suspend fun MusicSource.artistPageFor(song: Song): ArtistPage? =
+    song.artistUrl?.takeIf { it.isNotBlank() }
+        ?.let { ArtistPage(PageLink(SearchType.ARTISTS, it, song.artist.removeSuffix(" - Topic"), "", null), fromOwnChannel = true) }
         ?: try { artistLinkFor(song) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-        ?: lookupArtist(song.artist)
+            ?.let { ArtistPage(it, fromOwnChannel = true) }
+        ?: lookupArtist(song.artist)?.let { ArtistPage(it, fromOwnChannel = false) }

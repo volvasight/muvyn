@@ -29,7 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -71,6 +70,8 @@ import com.volvasight.muvyn.ui.theme.isDark
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Monochrome and the add-ons in one ordered list: the higher one with the song plays. */
 @Composable
@@ -213,35 +214,51 @@ private sealed interface Check {
 /** The problem's words with its second sentence. */
 internal fun problemText(p: AddOnProblem) = listOf(if (p.text.endsWith(".")) p.text else "${p.text}.", p.hint).filter { it.isNotEmpty() }.joinToString(" ")
 
-/** Paste a link: the add-on is read as soon as one is there, then its name and host show before Add. */
+/**
+ * Paste a link, see which host it names, and only when Check is tapped is that host contacted; then its name and
+ * host show before Add. Nothing is fetched for a link merely pasted — it may have come from anywhere.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddSheet(vm: SettingsViewModel, addOns: AddOns, onClose: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var link by remember { mutableStateOf("") }
     var check by remember { mutableStateOf<Check>(Check.Empty) }
-    LaunchedEffect(link) {
-        if (link.isBlank()) { check = Check.Empty; return@LaunchedEffect }
-        delay(500)
+    // read off the pasted text alone, no fetch: the host Check would contact
+    val host = link.trim().trimEnd('/').removeSuffix("/manifest.json").trimEnd('/')
+        .takeIf { it.isNotEmpty() && it.toHttpUrlOrNull() != null }?.let(::addOnHost)
+    fun checkNow() {
+        val target = link
         check = Check.Checking
-        check = try { Check.Found(addOns.read(link)) } catch (e: AddOnRefused) { Check.Refused(e.problem) } catch (e: CancellationException) { throw e } catch (_: Exception) { Check.Refused(AddOnProblem.UNREACHABLE) }
+        scope.launch {
+            val result = try { Check.Found(addOns.read(target)) } catch (e: AddOnRefused) { Check.Refused(e.problem) } catch (e: CancellationException) { throw e } catch (_: Exception) { Check.Refused(AddOnProblem.UNREACHABLE) }
+            if (link == target) check = result
+        }
     }
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = scheme.surface) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 24.dp)) {
             Text("Add an add-on", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("Paste the link its maker gave you.", Modifier.padding(start = 24.dp, end = 24.dp, top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
             OutlinedTextField(
-                link, { link = it.trim() }, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 18.dp), singleLine = true,
+                link, { link = it.trim(); check = Check.Empty }, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 18.dp), singleLine = true,
                 label = { Text("Add-on link") }, isError = check is Check.Refused,
                 trailingIcon = {
                     TextButton({
                         context.getSystemService(android.content.ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }
-                            ?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.let { link = it }
+                            ?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.let { link = it; check = Check.Empty }
                     }) { Text("Paste") }
                 },
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false, keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
             )
+            if (link.isNotBlank() && check !is Check.Found) {
+                Text(
+                    if (host != null) "Nothing is contacted yet. Check will ask $host for its add-on manifest."
+                    else "Paste the whole link, starting with https:// (or http:// on your home network).",
+                    Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
+                )
+            }
             when (val c = check) {
                 Check.Checking -> Row(
                     Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(scheme.surfaceContainerHigh).padding(14.dp, 14.dp),
@@ -274,8 +291,15 @@ private fun AddSheet(vm: SettingsViewModel, addOns: AddOns, onClose: () -> Unit)
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp), Arrangement.spacedBy(8.dp, Alignment.End)) {
                 TextButton(onClose) { Text("Cancel") }
                 val found = (check as? Check.Found)?.addOn
-                Button({ found?.let(vm::addAddOn); onClose() }, enabled = found != null,
-                    colors = ButtonDefaults.buttonColors(containerColor = scheme.primary, contentColor = scheme.onPrimary)) { Text("Add") }
+                if (found != null) {
+                    Button({ vm.addAddOn(found); onClose() },
+                        colors = ButtonDefaults.buttonColors(containerColor = scheme.primary, contentColor = scheme.onPrimary)) { Text("Add") }
+                } else {
+                    Button(::checkNow, enabled = host != null && check != Check.Checking,
+                        colors = ButtonDefaults.buttonColors(containerColor = scheme.primary, contentColor = scheme.onPrimary)) {
+                        Text(if (check == Check.Checking) "Checking…" else "Check")
+                    }
+                }
             }
         }
     }

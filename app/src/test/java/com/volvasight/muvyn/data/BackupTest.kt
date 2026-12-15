@@ -8,6 +8,7 @@ import com.volvasight.muvyn.data.db.AppDatabase
 import com.volvasight.muvyn.data.db.ListenEntity
 import com.volvasight.muvyn.data.db.SongEntity
 import com.volvasight.muvyn.data.db.SongNoteEntity
+import com.volvasight.muvyn.data.source.host
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -198,12 +199,30 @@ class BackupTest {
     }
 
     @Test fun settingsAreReplacedButThisPhonesAreKept() = runBlocking {
-        app.edit().putBoolean("gone", true).putInt("pitch", 1).putLong(Updates.LAST_CHECK, 5).putString(PlaylistOrders.key(3), "TITLE").commit()
+        app.edit().putBoolean("eq_on", true).putInt("pitch", 1).putLong(Updates.LAST_CHECK, 5).putString(PlaylistOrders.key(3), "TITLE").commit()
         backups.restore(file(settings = mapOf<String, Any>("pitch" to (2 as Any), Updates.LAST_CHECK to 999L)))
-        assertFalse(app.contains("gone"))
+        assertFalse(app.contains("eq_on"))
         assertEquals(2, app.getInt("pitch", 0))
         assertEquals(5L, app.getLong(Updates.LAST_CHECK, 0))
         assertEquals("TITLE", app.getString(PlaylistOrders.key(3), null))
+    }
+
+    @Test fun unknownKeysAreDroppedFromTheBackupAndLeftAloneHere() = runBlocking {
+        app.edit().putString("from_a_newer_version", "mine").commit()
+        val b = file(settings = mapOf<String, Any>("pitch" to (2 as Any), "future" to "x", "other" to (3 as Any)))
+        assertEquals(setOf("future", "other"), backups.unusableSettings(b))
+        backups.restore(b)
+        assertEquals(2, app.getInt("pitch", 0))
+        assertFalse(app.contains("future")); assertFalse(app.contains("other"))
+        assertEquals("mine", app.getString("from_a_newer_version", null)) // not ours to delete
+    }
+
+    @Test fun theChangeLogNeverTravels() = runBlocking {
+        app.edit().putString(Updates.LOG, "[{\"version\":\"1\"}]").putInt("pitch", 1).commit()
+        assertFalse(backups.build().settings.containsKey(Updates.LOG))
+        backups.restore(file(settings = mapOf<String, Any>("pitch" to (2 as Any), Updates.LOG to "[]")))
+        assertEquals("[{\"version\":\"1\"}]", app.getString(Updates.LOG, null)) // this phone's stays, the file's is ignored
+        assertEquals(2, app.getInt("pitch", 0))
     }
 
     @Test fun theNameGoesIntoTheBackupAndComesBack() = runBlocking {
@@ -226,7 +245,27 @@ class BackupTest {
         val again = Settings(app)
         assertEquals(listOf("addon-box", "monochrome"), again.losslessOrder.value)
         assertEquals("Box", again.addOns.value.single().name)
+        assertFalse(again.addOns.value.single().on) // imported switched off, whatever the backup said
         assertEquals(mapOf("box" to "Box"), again.addOnNames.value)
+    }
+
+    @Test fun restoredAddOnsAreCheckedAgainAndArriveOff() = runBlocking {
+        val json = """[
+            {"key":"good","base":"https://box.example","name":"Good","on":true},
+            {"key":"home","base":"http://192.168.1.20:8080","name":"Home","on":true,"wifiOnly":true},
+            {"key":"plain","base":"http://music.example.com","name":"Plain http","on":true},
+            {"key":"Bad Key!","base":"https://x.example","name":"Bad key","on":true},
+            {"key":"good","base":"https://dupe.example","name":"Dupe","on":true}
+        ]"""
+        val b = file(settings = mapOf<String, Any>(Settings.ADD_ONS to json))
+        assertEquals(listOf("good", "home"), b.addOnsForRestore().map { it.key })
+        assertTrue(b.addOnsForRestore().none { it.on })
+        assertEquals(3, b.droppedAddOns())
+        backups.restore(b)
+        val again = Settings(app).addOns.value
+        assertEquals(listOf("good", "home"), again.map { it.key })
+        assertTrue(again.none { it.on })
+        assertTrue(again.single { it.key == "home" }.wifiOnly)
     }
 
     @Test fun aBackupWithoutANameKeepsThisPhonesName() = runBlocking {
@@ -275,10 +314,51 @@ class BackupTest {
         assertFalse(app.contains("data_saver"))
     }
 
-    @Test fun aKeyNotInTheTableIsCheckedAgainstThisPhone() = runBlocking {
-        app.edit().putInt("future", 1).commit()
-        assertEquals(setOf("future"), backups.unusableSettings(file(settings = mapOf<String, Any>("future" to "x"))))
-        assertEquals(emptySet<String>(), backups.unusableSettings(file(settings = mapOf<String, Any>("future" to (2 as Any), "other" to "y"))))
+    @Test fun wrongTypesForSettingsReadAtStartAreSkippedAndTheAppStillOpens() = runBlocking {
+        app.edit().putInt(Settings.CACHE_MB, 2048).putBoolean(Settings.HIDE_NON_MUSIC, false)
+            .putString(Settings.LYRICS_OFF, "lrclib").putString(Settings.RADIO_FAVOURITES, "[]").putInt(Settings.RECAP_YEAR, 2025).commit()
+        val b = file(settings = mapOf<String, Any>(
+            Settings.CACHE_MB to "lots", Settings.HIDE_NON_MUSIC to "yes", Settings.LYRICS_OFF to true,
+            Settings.RADIO_FAVOURITES to 7, Settings.RECAP_YEAR to "last year", "pitch" to (2 as Any),
+        ))
+        assertEquals(
+            setOf(Settings.CACHE_MB, Settings.HIDE_NON_MUSIC, Settings.LYRICS_OFF, Settings.RADIO_FAVOURITES, Settings.RECAP_YEAR),
+            backups.unusableSettings(b),
+        )
+        backups.restore(b)
+        val s = Settings(app) // threw ClassCastException before these keys were in the table
+        assertEquals(2048, s.cacheMb.value); assertEquals(false, s.hideNonMusic.value)
+        assertEquals(setOf("lrclib"), s.lyricsOff.value); assertEquals(2025, s.recapShownYear.value)
+        assertEquals("[]", app.getString(Settings.RADIO_FAVOURITES, null))
+        assertEquals(2, app.getInt("pitch", 0))
+    }
+
+    @Test fun numbersOutsideTheirRangeAreClampedOrDropped() = runBlocking {
+        backups.restore(file(settings = mapOf<String, Any>(
+            "speed" to 0f, "pitch" to 99, Settings.CACHE_MB to 999_999, Settings.FADE to -3,
+            Settings.SILENCE_DB to 0, Settings.SILENCE_CUT to 500, Settings.TRANSITION to 99,
+            Settings.LYRICS_SHIFT + "a" to 999_999,
+        )))
+        assertEquals(.5f, app.getFloat("speed", 0f))
+        assertEquals(6, app.getInt("pitch", 0))
+        assertEquals(5120, app.getInt(Settings.CACHE_MB, 0))
+        assertEquals(0, app.getInt(Settings.FADE, -1))
+        assertEquals(-30, app.getInt(Settings.SILENCE_DB, 0))
+        assertEquals(100, app.getInt(Settings.SILENCE_CUT, 0))
+        assertFalse(app.contains(Settings.TRANSITION))
+        assertEquals(Settings.LYRICS_SHIFT_MAX, app.getInt(Settings.LYRICS_SHIFT + "a", 0))
+
+        backups.restore(file(settings = mapOf<String, Any>("speed" to -1f)))
+        assertEquals(.5f, app.getFloat("speed", 0f))
+        backups.restore(file(settings = mapOf<String, Any>("speed" to 99f)))
+        assertEquals(2f, app.getFloat("speed", 0f))
+        // a speed that isn't a number, and a negative cache, are dropped and this phone's value stays
+        app.edit().putInt(Settings.CACHE_MB, 5120).commit()
+        val b = file(settings = mapOf<String, Any>("speed" to Float.NaN, Settings.CACHE_MB to -5))
+        assertEquals(setOf("speed", Settings.CACHE_MB), backups.unusableSettings(b))
+        backups.restore(b)
+        assertEquals(2f, app.getFloat("speed", 0f))
+        assertEquals(5120, app.getInt(Settings.CACHE_MB, 0))
     }
 
     @Test fun everySettingTheAppWritesIsInTheTableWithItsRealType() {
@@ -289,11 +369,18 @@ class BackupTest {
         s.setTune(com.volvasight.muvyn.player.FineTuneSetting(1, 90, 2, true, 40, 9000, 1)); s.setMono(true); s.setSpatialOn(true)
         s.setSpatialTune(com.volvasight.muvyn.player.SpatialSetting(600, 5, 90))
         s.setEqShape(com.volvasight.muvyn.player.EqShape.DEFAULT.with(3, hz = 300.0))
+        s.setMonochrome(true); s.setCacheMb(2048); s.setHideNonMusic(false); s.setLyricsSource("lrclib", false)
+        s.setLyricsTranslate(false); s.setRecapShownYear(2025); s.setName("Ali"); s.setTransition(1); s.setSilence(-40, 50)
+        s.setArtistName("a", NameLook()); s.addAddOn(com.volvasight.muvyn.data.source.AddOn("box", "https://box.example", "Box"))
+        s.setLyricsShift("a", 100); s.setLyricsPick("a", "lrclib")
+        RadioFavourites(app.asPrefs()).toggle(com.volvasight.muvyn.data.source.RadioStation("u", "Radio", "https://r.example", null, "", "", "", 0))
+        app.edit().putString("recent_searches", "x").putStringSet("not_suggested", setOf("y")).commit()
         s.markFirstLaunchSeen()
         // the sound sets copy all of it, under their own names
         s.setPerDevice(true, Settings.HEADPHONES)
         app.edit().commit()
-        val written = app.all.filterKeys { it != FIRST_LAUNCH_SEEN }
+        // the per-song lyrics keys carry the song id, so they are allowlisted by prefix, not by name
+        val written = app.all.filterKeys { it != FIRST_LAUNCH_SEEN && !it.startsWith(Settings.LYRICS_SHIFT) && !it.startsWith(Settings.LYRICS_PICK) }
         assertTrue(written.keys.any { it.startsWith(Settings.SET_PREFIX.getValue(Settings.SPEAKER)) })
         written.forEach { (k, v) -> assertEquals(k, prefType(v!!), SETTING_TYPES[k]) }
     }
@@ -433,13 +520,19 @@ class BackupTest {
     }
 
     @Test fun theConfirmStepCountsSettingsThatWillBeSkipped() = runBlocking {
-        val bytes = zipped(file(settings = mapOf<String, Any>("data_saver" to "x")))
+        val addOns = """[{"key":"box","base":"https://box.example:8443","name":"Box","on":true},{"key":"plain","base":"http://music.example.com","name":"Plain","on":true}]"""
+        val bytes = zipped(file(settings = mapOf<String, Any>("data_saver" to "x", Settings.ADD_ONS to addOns)))
         val vm = com.volvasight.muvyn.ui.settings.BackupViewModel(backups, { null }, { ByteArrayInputStream(bytes) }, {})
         vm.read(android.net.Uri.EMPTY)
         val step = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             kotlinx.coroutines.withTimeout(5_000) { vm.step.first { it is com.volvasight.muvyn.ui.settings.BackupStep.Confirm } }
         } as com.volvasight.muvyn.ui.settings.BackupStep.Confirm
         assertEquals(1, step.unusableSettings)
+        // the dialog names the add-on and its host, and that it arrives switched off
+        assertEquals(listOf("Box"), step.addOns.map { it.name })
+        assertEquals("box.example:8443", step.addOns.single().host)
+        assertFalse(step.addOns.single().on)
+        assertEquals(1, step.droppedAddOns)
     }
 
     @Test fun aSuccessfulRestoreRestarts() = runBlocking {

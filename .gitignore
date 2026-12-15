@@ -11,7 +11,9 @@ spike/
 *.hprof
 *.jks
 *.keystore
+*.p12
 keystore.properties
+*keystore*.properties
 /docs/*
 !/docs/release-notes/
 /design/

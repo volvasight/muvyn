@@ -88,6 +88,16 @@ class SongDataSourceTest {
         assertThrows(IOException::class.java) { resolver.resolveDataSpec(spec()) }
     }
 
+    @Test fun anAddressFromOutsideTheAppIsRefused() {
+        // only the app's own radio items carry a real address; anything else is another app pointing the phone
+        val http = DataSpec.Builder().setUri(Uri.parse("http://192.168.1.1/admin")).setKey(testSong.id).build()
+        assertThrows(IOException::class.java) { resolver.resolveDataSpec(http) }
+        val file = DataSpec.Builder().setUri(Uri.parse("file:///etc/passwd")).setKey(testSong.id).build()
+        assertThrows(IOException::class.java) { resolver.resolveDataSpec(file) }
+        val radio = DataSpec.Builder().setUri(Uri.parse("https://example.com/stream")).setKey("radio:abc").build()
+        assertEquals("https://example.com/stream", resolver.resolveDataSpec(radio).uri.toString())
+    }
+
     @Test fun aSongWithNoAudioIsNotRetried() {
         source.noAudio = true
         // FileNotFoundException is what the player treats as final: it skips instead of retrying

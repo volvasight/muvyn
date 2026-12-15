@@ -84,23 +84,29 @@ object LyricsTranslate {
         return out.takeIf { it.any { s -> s.isNotBlank() } }
     }
 
-    private fun translateAll(lines: List<String>, target: String): List<String> {
+    /** [batch] is a seam for tests; the real one asks Google. */
+    internal fun translateAll(
+        lines: List<String>, target: String,
+        batch: (List<String>, String) -> List<String>? = ::translateBatch,
+    ): List<String> {
         val output = MutableList(lines.size) { "" }
         // Group non-blank lines into batches of at most MAX_BATCH_CHARS characters.
-        val batch = mutableListOf<Int>()
+        val pending = mutableListOf<Int>()
         var batchChars = 0
         fun flush() {
-            if (batch.isEmpty()) return
-            val translated = translateBatch(batch.map { lines[it] }, target)
-                ?: return // already in the phone's language: leave every line blank
-            batch.forEachIndexed { i, lineIndex -> output[lineIndex] = translated[i] }
-            batch.clear()
+            if (pending.isEmpty()) return
+            // taken and cleared before asking, whatever the answer: a batch already in the phone's language
+            // (null) must not be carried into, and re-sent with, the next batch
+            val indices = pending.toList()
+            pending.clear()
             batchChars = 0
+            val translated = batch(indices.map { lines[it] }, target) ?: return // already the phone's language: blank
+            indices.forEachIndexed { i, lineIndex -> output[lineIndex] = translated[i] }
         }
         lines.forEachIndexed { index, line ->
             if (line.isBlank()) return@forEachIndexed
             if (batchChars + line.length > MAX_BATCH_CHARS) flush()
-            batch += index
+            pending += index
             batchChars += line.length + 1
         }
         flush()

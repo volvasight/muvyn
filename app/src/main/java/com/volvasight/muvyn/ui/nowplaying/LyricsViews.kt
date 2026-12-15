@@ -273,6 +273,8 @@ internal fun LyricsLines(
     shift: Int = 0, onReading: (Boolean) -> Unit = {},
     /** Translate each line into the phone's language, italic under it (Settings > Lyrics). */
     translate: Boolean = true,
+    /** How lines are translated; a seam for tests, the real one asks Google (see [com.volvasight.muvyn.data.LyricsTranslate]). */
+    translateLines: suspend (List<String>) -> List<String>? = { com.volvasight.muvyn.data.LyricsTranslate.translate(it) },
 ) {
     val timed = lyrics as? Lyrics.Timed
     val lines = timed?.lines.orEmpty()
@@ -289,11 +291,13 @@ internal fun LyricsLines(
     // blur makes big text harder to read
     val blurOn = !calm && LocalDensity.current.fontScale < 1.3f
     val ink = androidx.compose.material3.LocalContentColor.current
-    // fetched once per song in the background; null (off, failed, or already the phone's language) shows the original only
+    // fetched once per song in the background, and only because this page is open; null (off, failed, or already
+    // the phone's language) shows the original only. The state is remade with the lines, so a new song starts with
+    // no translation instead of wearing the previous song's until its own arrives.
     val lineTexts = remember(lyrics) { if (timed != null) timed.lines.map { it.text } else (lyrics as Lyrics.Plain).lines }
-    val translations by androidx.compose.runtime.produceState<List<String>?>(null, lineTexts, translate) {
-        value = if (translate) com.volvasight.muvyn.data.LyricsTranslate.translate(lineTexts) else null
-    }
+    val translationState = remember(lineTexts, translate) { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(lineTexts, translate) { translationState.value = if (translate) translateLines(lineTexts) else null }
+    val translations by translationState
 
     val list = rememberLazyListState()
     val bus = remember { ShiftBus() }

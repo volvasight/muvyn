@@ -290,6 +290,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     var picture by remember { mutableStateOf<ShareTarget?>(null) }
     var incoming by remember { mutableStateOf<ShareText.Shared?>(null) }
     LaunchedEffect(showPlayer) { if (!showPlayer) npMode = com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Cover }
+    LaunchedEffect(npMode) { if (npMode == com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Lyrics) npVm.onLyricsOpened() }
     val haze = remember { HazeState() }
     val snackbar = remember { SnackbarHostState() }
     // at most once a day: is a newer MUVYN out on GitHub?
@@ -556,6 +557,9 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                 }
                 KeepScreenOn(keepScreenOn && player.wantsPlay)
                 val radioStars by c.radioFavourites.stations.collectAsStateWithLifecycle()
+                // one artist-open at a time; the token is the song tapped last, stale answers are dropped
+                val openArtistJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+                val openArtistToken = remember { arrayOfNulls<Any>(1) }
                 NowPlayingContent(
                     player, save,
                     onClose = { showPlayer = false }, onToggle = c.player::toggle, onNext = c.player::next, onPrev = c.player::previous,
@@ -575,14 +579,22 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     note = note, onNote = { player.current?.let { editNote = it to note.orEmpty() } },
                     onOutput = { showOutput = true }, onMove = c.player::move,
                     onOpenArtist = { song ->
-                        // the song's own channel if it carries one; by name only for songs without
-                        scope.launch {
+                        // repeated taps: only the latest song's answer may navigate or store anything
+                        val token = Any() // unique per tap, so even re-tapping the same song stales the old answer
+                        openArtistToken[0] = token
+                        openArtistJob[0]?.cancel()
+                        openArtistJob[0] = scope.launch {
                             // a queue item built before the channel was learned: the row may know it now
-                            val known = if (song.artistUrl.isNullOrBlank()) runCatching { c.db.songs().get(song.id)?.artistUrl }.getOrNull() else null
-                            val link = runCatching { c.source.artistPageFor(if (known.isNullOrBlank()) song else song.copy(artistUrl = known)) }.getOrNull()
-                            // a channel learned from the video itself is kept on the song, so the next tap is instant
-                            if (link != null && song.artistUrl.isNullOrBlank() && known.isNullOrBlank() && !song.isLocal && !song.isRadio) {
-                                runCatching { c.db.songs().upsert(song.copy(artistUrl = link.url, artist = link.name.ifBlank { song.artist }).toEntity()) }
+                            val row = if (song.artistUrl.isNullOrBlank()) runCatching { c.db.songs().get(song.id) }.getOrNull() else null
+                            val known = row?.artistUrl
+                            val page = runCatching { c.source.artistPageFor(if (known.isNullOrBlank()) song else song.copy(artistUrl = known)) }.getOrNull()
+                            if (openArtistToken[0] !== token) return@launch // a newer tap took over
+                            val link = page?.link
+                            // only the song's own channel is kept on the song, so the next tap is instant;
+                            // a page guessed by name opens once and is never stored as artistUrl
+                            if (page != null && page.fromOwnChannel && song.artistUrl.isNullOrBlank() && known.isNullOrBlank() && !song.isLocal && !song.isRadio) {
+                                // copy the stored row when there is one, so saved/file fields are not wiped by the upsert
+                                runCatching { c.db.songs().upsert(row?.copy(artistUrl = link!!.url, artist = link.name.ifBlank { song.artist }) ?: song.copy(artistUrl = link.url, artist = link.name.ifBlank { song.artist }).toEntity()) }
                             }
                             if (link != null) { showPlayer = false; nav.navigate(Routes.page(link)) }
                             else snackbar.showSnackbar("Couldn't open ${song.artist}. Check your connection, then try again.")

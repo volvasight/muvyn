@@ -1,6 +1,7 @@
 package com.volvasight.muvyn.data.source
 
 import com.volvasight.muvyn.data.AppVersion
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -31,9 +32,28 @@ class AddOnRefused(val problem: AddOnProblem) : Exception(problem.text)
 fun addOnBase(link: String): String? {
     val base = link.trim().trimEnd('/').removeSuffix("/manifest.json").trimEnd('/')
     val url = base.toHttpUrlOrNull() ?: return null
+    // no sign-in details, query or fragment: the base is only ever a place paths are added to
+    if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.query != null || url.fragment != null) return null
     if (url.scheme == "http" && !isHomeHost(url.host)) return null
     return base
 }
+
+/** The host (and port, when it isn't the usual one) an add-on is asked at, for showing the listener where it points. */
+val AddOn.host: String
+    get() = base.toHttpUrlOrNull()?.let { if (it.port == if (it.scheme == "https") 443 else 80) it.host else "${it.host}:${it.port}" } ?: base
+
+/**
+ * This add-on checked again against the rules for adding one by hand, or null when it breaks them: an https address
+ * (plain http only at home), a short filename-safe key, a name. Reading stored add-ons and restoring a backup both
+ * go through here, so a value that never passed the add-by-hand checks can't slip in either way.
+ */
+fun AddOn.validated(): AddOn? {
+    if (!KEY.matches(key)) return null
+    val checkedBase = addOnBase(base) ?: return null
+    return copy(base = checkedBase, name = name.trim().take(200).ifEmpty { key }, version = version.trim().take(50))
+}
+
+private val KEY = Regex("[a-z0-9]([a-z0-9-]{0,22}[a-z0-9])?")
 
 /** Plain http is fine only inside the home network, where nobody else sits between. */
 private fun isHomeHost(host: String): Boolean {
@@ -64,7 +84,7 @@ suspend fun readAddOn(client: OkHttpClient, link: String, taken: Set<String>): A
     )
     val request = Request.Builder().url("$base/manifest.json").header("User-Agent", addOnUserAgent()).build()
     val body = try {
-        client.newBuilder().callTimeout(10, TimeUnit.SECONDS).build().newCall(request).read { r ->
+        client.guardedForAddOn(base.toHttpUrl()).newBuilder().callTimeout(10, TimeUnit.SECONDS).build().newCall(request).read { r ->
             if (r.isSuccessful) r.body!!.string() else throw AddOnRefused(AddOnProblem.NOT_AN_ADD_ON)
         }
     } catch (_: IOException) { throw AddOnRefused(AddOnProblem.UNREACHABLE) }

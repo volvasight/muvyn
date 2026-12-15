@@ -69,4 +69,18 @@ class BackupRoundTripTest {
         val b = backups.build()
         assertEquals(true, b.settings["keep_screen_on"]); assertEquals("x", b.settings["some_future_key"])
     }
+
+    @Test fun aRestoreWritesOnlyKnownSettingsAndNeverTheChangeLog() = runBlocking {
+        val (_, app, backups) = device()
+        app.edit().putString("change_log", "mine").putString("some_future_key", "mine too").apply()
+        val b = backups.build().copy(settings = mapOf<String, Any>(
+            "keep_screen_on" to true, "some_future_key" to "theirs", "change_log" to "theirs", "speed" to 0f,
+        ))
+        backups.restore(b)
+        assertEquals(true, app.getBoolean("keep_screen_on", false))
+        assertEquals(.5f, app.getFloat("speed", 0f))
+        assertEquals("mine", app.getString("change_log", null))
+        assertEquals("mine too", app.getString("some_future_key", null))
+        assertFalse("change_log" in backups.build().settings)
+    }
 }

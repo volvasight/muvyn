@@ -18,19 +18,25 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import android.content.Context
+import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionResult
 import androidx.media3.exoplayer.source.ShuffleOrder
 import android.os.Bundle
+import android.os.Process
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.volvasight.muvyn.MainActivity
 import com.volvasight.muvyn.MusicApp
 import com.volvasight.muvyn.data.db.toEntity
 import com.volvasight.muvyn.data.source.OkHttpDownloader
+import com.volvasight.muvyn.data.source.isPrivateOrLocalHost
 import com.volvasight.muvyn.data.source.isRadio
 import com.volvasight.muvyn.data.source.isRadioId
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +47,53 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.pow
+
+/** Who is holding the controls. The service is exported, so any app may connect; what it may do differs. */
+internal enum class ControllerTier { OWN, TRUSTED, THIRD_PARTY }
+
+/** System controllers media3 already knows by name, for when [MediaSession.ControllerInfo.isTrusted] can't say. */
+private val KNOWN_SYSTEM_CONTROLLERS = setOf(
+    "android", // the system itself, lock screen included
+    "com.android.systemui",
+    "com.android.bluetooth",
+    "com.google.android.projection.gearhead", // Android Auto
+)
+
+/**
+ * [trusted] is media3's own word (this app, the system, a holder of MEDIA_CONTENT_CONTROL, or an enabled
+ * notification listener — all things the listener or the system granted), plus the notification and Auto
+ * controllers the session recognises. The app itself is its uid, or its verified package under another profile.
+ * Everything else is a third party, however it introduces itself.
+ */
+internal fun controllerTier(
+    packageName: String,
+    uid: Int,
+    trusted: Boolean,
+    packageVerified: Boolean,
+    ownPackage: String,
+    ownUid: Int,
+): ControllerTier = when {
+    uid == ownUid || (packageVerified && packageName == ownPackage) -> ControllerTier.OWN
+    trusted || uid == 1000 || packageName in KNOWN_SYSTEM_CONTROLLERS -> ControllerTier.TRUSTED // 1000 is android.uid.system
+    else -> ControllerTier.THIRD_PARTY
+}
+
+/** All a third party gets: play, pause, skip and seek, and enough reading to show the song. No queue, no custom commands. */
+private fun transportCommands(): Player.Commands = Player.Commands.Builder()
+    .add(Player.COMMAND_PLAY_PAUSE)
+    .add(Player.COMMAND_PREPARE)
+    .add(Player.COMMAND_SEEK_TO_DEFAULT_POSITION)
+    .add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+    .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+    .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+    .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+    .add(Player.COMMAND_SEEK_TO_NEXT)
+    .add(Player.COMMAND_SEEK_TO_MEDIA_ITEM)
+    .add(Player.COMMAND_SEEK_BACK)
+    .add(Player.COMMAND_SEEK_FORWARD)
+    .add(Player.COMMAND_GET_CURRENT_MEDIA_ITEM)
+    .add(Player.COMMAND_GET_METADATA)
+    .build()
 
 @UnstableApi
 class PlaybackService : MediaSessionService() {
@@ -82,7 +135,21 @@ class PlaybackService : MediaSessionService() {
         // saved songs play from their file and skip the cache, so they aren't stored twice; file:// goes to the file
         // reader, the music:// id of any other song goes to the cache
         val dataSource = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, cached), SavedFileResolver(c.db.songs()))
-        val sources = songSources(dataSource, DefaultDataSource.Factory(this, http))
+        // DASH items only ever come from an add-on, and the player re-reads the playlist itself, so its parts are
+        // held to the add-on limits here too, as far as they can be without knowing which add-on: https to a public
+        // host, or plain http to a home-network host (that add-on's own), never https into the home network, never
+        // a downgrade, never plain http out to the internet. The playlist's parts were already checked against the
+        // add-on when it was found (see parseDash); this catches a playlist or redirect that changed since.
+        val dashClient = c.client.newBuilder().followSslRedirects(false).addNetworkInterceptor { chain ->
+            val url = chain.request().url
+            val local = isPrivateOrLocalHost(url.host)
+            if ((url.scheme == "https" && local) || (url.scheme == "http" && !local)) {
+                throw IOException("DASH link not allowed: ${url.scheme}://${url.host}")
+            }
+            chain.proceed(chain.request())
+        }.build()
+        val dashHttp = OkHttpDataSource.Factory(dashClient).setUserAgent(OkHttpDownloader.USER_AGENT)
+        val sources = songSources(dataSource, DefaultDataSource.Factory(this, dashHttp))
         val equalizer = EqualizerProcessor()
         val loudness = LoudnessProcessor(c.spectrum)
         val spatial = SpatialProcessor()
@@ -284,12 +351,41 @@ class PlaybackService : MediaSessionService() {
         )
         session = MediaSession.Builder(this, player).setSessionActivity(open).setBitmapLoader(covers)
             .setCallback(object : MediaSession.Callback {
-                override fun onConnect(s: MediaSession, controller: MediaSession.ControllerInfo) =
-                    MediaSession.ConnectionResult.AcceptedResultBuilder(s).setAvailableSessionCommands(
-                        MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(SessionCommand(SMART_SHUFFLE, Bundle.EMPTY)).add(SessionCommand(SET_UPCOMING, Bundle.EMPTY)).build(),
-                    ).build()
+                override fun onConnect(s: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+                    val builder = MediaSession.ConnectionResult.AcceptedResultBuilder(s)
+                    when (tierOf(s, controller)) {
+                        // the app itself: everything, its two custom commands included
+                        ControllerTier.OWN -> builder.setAvailableSessionCommands(
+                            MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                                .add(SessionCommand(SMART_SHUFFLE, Bundle.EMPTY)).add(SessionCommand(SET_UPCOMING, Bundle.EMPTY)).build(),
+                        )
+                        // notification, lock screen, Auto, Bluetooth, headset: the usual player commands, but the
+                        // app's custom commands are the app's own business
+                        ControllerTier.TRUSTED -> builder.setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS)
+                        // anyone else who found the exported service: transport only, no queue, no custom commands
+                        ControllerTier.THIRD_PARTY -> builder
+                            .setAvailableSessionCommands(SessionCommands.Builder().build())
+                            .setAvailablePlayerCommands(transportCommands())
+                    }
+                    return builder.build()
+                }
+
+                // items from outside the app are rebuilt clean or refused: only music://song/<id> is taken, never an
+                // address of the other app's choosing (see externalSongId). The app's own items pass as they are.
+                override fun onAddMediaItems(s: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>): ListenableFuture<MutableList<MediaItem>> =
+                    if (tierOf(s, controller) == ControllerTier.OWN) Futures.immediateFuture(mediaItems)
+                    else cleanExternalItems(mediaItems)?.let { Futures.immediateFuture(it.toMutableList()) }
+                        ?: Futures.immediateFailedFuture(IllegalArgumentException("only music://song/<id> items are accepted"))
+
+                override fun onSetMediaItems(s: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+                    if (tierOf(s, controller) == ControllerTier.OWN) Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(mediaItems, startIndex, startPositionMs))
+                    else cleanExternalItems(mediaItems)?.let { Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(it, startIndex, startPositionMs)) }
+                        ?: Futures.immediateFailedFuture(IllegalArgumentException("only music://song/<id> items are accepted"))
 
                 override fun onCustomCommand(s: MediaSession, controller: MediaSession.ControllerInfo, command: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
+                    if (tierOf(s, controller) != ControllerTier.OWN) {
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED))
+                    }
                     when (command.customAction) {
                         SMART_SHUFFLE -> {
                             smart = true
@@ -308,9 +404,11 @@ class PlaybackService : MediaSessionService() {
                     return com.google.common.util.concurrent.Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
 
-                // Play from the widget (or a headset) while the app was closed: pick up the last queue where it stopped
-                override fun onPlaybackResumption(s: MediaSession, controller: MediaSession.ControllerInfo) =
-                    runCatching { java.io.File(filesDir, "last_queue.json").readText() }.getOrNull()?.let(LastQueue::decode)?.let { last ->
+                // Play from the widget (or a headset) while the app was closed: pick up the last queue where it stopped.
+                // A third party doesn't get to start the last queue on its own.
+                override fun onPlaybackResumption(s: MediaSession, controller: MediaSession.ControllerInfo): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+                    if (tierOf(s, controller) == ControllerTier.THIRD_PARTY) Futures.immediateFailedFuture(SecurityException("not allowed"))
+                    else runCatching { java.io.File(filesDir, "last_queue.json").readText() }.getOrNull()?.let(LastQueue::decode)?.let { last ->
                         player.shuffleModeEnabled = last.shuffle
                         player.repeatMode = last.repeatMode
                         com.google.common.util.concurrent.Futures.immediateFuture(
@@ -580,6 +678,37 @@ class PlaybackService : MediaSessionService() {
         for (i in player.mediaItemCount - 1 downTo 0) {
             if (i != player.currentMediaItemIndex && player.getMediaItemAt(i).isSuggested) player.removeMediaItem(i)
         }
+    }
+
+    private fun tierOf(s: MediaSession, controller: MediaSession.ControllerInfo): ControllerTier = controllerTier(
+        packageName = controller.packageName,
+        uid = controller.uid,
+        trusted = controller.isTrusted || s.isMediaNotificationController(controller) ||
+            s.isAutoCompanionController(controller) || s.isAutomotiveController(controller),
+        packageVerified = controller.isPackageNameVerified,
+        ownPackage = packageName,
+        ownUid = Process.myUid(),
+    )
+
+    /**
+     * [items] from another app, rebuilt as the app's own placeholder items (title and artist kept, everything else
+     * the other app attached dropped), or null when any of them isn't a plain `music://song/<id>`.
+     */
+    private fun cleanExternalItems(items: List<MediaItem>): List<MediaItem>? {
+        val out = ArrayList<MediaItem>(items.size)
+        for (item in items) {
+            val id = externalSongId(item.mediaId, item.localConfiguration?.uri?.toString()) ?: return null
+            val title = item.mediaMetadata.title?.toString().orEmpty()
+            val artist = item.mediaMetadata.artist?.toString().orEmpty()
+            out += MediaItem.Builder()
+                .setMediaId(id)
+                .setUri(android.net.Uri.Builder().scheme("music").authority("song").appendPath(id)
+                    .appendQueryParameter("t", title).appendQueryParameter("a", artist).build())
+                .setCustomCacheKey(id)
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).build())
+                .build()
+        }
+        return out
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session

@@ -33,6 +33,19 @@ class AddOnsTest {
         assertEquals(listOf("addon-b"), order())
     }
 
+    @Test fun storedAddOnsAreCheckedAgainWhenRead() {
+        val prefs = MemoryPrefs()
+        prefs.edit().putString(Settings.ADD_ONS, """[
+            {"key":"good","base":"https://a.example","name":"Good","on":true},
+            {"key":"plain","base":"http://music.example.com","name":"Plain http","on":true},
+            {"key":"broken","name":"No base"},
+            {"key":"good","base":"https://dupe.example","name":"Dupe","on":true}
+        ]""").apply()
+        val read = Settings(prefs).addOns.value
+        assertEquals(listOf("good"), read.map { it.key })
+        assertEquals(true, read.single().on) // reading keeps the switch; only a restore import turns it off
+    }
+
     @Test fun aRemovedAddOnKeepsItsName() {
         settings.removeAddOn("a")
         assertEquals("Box A · removed add-on", addOns.label("a"))

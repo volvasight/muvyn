@@ -78,6 +78,53 @@ class ImportViewModelTest {
         withContext(Dispatchers.Default) { withTimeout(5_000) { db.playlists().observePlaylists().first { it.isEmpty() } } }
     }
 
+    @Test fun doubleTapStartsOnlyOneImportAndOpeningIsImmediate() = runBlocking<Unit> {
+        var fetches = 0
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = ImportViewModel({ fetches++; gate.await(); SpotifyPlaylist("chill", listOf(SpotifyTrack("Found", "A", 201))) }, source, db.playlists(), db.songs())
+        vm.start("https://open.spotify.com/playlist/abc123")
+        assertEquals(ImportState.Opening, vm.state.value)
+        vm.start("https://open.spotify.com/playlist/abc123") // second tap while active: ignored
+        gate.complete(Unit)
+        assertTrue(vm.awaitEnd() is ImportState.Done)
+        assertEquals(1, fetches)
+        assertEquals(1, db.playlists().observePlaylists().first().size)
+    }
+
+    @Test fun cancelAfterDoneOrCloseNeverDeletesTheEarlierPlaylist() = runBlocking<Unit> {
+        val vm = vm(listOf(SpotifyTrack("Found", "A", 201)))
+        vm.start("https://open.spotify.com/playlist/abc123")
+        val done = vm.awaitEnd() as ImportState.Done
+        vm.cancel() // import already finished: nothing of its own left to remove
+        assertEquals(listOf(done.playlistId), db.playlists().observePlaylists().first().map { it.id })
+        vm.close()
+        vm.cancel()
+        assertEquals(listOf(done.playlistId), db.playlists().observePlaylists().first().map { it.id })
+    }
+
+    @Test fun closeStopsTheImportButKeepsFoundSongsAndLaterCancelSparesThem() = runBlocking<Unit> {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val slow = object : MusicSource by source {
+            override suspend fun search(query: String): List<Song> =
+                if (query.startsWith("Slow")) { gate.await(); emptyList() } else source.search(query)
+        }
+        val vm = ImportViewModel({ SpotifyPlaylist("chill", listOf(SpotifyTrack("Found", "A", 201), SpotifyTrack("Found", "A", 201), SpotifyTrack("Found", "A", 201), SpotifyTrack("Slow", "B", 180))) }, slow, db.playlists(), db.songs())
+        vm.start("https://open.spotify.com/playlist/abc123")
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) {
+                val id = db.playlists().observePlaylists().first { it.isNotEmpty() }.single().id
+                db.playlists().observeSongs(id).first { it.isNotEmpty() }
+            }
+        }
+        vm.close()
+        gate.complete(Unit)
+        // give the cancelled job its chance to (wrongly) delete, then cancel again for good measure
+        withContext(Dispatchers.Default) { kotlinx.coroutines.delay(300) }
+        vm.cancel()
+        withContext(Dispatchers.Default) { kotlinx.coroutines.delay(300) }
+        assertEquals(1, db.playlists().observePlaylists().first().size)
+    }
+
     @Test fun searchesThreeAtOnceAndKeepsSpotifyOrder() = runBlocking<Unit> {
         var running = 0; var most = 0
         val lock = Any()

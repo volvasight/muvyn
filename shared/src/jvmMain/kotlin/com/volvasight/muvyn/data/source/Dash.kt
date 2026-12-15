@@ -1,6 +1,7 @@
 package com.volvasight.muvyn.data.source
 
 import kotlinx.coroutines.delay
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.w3c.dom.Element
@@ -61,7 +62,13 @@ fun parseDash(xml: String, url: String): DashTrack? = runCatching {
         else -> return null
     }
     if (parts.isEmpty()) return null
-    DashTrack(rep.attr("codecs") ?: set.attr("codecs").orEmpty(), bandwidth, parts.map { base.resolve(it).toString() })
+    val links = parts.map { base.resolve(it).toString() }
+    // the playlist is a stranger's word: its parts get the same limits as any add-on link, judged from where the
+    // playlist itself lives — a public playlist may not send the phone into the home network, plain http parts
+    // only back to a home-network playlist's own host, and no other scheme at all
+    val origin = url.toHttpUrlOrNull() ?: return null
+    if (!links.all { addOnUrlAllowed(origin, it) }) return null
+    DashTrack(rep.attr("codecs") ?: set.attr("codecs").orEmpty(), bandwidth, links)
 }.getOrNull()
 
 private fun Element.attr(name: String) = getAttribute(name).takeIf { it.isNotEmpty() }
@@ -130,6 +137,10 @@ class FlacFromMp4(private val out: OutputStream) {
  */
 suspend fun saveDash(client: OkHttpClient, url: String, file: File, mayGo: () -> Boolean = { true }, progress: (Float) -> Unit = {}) {
     try {
+        // its own guarded client, like the add-on lookup that found this playlist: no https downgrade, and no
+        // redirect or part into the home network from a public playlist (see guardedForAddOn)
+        val origin = url.toHttpUrlOrNull() ?: throw IOException("a DASH playlist link that isn't http or https")
+        val client = client.guardedForAddOn(origin)
         val track = client.newCall(Request.Builder().url(url).build()).read { r ->
             if (!r.isSuccessful) throw IOException("playlist: HTTP ${r.code}")
             parseDash(r.body!!.string(), url)

@@ -28,6 +28,19 @@ class AddOnManifestTest {
         assertNull(addOnBase("http://music.example.com"))
         assertNull(addOnBase("ftp://x"))
         assertNull(addOnBase("not a link"))
+        assertNull(addOnBase("https://user:secret@a.example"))
+        assertNull(addOnBase("https://a.example/?token=1"))
+    }
+
+    @Test fun aStoredAddOnIsCheckedAgain() {
+        assertEquals("https://a.example/x", AddOn("box", "https://a.example/x/", " Box ").validated()?.base)
+        assertEquals("Box", AddOn("box", "https://a.example", " Box ").validated()?.name)
+        assertEquals("box", AddOn("box", "https://a.example", " ").validated()?.name)
+        assertNull(AddOn("box", "http://music.example.com", "Plain").validated())
+        assertNull(AddOn("Bad Key!", "https://a.example", "Bad").validated())
+        assertNull(AddOn("", "https://a.example", "None").validated())
+        assertEquals("a.example", AddOn("box", "https://a.example", "Box").host)
+        assertEquals("192.168.1.20:8080", AddOn("box", "http://192.168.1.20:8080", "Box").host)
     }
 
     @Test fun keyIsSafeAndUnique() {

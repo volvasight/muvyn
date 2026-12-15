@@ -45,12 +45,21 @@ class SongDataSourceResolver(
     private val forgetBetter: (String) -> Unit = {},
 ) : ResolvingDataSource.Resolver {
     override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
-        // a radio stream already is a real address (songs carry a music:// placeholder)
-        if (dataSpec.uri.scheme == "http" || dataSpec.uri.scheme == "https") return dataSpec
+        // a radio stream already is a real address (songs carry a music:// placeholder). Only the app's own radio
+        // items carry one: an http(s) address under any other key came from outside the app, and playing it would
+        // let another app point the phone at arbitrary addresses, the home network included.
+        if (dataSpec.uri.scheme == "http" || dataSpec.uri.scheme == "https") {
+            if (isRadioId(dataSpec.key)) return dataSpec
+            throw IOException("a stream link from outside the app is refused")
+        }
+        if (dataSpec.uri.scheme != "music") throw IOException("a ${dataSpec.uri.scheme} link from outside the app is refused")
         val key = dataSpec.key ?: throw IOException("missing song id")
         // a song that fell back from a slow lossless copy: YouTube's bytes under their own key
         val opus = key.endsWith(OPUS_SUFFIX)
         val id = key.removeSuffix(OPUS_SUFFIX)
+        // the eleven-character rule for other apps' items is enforced where they enter (see externalSongId); here
+        // the app's own ids (songs, local files) pass, and only a shape that is no id at all is refused
+        if (id.isBlank() || '/' in id || isRadioId(id)) throw IOException("not a song id: $id")
         // runs on ExoPlayer's loading thread, so blocking here is fine
         return runBlocking {
             val saved = songs.get(id)
@@ -145,3 +154,18 @@ fun savedCopyBroken(error: Throwable): Boolean =
  */
 internal fun openRange(url: String): String =
     if (url.contains("range=")) url else url + (if (url.contains('?')) "&" else "?") + "range=0-"
+
+/** A YouTube song id: eleven characters of its alphabet. */
+internal fun isSongId(id: String): Boolean = id.length == 11 && id.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+
+/**
+ * The song an item from another app may queue, or null. Only the app's own placeholder shape is taken —
+ * `music://song/<id>` with the media id the same eleven characters — never an http(s), file or content address
+ * of the other app's choosing. The caller rebuilds the item clean, so nothing else the other app attached
+ * (artwork address, cache key, clipping) survives either.
+ */
+internal fun externalSongId(mediaId: String, uri: String?): String? {
+    if (!isSongId(mediaId) || uri == null) return null
+    val own = "music://song/$mediaId"
+    return mediaId.takeIf { uri == own || uri.startsWith("$own?") || uri.startsWith("$own#") }
+}

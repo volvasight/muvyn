@@ -16,6 +16,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -49,11 +50,21 @@ class PlaylistImport(
     val state: StateFlow<ImportState> = _state
     private var job: Job? = null
     private var importing: Long? = null
+    // bumped whenever an import is started, closed or cancelled, so a job that finishes late
+    // (after its sheet was closed, or a new import began) can neither overwrite the state nor
+    // clear the new import's [importing] id
+    private var generation = 0
+    // the generation [cancel] asked to throw away, even if its playlist is only created after the tap
+    private var discardGeneration = -1
 
     fun open() { if (_state.value == ImportState.Closed) _state.value = ImportState.Input() }
 
     /** Closing while it runs stops it; the songs found so far stay in the playlist. */
-    fun close() { job?.cancel(); job = null; _state.value = ImportState.Closed; _leftover.value = null }
+    fun close() {
+        generation++
+        job?.cancel(); job = null; importing = null
+        _state.value = ImportState.Closed; _leftover.value = null
+    }
 
     private val _leftover = MutableStateFlow<ImportState.Done?>(null)
     /** The finished import, minus the songs already sent to Search, so the rest can be searched later. */
@@ -68,52 +79,83 @@ class PlaylistImport(
 
     fun review() { _leftover.value?.let { _state.value = it } }
 
-    /** Stops and removes the playlist it was filling, as if the import never happened. */
+    /**
+     * Stops and removes the playlist the running import was filling, as if it never happened.
+     * Only that import: a finished or closed one has already cleared [importing], so cancelling
+     * afterwards can never delete an earlier playlist.
+     */
     fun cancel() {
+        discardGeneration = generation
+        generation++
         job?.cancel(); job = null
-        val id = importing
+        val id = importing; importing = null
         _state.value = ImportState.Closed
         if (id != null) scope.launch { withContext(NonCancellable) { playlists.delete(id) } }
     }
 
-    fun retry() { _state.value = ImportState.Input() }
+    fun retry() { if (job?.isActive != true) _state.value = ImportState.Input() }
+
+    /**
+     * Runs one import at a time: a second tap while one is active is ignored, and [ImportState.Opening]
+     * is set synchronously so the sheet shows it before the first suspension point.
+     */
+    private fun launchImport(block: suspend (Int) -> Unit) {
+        if (job?.isActive == true) return
+        val gen = ++generation
+        _state.value = ImportState.Opening
+        job = scope.launch {
+            try { block(gen) } finally {
+                if (job === currentCoroutineContext()[Job]) job = null
+                // a stale job must not clear a newer import's playlist id
+                if (gen == generation) importing = null
+            }
+        }
+    }
+
+    private fun setState(gen: Int, state: ImportState) { if (gen == generation) _state.value = state }
 
     fun start(link: String) {
+        if (job?.isActive == true) return // double-tap: the running import keeps the sheet
         YouTubeImport.playlistUrl(link)?.let { startYouTube(it); return }
         val id = SpotifyImport.playlistId(link) ?: run { _state.value = ImportState.Input("That isn't a Spotify or YouTube playlist link"); return }
-        job = scope.launch {
-            _state.value = ImportState.Opening
+        launchImport { gen ->
             val list = try { fetch(id) } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                _state.value = ImportState.Failed(OPEN_FAILED); return@launch
+                setState(gen, ImportState.Failed(OPEN_FAILED)); return@launchImport
             }
-            if (list.tracks.isEmpty()) { _state.value = ImportState.Failed(EMPTY); return@launch }
-            run(list)
+            if (list.tracks.isEmpty()) { setState(gen, ImportState.Failed(EMPTY)); return@launchImport }
+            run(list, gen)
         }
     }
 
     /** No search: the songs are YouTube's already, so they go straight in, in the playlist's order. */
     private fun startYouTube(url: String) {
-        job = scope.launch {
-            _state.value = ImportState.Opening
+        launchImport { gen ->
             val list = try { fetchYouTube(url) } catch (e: CancellationException) { throw e } catch (e: ContentNotAvailableException) {
-                _state.value = ImportState.Failed("That playlist is private or needs sign-in. Only public playlists can be imported."); return@launch
+                setState(gen, ImportState.Failed("That playlist is private or needs sign-in. Only public playlists can be imported.")); return@launchImport
             } catch (e: Exception) {
-                _state.value = ImportState.Failed(OPEN_FAILED); return@launch
+                setState(gen, ImportState.Failed(OPEN_FAILED)); return@launchImport
             }
-            if (list.songs.isEmpty()) { _state.value = ImportState.Failed(EMPTY); return@launch }
+            if (list.songs.isEmpty()) { setState(gen, ImportState.Failed(EMPTY)); return@launchImport }
             val playlistId = playlists.create(list.name)
             importing = playlistId
-            list.songs.forEach { songs.upsert(it.toEntity()); playlists.addSong(playlistId, it.id) }
-            importing = null
+            var filled = false
+            try {
+                list.songs.forEach { songs.upsert(it.toEntity()); playlists.addSong(playlistId, it.id) }
+                filled = true
+            } finally {
+                // cancelled after the playlist was created but before [cancel] could see its id
+                if (!filled && gen == discardGeneration) withContext(NonCancellable) { playlists.delete(playlistId) }
+                if (importing == playlistId) importing = null
+            }
             val note = listOfNotNull(
                 if (list.skipped > 0) "${list.skipped} skipped: unavailable or too long." else null,
                 if (list.capped) "Mixes never end, so only the first ${YouTubeImport.MIX_LIMIT} were taken." else null,
             ).joinToString(" ").ifEmpty { null }
-            _state.value = ImportState.Done(playlistId, list.name, list.songs.size, list.songs.size + list.skipped, emptyList(), note)
+            setState(gen, ImportState.Done(playlistId, list.name, list.songs.size, list.songs.size + list.skipped, emptyList(), note))
         }
     }
 
-    private suspend fun run(list: SpotifyPlaylist) {
+    private suspend fun run(list: SpotifyPlaylist, gen: Int) {
         val playlistId = playlists.create(list.name)
         importing = playlistId
         val recent = ArrayDeque<Pair<SpotifyTrack, Boolean?>>()
@@ -126,7 +168,7 @@ class PlaylistImport(
             list.tracks.chunked(PARALLEL).forEach { group ->
                 val left = if (done == 0) null else (System.currentTimeMillis() - started) / done * (list.tracks.size - done) / 1000
                 group.forEach { recent.addFirst(it to null) }
-                _state.value = ImportState.Running(list.name, done, list.tracks.size, left, recent.take(5))
+                setState(gen, ImportState.Running(list.name, done, list.tracks.size, left, recent.take(5)))
                 // ponytail: a failed search counts as not found; offline mid-import gives a long not-found list
                 val found = coroutineScope {
                     group.map { track -> async { try { SpotifyImport.match(source, track) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } } }.awaitAll()
@@ -141,11 +183,11 @@ class PlaylistImport(
                 while (recent.size > 5) recent.removeLast()
             }
         } finally {
-            if (added == 0) withContext(NonCancellable) { playlists.delete(playlistId) }
+            if (added == 0 || gen == discardGeneration) withContext(NonCancellable) { playlists.delete(playlistId) }
+            if (importing == playlistId) importing = null
         }
-        importing = null
-        _state.value = if (added == 0) ImportState.Failed("None of the songs were found on YouTube. Check you're online, then try again.")
-        else ImportState.Done(playlistId, list.name, added, list.tracks.size, missing)
+        setState(gen, if (added == 0) ImportState.Failed("None of the songs were found on YouTube. Check you're online, then try again.")
+        else ImportState.Done(playlistId, list.name, added, list.tracks.size, missing))
     }
 
     private companion object {
