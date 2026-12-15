@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="en" data-type="software" data-radius="round" data-ground="lime" data-buttons="pill" data-motion>
+<html lang="id" data-type="software" data-radius="round" data-ground="lime" data-buttons="pill" data-motion>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Download MUVYN: every version for Android</title>
-<meta name="description" content="Download MUVYN for Android. The newest version first, every older version below with what changed.">
+<title>Unduh MUVYN: semua versi untuk Android</title>
+<meta name="description" content="Unduh MUVYN untuk Android. Versi terbaru di atas, semua versi lama di bawahnya beserta perubahannya.">
 <meta name="theme-color" content="#0c0d10">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://volvasight.github.io/muvyn/download/">
-<meta property="og:title" content="Download MUVYN: every version for Android">
-<meta property="og:description" content="Download MUVYN for Android. The newest version first, every older version below with what changed.">
+<meta property="og:title" content="Unduh MUVYN: semua versi untuk Android">
+<meta property="og:description" content="Unduh MUVYN untuk Android. Versi terbaru di atas, semua versi lama di bawahnya beserta perubahannya.">
 <meta property="og:image" content="https://volvasight.github.io/muvyn/img/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -204,16 +204,18 @@ body { background: #0c0d10; }
 
 <header class="nav nav--centre is-glass is-dark">
   <div class="wrap nav__bar">
-    <a class="skip" href="#files">Skip to the downloads</a>
+    <a class="skip" href="#files">Lompat ke unduhan</a>
     <a class="nav__logo" href="../"><img src="../img/logo.png" alt="" width="28" height="28">MUVYN</a>
-    <nav class="nav__links" aria-label="Main">
-      <div class="nav__item"><a class="nav__link" href="../#tour">Tour</a></div>
-      <div class="nav__item"><a class="nav__link" href="../#drum">Features</a></div>
-      <div class="nav__item"><a class="nav__link" href="../#install">Install</a></div>
-      <div class="nav__item"><a class="nav__link is-current" aria-current="page" href="#top">Download</a></div>
-      <div class="nav__item"><a class="nav__link" href="../#faq">Questions</a></div>
+    <nav class="nav__links" aria-label="Utama">
+      <div class="nav__item"><a class="nav__link" href="../#tour">Tur</a></div>
+      <div class="nav__item"><a class="nav__link" href="../#drum">Fitur</a></div>
+      <div class="nav__item"><a class="nav__link" href="../#install">Pasang</a></div>
+      <div class="nav__item"><a class="nav__link is-current" aria-current="page" href="#top">Unduh</a></div>
+      <div class="nav__item"><a class="nav__link" href="../#faq">Pertanyaan</a></div>
     </nav>
     <div class="nav__actions">
+      <span class="langtog" role="group" aria-label="Bahasa / Language"><button type="button" data-lang="id" aria-pressed="true">ID</button><button type="button" data-lang="en" aria-pressed="false">EN</button></span>
+      
       <a class="btn btn--secondary" href="https://github.com/volvasight/muvyn/">GitHub</a>
     </div>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
@@ -227,31 +229,31 @@ body { background: #0c0d10; }
     <div class="wrap">
       <div class="dlh__top">
         <div>
-          <h1 id="dl-h" class="dlh__h">Download MUVYN</h1>
-          <p class="t-lead muted dlh__lead">Free, no account. For Android phones.</p>
+          <h1 id="dl-h" class="dlh__h">Unduh MUVYN</h1>
+          <p class="t-lead muted dlh__lead">Gratis, tanpa akun. Untuk HP Android.</p>
           <div class="dlh__main">
             <div id="main-dl">
-              <a class="btn btn--primary" href="https://github.com/volvasight/muvyn/releases/latest">Download</a>
-              <span class="dlh__meta">Loading the newest version…</span>
+              <a class="btn btn--primary" href="https://github.com/volvasight/muvyn/releases/latest">Unduh</a>
+              <span class="dlh__meta">Memuat versi terbaru…</span>
             </div>
           </div>
         </div>
         <aside class="new" id="new" aria-labelledby="new-h">
-          <h2 class="new__h" id="new-h">What's new</h2>
-          <p class="new__lead muted">Loading…</p>
+          <h2 class="new__h" id="new-h">Yang baru</h2>
+          <p class="new__lead muted">Memuat…</p>
         </aside>
       </div>
-      <div class="plats" id="files" aria-label="Downloads for each system"></div>
+      <div class="plats" id="files" aria-label="Unduhan untuk tiap sistem"></div>
     </div>
   </section>
 
   <section class="ground-inverse tone dlv" id="versions" aria-labelledby="ver-h">
     <div class="wrap">
       <div class="dlv__head">
-        <h2 id="ver-h">Every version <span class="muted">and what changed in it.</span></h2>
-        <div class="seg" role="group" aria-label="Order" data-order="new">
-          <button type="button" data-order="new" aria-pressed="true">Newest first</button>
-          <button type="button" data-order="old" aria-pressed="false">Oldest first</button>
+        <h2 id="ver-h">Semua versi <span class="muted">dan apa yang berubah di dalamnya.</span></h2>
+        <div class="seg" role="group" aria-label="Urutan" data-order="new">
+          <button type="button" data-order="new" aria-pressed="true">Terbaru dulu</button>
+          <button type="button" data-order="old" aria-pressed="false">Terlama dulu</button>
         </div>
       </div>
       <ol class="vers" id="vers" aria-live="polite">
@@ -265,8 +267,9 @@ body { background: #0c0d10; }
 <script>
 (() => {
   const REPO = 'volvasight/muvyn';
+  const L = (id, en) => window.MUVYN_LANG === 'en' ? en : id;
   const OS = {
-    android: { name: 'Android', need: 'Android 7 or newer. The app updates itself after this.' },
+    android: { name: 'Android', get need() { return L('Android 7 atau lebih baru. Setelah ini aplikasi memperbarui diri sendiri.', 'Android 7 or newer. The app updates itself after this.'); } },
   };
   const ORDER = ['android'];
 
@@ -275,12 +278,12 @@ body { background: #0c0d10; }
     const n = name.toLowerCase();
     if (!n.endsWith('.apk')) return null;
     const arm = /arm64|aarch64|arm64-v8a/.test(n), v7 = /armeabi|armv7/.test(n);
-    return { os: 'android', label: v7 ? 'Older phones (32-bit)' : arm ? '64-bit phones' : 'All phones' };
+    return { os: 'android', label: v7 ? L('HP lama (32-bit)', 'Older phones (32-bit)') : arm ? L('HP 64-bit', '64-bit phones') : L('Semua HP', 'All phones') };
   }
   const versionOf = tag => tag.replace(/^v/, '');
   const cmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
   const size = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB';
-  const date = s => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const date = s => new Date(s).toLocaleDateString(window.MUVYN_LANG === 'en' ? 'en-GB' : 'id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const PATHS = {"android": "M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084-.1494-1.7526-3.021-2.0215-3.4864a1.1451 1.1451 0 0 0-.1406-.1914c-.3312-.364-.9054-.4859-1.379-.203-.475.282-.7136.9361-.3886 1.5019 1.9466 3.3696-.0966-.2158 1.9473 3.3593.0172.031-.4946.2642-1.3926 1.0177C2.8987 12.176.452 14.772 0 18.9902h24c-.119-1.1108-.3686-2.099-.7461-3.0683-.7438-1.9118-1.8435-3.2928-2.7402-4.1836a12.1048 12.1048 0 0 0-2.1309-1.6875c.6594-1.122 1.312-2.2559 1.9649-3.3848.2077-.3615.1886-.7956-.0079-1.1191a1.1001 1.1001 0 0 0-.8515-.5332c-.5225-.0536-.9392.3128-1.0488.5449zm-.0391 8.461c.3944.5926.324 1.3306-.1563 1.6503-.4799.3197-1.188.0985-1.582-.4941-.3944-.5927-.324-1.3307.1563-1.6504.4727-.315 1.1812-.1086 1.582.4941zM7.207 13.5273c.4803.3197.5506 1.0577.1563 1.6504-.394.5926-1.1038.8138-1.584.4941-.48-.3197-.5503-1.0577-.1563-1.6504.4008-.6021 1.1087-.8106 1.584-.4941z"};
   const icon = os => `<svg class="os" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="${PATHS[os]}"/></svg>`;
@@ -333,26 +336,26 @@ body { background: #0c0d10; }
     const main = document.getElementById('main-dl');
     if (mine && mine.length === 1) {
       const f = mine[0];
-      main.innerHTML = `<a class="btn btn--primary" href="${f.url}">${icon(f.os)}Download for ${OS[f.os].name}</a>
-        <span class="dlh__meta">Version ${g.v} · ${size(f.size)} · ${date(g.date)}</span>`;
+      main.innerHTML = `<a class="btn btn--primary" href="${f.url}" >${icon(f.os)}${L('Unduh untuk', 'Download for')} ${OS[f.os].name}</a>
+        <span class="dlh__meta">${L('Versi', 'Version')} ${g.v} · ${size(f.size)} · ${date(g.date)}</span>`;
     } else {
-      main.innerHTML = `<a class="btn btn--primary" href="#files">Pick your system</a>
-        <span class="dlh__meta">Version ${g.v} · ${date(g.date)}</span>`;
+      main.innerHTML = `<a class="btn btn--primary" href="#files">${L('Pilih sistemmu', 'Pick your system')}</a>
+        <span class="dlh__meta">${L('Versi', 'Version')} ${g.v} · ${date(g.date)}</span>`;
     }
     const note = g.notes.find(n => !n.beta) || g.notes[0];
     const body = (note.body || '').replace(/\r/g, '');
     const lead = body.split('\n').find(l => l.trim() && !/^[-*#]/.test(l.trim())) || '';
     const items = [...body.matchAll(/^[-*]\s+\*\*(.+?)[:*]+\*?\*?\s*(.*)$/gm)].slice(0, 5).map(m => `<li><b>${esc(m[1].replace(/:$/, ''))}</b></li>`).join('');
-    document.getElementById('new').innerHTML = `<h2 class="new__h" id="new-h">What's new in ${g.v}</h2>
+    document.getElementById('new').innerHTML = `<h2 class="new__h" id="new-h">${L('Yang baru di', "What's new in")} ${g.v}</h2>
       <p class="new__lead">${esc(lead)}</p>${items ? `<ul>${items}</ul>` : ''}
-      <a class="new__more" href="#v-${g.v}" data-open="${g.v}">All the changes in ${g.v}</a>`;
+      <a class="new__more" href="#v-${g.v}" data-open="${g.v}">${L('Semua perubahan di', 'All the changes in')} ${g.v}</a>`;
     document.getElementById('files').innerHTML = ORDER.map(os => {
       const files = g.files.filter(f => f.os === os);
-      const rows = files.map(f => `<a class="file" href="${f.url}" aria-label="Download ${OS[os].name}, ${f.label}, ${size(f.size)}"><span>${f.label}${f.beta ? ' · beta' : ''}</span><small>${size(f.size)}</small>${arrow}</a>`).join('');
+      const rows = files.map(f => `<a class="file" href="${f.url}" aria-label="${L('Unduh', 'Download')} ${OS[os].name}, ${f.label}, ${size(f.size)}"><span>${f.label}${f.beta ? ' · beta' : ''}</span><small>${size(f.size)}</small>${arrow}</a>`).join('');
       return `<div class="plat${os === you ? ' is-you' : ''}">
-        <div class="plat__name">${icon(os)}${OS[os].name}${os === you ? '<span class="plat__you">Your system</span>' : ''}</div>
+        <div class="plat__name">${icon(os)}${OS[os].name}${os === you ? `<span class="plat__you">${L('Sistemmu', 'Your system')}</span>` : ''}</div>
         <p class="plat__need">${OS[os].need}</p>
-        ${rows ? `<div class="plat__files">${rows}</div>` : `<p class="plat__none">Not in this version. See <a href="#versions">older versions</a>.</p>`}
+        ${rows ? `<div class="plat__files">${rows}</div>` : `<p class="plat__none">${L('Tidak ada di versi ini. Lihat', 'Not in this version. See')} <a href="#versions">${L('versi lama', 'older versions')}</a>.</p>`}
       </div>`;
     }).join('');
   }
@@ -361,12 +364,12 @@ body { background: #0c0d10; }
   function renderList() {
     const list = order === 'new' ? groups : [...groups].reverse();
     document.getElementById('vers').innerHTML = list.map((g, i) => {
-      const chips = g.files.map(f => `<a class="chip" href="${f.url}" aria-label="Download ${g.v} for ${OS[f.os].name}, ${f.label}">${icon(f.os)}${OS[f.os].name}${f.label === '64-bit' || f.label === 'All phones' ? '' : ` <small>${f.label.replace(/ \(.*\)/, '')}</small>`}${f.beta ? ' <small>beta</small>' : ''}</a>`).join('');
-      const notes = g.notes.map(n => (g.notes.length > 1 ? `<h4>${esc(n.title)}</h4>` : '') + (md(n.body) || '<p>No notes for this one.</p>')).join('');
+      const chips = g.files.map(f => `<a class="chip" href="${f.url}" aria-label="${L('Unduh', 'Download')} ${g.v} ${L('untuk', 'for')} ${OS[f.os].name}, ${f.label}">${icon(f.os)}${OS[f.os].name}${f.label === '64-bit' || f.label === 'All phones' || f.label === 'Semua HP' ? '' : ` <small>${f.label.replace(/ \(.*\)/, '')}</small>`}${f.beta ? ' <small>beta</small>' : ''}</a>`).join('');
+      const notes = g.notes.map(n => (g.notes.length > 1 ? `<h4>${esc(n.title)}</h4>` : '') + (md(n.body) || `<p>${L('Tidak ada catatan untuk yang ini.', 'No notes for this one.')}</p>`)).join('');
       return `<li class="ver" id="v-${g.v}">
-        <div class="ver__id"><span class="ver__n">${g.v}${g === groups[0] ? ' <span class="tag">Newest</span>' : ''}</span><span class="ver__date">${date(g.date)}</span></div>
+        <div class="ver__id"><span class="ver__n">${g.v}${g === groups[0] ? ` <span class="tag">${L('Terbaru', 'Newest')}</span>` : ''}</span><span class="ver__date">${date(g.date)}</span></div>
         <div class="ver__files">${chips}</div>
-        <button class="ver__toggle" type="button" aria-expanded="false" aria-controls="n-${g.v}">What changed<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="ver__toggle" type="button" aria-expanded="false" aria-controls="n-${g.v}">${L('Apa yang berubah', 'What changed')}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <div class="ver__notes" id="n-${g.v}" hidden>${notes}</div>
       </li>`;
     }).join('');
@@ -381,6 +384,7 @@ body { background: #0c0d10; }
     if (s) { order = s.dataset.order; s.parentElement.dataset.order = order; document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b === s)); renderList(); }
   });
 
+  document.addEventListener('muvyn-lang', () => { if (groups.length) { renderLatest(groups[0]); renderList(); } });
   /* releases.json is written by the site deploy on every release; GitHub's own list is the fallback (60 asks an hour per visitor) */
   const get = u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
   get('releases.json').catch(() => get(`https://api.github.com/repos/${REPO}/releases?per_page=100`))
@@ -391,15 +395,16 @@ body { background: #0c0d10; }
       const h = decodeURIComponent(location.hash.slice(1)); if (h.startsWith('v-')) { open(h.slice(2)); document.getElementById(h)?.scrollIntoView(); }
     })
     .catch(() => {
-      const fail = `<p class="state">Couldn't reach GitHub just now. Every version is also on <a href="https://github.com/${REPO}/releases">GitHub Releases</a>.</p>`;
+      const fail = `<p class="state">${L('Tidak bisa menghubungi GitHub saat ini. Semua versi juga ada di', "Couldn't reach GitHub just now. Every version is also on")} <a href="https://github.com/${REPO}/releases">GitHub Releases</a>.</p>`;
       document.getElementById('vers').innerHTML = `<li>${fail}</li>`;
       document.getElementById('files').innerHTML = '';
-      document.querySelector('#main-dl .dlh__meta').textContent = 'Opens the newest version on GitHub.';
-      document.getElementById('new').innerHTML = `<h2 class="new__h" id="new-h">What's new</h2>${fail}`;
+      document.querySelector('#main-dl .dlh__meta').textContent = L('Membuka versi terbaru di GitHub.', 'Opens the newest version on GitHub.');;
+      document.getElementById('new').innerHTML = `<h2 class="new__h" id="new-h">${L('Yang baru', "What's new")}</h2>${fail}`;
     });
 
 })();
 </script>
 <script type="module" src="../assets/system.js"></script>
+<script src="../assets/i18n.js"></script>
 </body>
 </html>
