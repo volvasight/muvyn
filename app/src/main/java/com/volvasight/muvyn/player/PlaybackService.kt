@@ -80,7 +80,7 @@ internal fun controllerTier(
 }
 
 /** All a third party gets: play, pause, skip and seek, and enough reading to show the song. No queue, no custom commands. */
-@OptIn(UnstableApi::class)
+@UnstableApi
 private fun transportCommands(): Player.Commands = Player.Commands.Builder()
     .add(Player.COMMAND_PLAY_PAUSE)
     .add(Player.COMMAND_PREPARE)
