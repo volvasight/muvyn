@@ -95,7 +95,8 @@ fun SearchContent(
             if (results) TypeRow(type, onType)
         }
         when {
-            results -> item {
+            results -> {
+                item {
                 Column(Modifier.padding(start = 20.dp, end = 8.dp)) {
                     // phone files are songs: only under Songs
                     if (local.isNotEmpty() && type == SearchType.SONGS) {
@@ -119,6 +120,7 @@ fun SearchContent(
                         if (r.loadingMore) Text("Loading more…", color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                         else TextButton(onLoadMore) { Text("Load more") }
                     }
+                }
                 }
             }
             history.isEmpty() -> item {
