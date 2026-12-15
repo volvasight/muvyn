@@ -250,7 +250,7 @@ fun HistorySettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) 
 }
 
 @Composable
-fun AboutSettings(updates: com.volvasight.muvyn.data.Updates, errorLog: com.volvasight.muvyn.data.ErrorLog, onBack: () -> Unit, bottomInset: Dp) {
+fun AboutSettings(updates: com.volvasight.muvyn.data.Updates, onBack: () -> Unit, bottomInset: Dp) {
     var showQris by remember { mutableStateOf(false) }
     val update by updates.state.collectAsStateWithLifecycle()
     val checking by updates.checking.collectAsStateWithLifecycle()
@@ -281,17 +281,16 @@ fun AboutSettings(updates: com.volvasight.muvyn.data.Updates, errorLog: com.volv
                 onClick = updates::check,
             )
             Item("Move with Music", "A fork of Alnyz's open-source music player, free software under the GPL-3.0 licence. Not affiliated with Spotify or YouTube.")
-            Item("Buy me a coffee", "Support MUVYN via QRIS", onClick = { showQris = true }) { Chevron() }
             Item("Music from YouTube", "Through NewPipe Extractor ${BuildConfig.NEWPIPE_VERSION}.")
             Item("Lyrics", "Each source gets the song's title, artist and length; YouTube Music gets the song's YouTube id.")
             if (BUILT_IN_LOGOS) Item("Artist logos", "Official logos from fanart.tv.")
         }
-        ErrorLogGroup(errorLog)
         Column(
             Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 8.dp),
             Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
         ) {
-            Text("by", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.material3.Button(onClick = { showQris = true }) { Text("Buy me a coffee") }
+            Text("by", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Image(
                 painterResource(R.drawable.abah_wae_profile), "abah_wae",
                 Modifier.size(52.dp).clip(CircleShape), contentScale = ContentScale.Crop,
@@ -387,27 +386,6 @@ private suspend fun saveQris(context: android.content.Context) = kotlinx.corouti
 
 /** A build may carry its own fanart.tv key, so official logos need nothing from the listener. */
 private val BUILT_IN_LOGOS = BuildConfig.FANART_PROJECT_KEY.isNotEmpty()
-
-/** Copies what went wrong lately, for a bug report. Nothing leaves the phone unless the person pastes it somewhere. */
-@Composable
-internal fun ErrorLogGroup(errorLog: com.volvasight.muvyn.data.ErrorLog) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var empty by remember { mutableStateOf(errorLog.text().isEmpty()) }
-    Group("Problems") {
-        Item(
-            "Copy error log",
-            if (empty) "Nothing went wrong lately." else "What went wrong lately, with your app and Android version, to paste into a bug report. It stays on this phone.",
-            onClick = {
-                val system = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}"
-                val clip = android.content.ClipData.newPlainText("MUVYN error log", errorLog.report(BuildConfig.VERSION_NAME, BuildConfig.NEWPIPE_VERSION, system))
-                context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
-                // Android 13 and newer show their own note when something is copied
-                if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
-            },
-        )
-        if (!empty) Item("Clear error log", onClick = { errorLog.clear(); empty = true })
-    }
-}
 
 @Composable
 fun ChangeLogSettings(updates: com.volvasight.muvyn.data.Updates, onBack: () -> Unit, bottomInset: Dp) {
