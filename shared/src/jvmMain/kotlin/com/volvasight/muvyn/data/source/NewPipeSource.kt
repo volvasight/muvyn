@@ -7,7 +7,9 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.Page
+import org.schabi.newpipe.extractor.channel.ChannelInfo
 import org.schabi.newpipe.extractor.channel.ChannelInfoItem
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
 import org.schabi.newpipe.extractor.ServiceList.YouTube
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeStreamLinkHandlerFactory
@@ -91,11 +93,17 @@ class NewPipeSource : MusicSource {
     override suspend fun page(link: PageLink): PageContent = withContext(Dispatchers.IO) {
         if (link.type == SearchType.ARTISTS) {
             val name = link.name.removeSuffix(" - Topic")
-            var songs = find(name, SearchType.SONGS).from(link.url).toSongs()
-            // a plain channel (not a "- Topic" one) puts out videos, not Music songs: its uploads are the page
-            if (songs.isEmpty()) songs = find(name, SearchType.VIDEOS).from(link.url).toSongs(MAX_VIDEO_SECONDS)
-            val albums = find(name, SearchType.ALBUMS).from(link.url).mapNotNull { linkOf(it, SearchType.ALBUMS) }
-            return@withContext PageContent(name, "", "Artist", link.thumbnailUrl, songs, albums)
+            // the channel's own uploads first: a small channel never surfaces in a name search for a
+            // generic name, so searching and filtering by channel comes back empty (or worse, wrong)
+            val channel = runCatching { channelUploads(link.url) }.getOrNull()
+            var songs = channel?.second.orEmpty()
+            if (songs.isEmpty()) {
+                songs = find(name, SearchType.SONGS).from(link.url).toSongs()
+                if (songs.isEmpty()) songs = find(name, SearchType.VIDEOS).from(link.url).toSongs(MAX_VIDEO_SECONDS)
+            }
+            val albums = runCatching { find(name, SearchType.ALBUMS).from(link.url).mapNotNull { linkOf(it, SearchType.ALBUMS) } }.getOrDefault(emptyList())
+            val shown = channel?.first?.takeIf { it.isNotBlank() }?.removeSuffix(" - Topic") ?: name
+            return@withContext PageContent(shown, "", "Artist", link.thumbnailUrl ?: channel?.third, songs, albums)
         }
         val info = PlaylistInfo.getInfo(YouTube, link.url)
         val items = info.relatedItems.toMutableList()
@@ -119,6 +127,24 @@ class NewPipeSource : MusicSource {
         PlaylistInfo.getInfo(YouTube, link.url).relatedItems.toSongs().size
     }
 
+    /** A channel's own name, uploads and avatar, read from the channel itself; null when it has no videos tab. */
+    private fun channelUploads(url: String): Triple<String, List<Song>, String?>? {
+        val info = ChannelInfo.getInfo(YouTube, url)
+        val tab = info.tabs.firstOrNull { t -> t.contentFilters.any { it.equals("videos", ignoreCase = true) } }
+            ?: info.tabs.firstOrNull() ?: return null
+        val page = ChannelTabInfo.getInfo(YouTube, tab)
+        val items = page.relatedItems.toMutableList()
+        var next: Page? = page.nextPage
+        // one more page when the first is thin, so a small channel still shows more than a handful
+        if (items.size < 10 && Page.isValid(next)) {
+            val more = ChannelTabInfo.getMoreItems(YouTube, tab, next)
+            items += more.items; next = more.nextPage
+        }
+        val songs = items.toSongs(MAX_VIDEO_SECONDS).distinctBy { it.id }
+            .map { if (it.artistUrl == null) it.copy(artistUrl = url) else it }
+        return Triple(info.name.orEmpty(), songs, info.avatars.maxByOrNull { it.height }?.url)
+    }
+
     private fun find(query: String, type: SearchType): List<InfoItem> {
         val ex = YouTube.getSearchExtractor(query, listOf(filterOf(type)), "")
         ex.fetchPage()
@@ -132,7 +158,8 @@ class NewPipeSource : MusicSource {
         // ponytail: the swap is looked up again each time the song loads, not saved into the playlist; save it if that gets slow
         val copy = if (song.isLocal) null else runCatching { copyOf(song, withContext(Dispatchers.IO) { find("${song.title} ${song.artist}", SearchType.SONGS).toSongs() }) }.getOrNull()
         if (copy == null) throw e
-        runCatching { resolveId(copy, low) }.getOrElse { throw e }
+        // the copy is another upload: its channel must not be saved onto the original song
+        runCatching { resolveId(copy, low).copy(artistUrl = null, artistName = null) }.getOrElse { throw e }
     }
 
     private suspend fun resolveId(song: Song, low: Boolean): ResolvedStream = withContext(Dispatchers.IO) {
@@ -142,7 +169,8 @@ class NewPipeSource : MusicSource {
         val known = info.audioStreams.filter { it.averageBitrate > 0 }.ifEmpty { info.audioStreams }
         val a = (if (low) known.minByOrNull { it.averageBitrate } else known.maxByOrNull { it.averageBitrate }) ?: throw NoAudioException("no audio stream for ${song.id}")
         val url = a.content
-        ResolvedStream(url, a.format?.mimeType ?: "audio/mp4", a.averageBitrate, expiryOf(url))
+        ResolvedStream(url, a.format?.mimeType ?: "audio/mp4", a.averageBitrate, expiryOf(url),
+            artistUrl = info.uploaderUrl?.takeIf { it.isNotBlank() }, artistName = info.uploaderName?.takeIf { it.isNotBlank() })
     }
 
     /**

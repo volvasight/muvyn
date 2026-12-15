@@ -5,6 +5,9 @@ data class ResolvedStream(
     val fromSaavn: Boolean = false, val fromMonochrome: Boolean = false,
     /** The key of the add-on the file is from, or null. */
     val addOn: String? = null,
+    /** The uploader channel of the exact video resolved, when the source knows it; fills a song that carried none. */
+    val artistUrl: String? = null,
+    val artistName: String? = null,
 ) {
     /** Which service the file is from; the song cache keeps one origin per song. */
     val origin get() = when { addOn != null -> "addon-$addOn"; fromSaavn -> "saavn"; fromMonochrome -> "monochrome"; else -> "youtube" }

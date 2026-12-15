@@ -81,9 +81,15 @@ class ArtistSongs(
     }
 }
 
-/** The artist page whose name is [name], or the first result when none matches exactly. */
+/**
+ * The artist page whose name is exactly [name] (ignoring case and YouTube's " - Topic"), or null.
+ * Never the first result: for a generic name that is usually a different, bigger artist, and landing
+ * on a stranger is worse than an honest "couldn't open".
+ */
 suspend fun MusicSource.lookupArtist(name: String): PageLink? =
-    searchPages(name, SearchType.ARTISTS).let { r -> r.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: r.firstOrNull() }
+    searchPages(name, SearchType.ARTISTS).firstOrNull {
+        it.name.removeSuffix(" - Topic").equals(name.removeSuffix(" - Topic"), ignoreCase = true)
+    }
 
 /**
  * The page for [song]'s artist. The song's own channel wins: a name search can land on a different artist who

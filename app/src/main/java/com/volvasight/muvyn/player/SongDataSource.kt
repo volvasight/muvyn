@@ -6,6 +6,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.ResolvingDataSource
 import com.volvasight.muvyn.data.StreamResolver
 import com.volvasight.muvyn.data.db.SongDao
+import com.volvasight.muvyn.data.db.toEntity
 import com.volvasight.muvyn.data.source.Song
 import com.volvasight.muvyn.data.source.isRadioId
 import kotlinx.coroutines.runBlocking
@@ -62,6 +63,11 @@ class SongDataSourceResolver(
                     val kept = keptOrigin(key)
                     val hoped = if (kept == null && !opus) knownBetter(id) else null
                     val stream = resolver.get(s, lowQuality(), prefer = if (opus) "youtube" else kept ?: hoped)
+                    // the exact video's channel, learned for free from resolving: keep it on the song
+                    // (only filling a blank, never replacing a channel the song already carried)
+                    if (s.artistUrl.isNullOrBlank() && !stream.artistUrl.isNullOrBlank()) {
+                        runCatching { songs.upsert(s.copy(artistUrl = stream.artistUrl, artist = stream.artistName ?: s.artist).toEntity()) }
+                    }
                     if (hoped != null && stream.origin != hoped) forgetBetter(id)
                     keepCacheToOneSource(key, stream.origin)
                     if (stream.isDash) throw DashCopyException(id, stream.url)

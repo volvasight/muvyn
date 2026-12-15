@@ -576,7 +576,9 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     onOpenArtist = { song ->
                         // the song's own channel if it carries one; by name only for songs without
                         scope.launch {
-                            val link = runCatching { c.source.artistPageFor(song) }.getOrNull()
+                            // a queue item built before the channel was learned: the row may know it now
+                            val known = if (song.artistUrl.isNullOrBlank()) runCatching { c.db.songs().get(song.id)?.artistUrl }.getOrNull() else null
+                            val link = runCatching { c.source.artistPageFor(if (known.isNullOrBlank()) song else song.copy(artistUrl = known)) }.getOrNull()
                             if (link != null) { showPlayer = false; nav.navigate(Routes.page(link)) }
                             else snackbar.showSnackbar("Couldn't open ${song.artist}. Check your connection, then try again.")
                         }

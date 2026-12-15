@@ -14,6 +14,7 @@ private const val KEY_REMOTE_ART = "remoteArt"
 private const val KEY_LOCAL_ART = "localArt"
 private const val KEY_SUGGESTED = "suggested"
 private const val KEY_STREAM = "streamUrl"
+private const val KEY_ARTIST_URL = "artistUrl"
 
 /** Each song's own start and end, looked up by id; the app points this at its [Trims] when it starts. */
 var trimOf: (String) -> Trim? = { null }
@@ -40,7 +41,7 @@ private fun Song.songItem(trim: Trim?, opus: Boolean): MediaItem = MediaItem.Bui
             MediaItem.ClippingConfiguration.Builder().setStartPositionMs(trim.startMs).apply { trim.endMs?.let(::setEndPositionMs) }.build(),
         )
     }
-    .setUri(Uri.Builder().scheme("music").authority("song").appendPath(id).appendQueryParameter("t", title).appendQueryParameter("a", artist).appendQueryParameter("d", durationSec.toString())
+    .setUri(Uri.Builder().scheme("music").authority("song").appendPath(id).appendQueryParameter("t", title).appendQueryParameter("a", artist).appendQueryParameter("d", durationSec.toString()).apply { artistUrl?.let { appendQueryParameter("au", it) } }
         // the cut is part of the address: Media3 swaps a loaded item in place when only the cut differs, and then the cut never applies
         .apply { if (trim != null && !trim.isWhole) appendQueryParameter("c", "${trim.startMs}-${trim.endMs ?: ""}") }.apply { if (opus) appendQueryParameter("o", "1") }.build())
     .setCustomCacheKey(if (opus) id + OPUS_SUFFIX else id)
@@ -49,13 +50,13 @@ private fun Song.songItem(trim: Trim?, opus: Boolean): MediaItem = MediaItem.Bui
             .setTitle(title)
             .setArtist(artist)
             .setArtworkUri(localThumbPath?.takeIf { java.io.File(it).exists() }?.let { java.io.File(it).toUri() } ?: thumbnailUrl?.toUri())
-            .setExtras(Bundle().apply { putLong(KEY_DURATION, durationSec); putString(KEY_REMOTE_ART, thumbnailUrl); putString(KEY_LOCAL_ART, localThumbPath); putBoolean(KEY_SUGGESTED, suggested) })
+            .setExtras(Bundle().apply { putLong(KEY_DURATION, durationSec); putString(KEY_REMOTE_ART, thumbnailUrl); putString(KEY_LOCAL_ART, localThumbPath); putBoolean(KEY_SUGGESTED, suggested); putString(KEY_ARTIST_URL, artistUrl) })
             .build()
     )
     .build()
 
 /** The song named in the [toMediaItem] URI, for a first play: its row in the songs table is written about the same time as the load starts. */
-fun songFromUri(id: String, uri: Uri) = Song(id, uri.getQueryParameter("t").orEmpty(), uri.getQueryParameter("a").orEmpty(), uri.getQueryParameter("d")?.toLongOrNull() ?: 0, null)
+fun songFromUri(id: String, uri: Uri) = Song(id, uri.getQueryParameter("t").orEmpty(), uri.getQueryParameter("a").orEmpty(), uri.getQueryParameter("d")?.toLongOrNull() ?: 0, null, artistUrl = uri.getQueryParameter("au"))
 
 fun MediaItem.toSong(): Song = Song(
     id = mediaId,
@@ -66,6 +67,7 @@ fun MediaItem.toSong(): Song = Song(
     localThumbPath = mediaMetadata.extras?.getString(KEY_LOCAL_ART),
     suggested = isSuggested,
     streamUrl = mediaMetadata.extras?.getString(KEY_STREAM),
+    artistUrl = mediaMetadata.extras?.getString(KEY_ARTIST_URL),
 )
 
 /** The item plays a DASH playlist (see DashCopyException), not a song id. */

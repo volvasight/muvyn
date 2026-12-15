@@ -9,6 +9,7 @@ import com.volvasight.muvyn.data.source.Song
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
@@ -100,5 +101,17 @@ class ArtistSongsTest {
         // same instance: no reshuffle, and still one from each artist in turn
         assertEquals(first, a.load(artists(2)).songs.map { it.id })
         assertEquals(listOf("A1", "A2", "A1"), first.take(3).map { it.substringBefore('-') })
+    }
+
+    @Test fun lookupByNameNeverLandsOnADifferentArtist() = runBlocking {
+        val thai = object : MusicSource {
+            override suspend fun search(query: String) = emptyList<Song>()
+            override suspend fun resolve(song: Song, low: Boolean): ResolvedStream = error("unused")
+            override suspend fun related(song: Song) = emptyList<Song>()
+            override suspend fun searchPages(query: String, type: SearchType) =
+                listOf(PageLink(SearchType.ARTISTS, "url/thai", "KALA THAILAND", "", null))
+        }
+        assertNull(thai.lookupArtist("KALA"))
+        assertNull(thai.artistPageFor(Song("g9XtGlfPCvw", "t", "KALA", 200, null)))
     }
 }
