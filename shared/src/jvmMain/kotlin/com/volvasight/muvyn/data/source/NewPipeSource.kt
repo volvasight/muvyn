@@ -185,6 +185,18 @@ class NewPipeSource : MusicSource {
         cleanSongsFor(found).filter { it.id != song.id }
     }
 
+    /** The uploader of the song's own video: the one channel that cannot be a same-named stranger. */
+    override suspend fun artistLinkFor(song: Song): PageLink? {
+        if (song.isLocal || song.isRadio) return null
+        return withContext(Dispatchers.IO) {
+            val info = StreamInfo.getInfo(YouTube, song.url)
+            val url = info.uploaderUrl?.takeIf { it.isNotBlank() } ?: return@withContext null
+            val name = info.uploaderName?.takeIf { it.isNotBlank() }?.removeSuffix(" - Topic")
+                ?: song.artist.removeSuffix(" - Topic")
+            PageLink(SearchType.ARTISTS, url, name, "", null)
+        }
+    }
+
     /**
      * Music video uploads ("Artist X Artist - Song (Official Music Video)") swapped for the plain song, found in YouTube
      * Music's songs: a clean name, the song's own length and no video intro, so lyrics match too. A video with no song

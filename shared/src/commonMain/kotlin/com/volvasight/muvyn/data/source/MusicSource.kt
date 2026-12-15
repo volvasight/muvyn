@@ -61,6 +61,12 @@ interface MusicSource {
             else -> SearchResultsPage(emptyList(), searchPages(query, type))
         }
     suspend fun page(link: PageLink): PageContent = error("can't open ${link.url}")
+    /**
+     * The artist page of the exact video behind [song], read from the video itself, or null when this source
+     * can't tell (a file on the phone, a radio station, another service's copy). Asked only when the listener
+     * taps the artist and the song carried no channel, so one request there is fine; never on the play path.
+     */
+    suspend fun artistLinkFor(song: Song): PageLink? = null
     /** How many of a playlist's songs can play, going by what's quick to read, to check it's worth showing. */
     suspend fun playableSongs(link: PageLink): Int = page(link).songs.size
 }

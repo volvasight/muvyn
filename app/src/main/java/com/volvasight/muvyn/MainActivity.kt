@@ -121,6 +121,7 @@ import com.volvasight.muvyn.data.source.isLocal
 import com.volvasight.muvyn.data.source.isRadio
 import com.volvasight.muvyn.data.source.toStation
 import com.volvasight.muvyn.data.artistPageFor
+import com.volvasight.muvyn.data.db.toEntity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -579,6 +580,10 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                             // a queue item built before the channel was learned: the row may know it now
                             val known = if (song.artistUrl.isNullOrBlank()) runCatching { c.db.songs().get(song.id)?.artistUrl }.getOrNull() else null
                             val link = runCatching { c.source.artistPageFor(if (known.isNullOrBlank()) song else song.copy(artistUrl = known)) }.getOrNull()
+                            // a channel learned from the video itself is kept on the song, so the next tap is instant
+                            if (link != null && song.artistUrl.isNullOrBlank() && known.isNullOrBlank() && !song.isLocal && !song.isRadio) {
+                                runCatching { c.db.songs().upsert(song.copy(artistUrl = link.url, artist = link.name.ifBlank { song.artist }).toEntity()) }
+                            }
                             if (link != null) { showPlayer = false; nav.navigate(Routes.page(link)) }
                             else snackbar.showSnackbar("Couldn't open ${song.artist}. Check your connection, then try again.")
                         }

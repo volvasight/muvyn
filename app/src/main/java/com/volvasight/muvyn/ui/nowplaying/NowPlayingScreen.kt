@@ -323,8 +323,9 @@ private fun Modifier.fadeEdges() = graphicsLayer { compositingStrategy = android
     }
 
 /**
- * The artist under the title. Tapping opens the artist's page (a quiet underline says so); a file on the phone and a
- * radio station have no artist page, so theirs is plain text.
+ * The artist under the title. Tapping opens the artist's page (the chosen accent colour says so, the same
+ * colour the lyric translation wears); a file on the phone and a radio station have no artist page, so
+ * theirs stays plain faint text.
  */
 @Composable
 private fun ArtistText(song: com.volvasight.muvyn.data.source.Song, style: androidx.compose.ui.text.TextStyle, onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit) {
@@ -333,8 +334,8 @@ private fun ArtistText(song: com.volvasight.muvyn.data.source.Song, style: andro
         song.artist,
         if (openable) Modifier.clickable(role = Role.Button, onClickLabel = "Open artist page") { onOpenArtist(song) }
             .semantics { contentDescription = "Open artist page for ${song.artist}" } else Modifier,
-        style = if (openable) style.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline) else style,
-        color = Faint, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        style = style,
+        color = if (openable) MaterialTheme.colorScheme.primary else Faint, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 

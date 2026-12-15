@@ -93,8 +93,11 @@ suspend fun MusicSource.lookupArtist(name: String): PageLink? =
 
 /**
  * The page for [song]'s artist. The song's own channel wins: a name search can land on a different artist who
- * shares the name. Searching by name is only the fallback for songs that carry no channel (older, shared, local).
+ * shares the name. A song that carried no channel (older queue, shared, played from a saved file or another
+ * source's copy, so resolving never taught it) asks its own video who uploaded it. Searching by name, exact
+ * match only, is the last fallback.
  */
 suspend fun MusicSource.artistPageFor(song: Song): PageLink? =
     song.artistUrl?.takeIf { it.isNotBlank() }?.let { PageLink(SearchType.ARTISTS, it, song.artist.removeSuffix(" - Topic"), "", null) }
+        ?: try { artistLinkFor(song) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
         ?: lookupArtist(song.artist)

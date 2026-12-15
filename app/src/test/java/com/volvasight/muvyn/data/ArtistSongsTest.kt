@@ -54,6 +54,39 @@ class ArtistSongsTest {
         assertEquals(1, s.lookups.get())
     }
 
+    @Test fun aSongWithoutAChannelAsksItsOwnVideoWhoUploadedIt() = runBlocking {
+        // the KALA case: no channel carried, and no artist page is named exactly "KALA MUSIC",
+        // so the name search alone could only fail or land on a stranger
+        val s = object : MusicSource {
+            var asked = 0
+            override suspend fun search(query: String) = emptyList<Song>()
+            override suspend fun resolve(song: Song, low: Boolean): ResolvedStream = error("unused")
+            override suspend fun related(song: Song) = emptyList<Song>()
+            override suspend fun searchPages(query: String, type: SearchType) =
+                listOf(PageLink(SearchType.ARTISTS, "url/thai", "KALA THAILAND", "", null))
+            override suspend fun artistLinkFor(song: Song): PageLink {
+                asked++
+                assertEquals("g9XtGlfPCvw", song.id)
+                return PageLink(SearchType.ARTISTS, "https://www.youtube.com/@KALA-dark", "KALA Music", "", null)
+            }
+        }
+        val song = Song("g9XtGlfPCvw", "Beautifully Unfinished", "KALA MUSIC", 200, null)
+        assertEquals("https://www.youtube.com/@KALA-dark", s.artistPageFor(song)?.url)
+        assertEquals(1, s.asked)
+    }
+
+    @Test fun whenTheVideoCannotAnswerTheExactNameStillCan() = runBlocking {
+        val s = object : MusicSource {
+            override suspend fun search(query: String) = emptyList<Song>()
+            override suspend fun resolve(song: Song, low: Boolean): ResolvedStream = error("unused")
+            override suspend fun related(song: Song) = emptyList<Song>()
+            override suspend fun searchPages(query: String, type: SearchType) =
+                listOf(PageLink(SearchType.ARTISTS, "url/$query", query, "", null))
+            override suspend fun artistLinkFor(song: Song): PageLink = throw java.io.IOException("offline")
+        }
+        assertEquals("url/Tulus", s.artistPageFor(Song("aaaaaaaaaaa", "t", "Tulus", 200, null))?.url)
+    }
+
     @Test fun neverMoreThanTwoRequestsAtOnceAndOnlyTheFirstSixArtists() = runBlocking {
         val s = Source()
         val got = ArtistSongs(s).load(artists(10))
