@@ -41,6 +41,7 @@ import com.volvasight.muvyn.data.UpdateState
 import com.volvasight.muvyn.ui.Icons
 import com.volvasight.muvyn.ui.components.ScreenHeader
 import com.volvasight.muvyn.ui.theme.AccentChoice
+import kotlinx.coroutines.launch
 
 /** The frame every settings sub-page shares: a header with Back, then the cards. */
 @Composable
@@ -250,6 +251,7 @@ fun HistorySettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) 
 
 @Composable
 fun AboutSettings(updates: com.volvasight.muvyn.data.Updates, errorLog: com.volvasight.muvyn.data.ErrorLog, onBack: () -> Unit, bottomInset: Dp) {
+    var showQris by remember { mutableStateOf(false) }
     val update by updates.state.collectAsStateWithLifecycle()
     val checking by updates.checking.collectAsStateWithLifecycle()
     val checked by updates.lastChecked.collectAsStateWithLifecycle()
@@ -279,6 +281,7 @@ fun AboutSettings(updates: com.volvasight.muvyn.data.Updates, errorLog: com.volv
                 onClick = updates::check,
             )
             Item("Move with Music", "A fork of Alnyz's open-source music player, free software under the GPL-3.0 licence. Not affiliated with Spotify or YouTube.")
+            Item("Buy me a coffee", "Support MUVYN via QRIS", onClick = { showQris = true }) { Chevron() }
             Item("Music from YouTube", "Through NewPipe Extractor ${BuildConfig.NEWPIPE_VERSION}.")
             Item("Lyrics", "Each source gets the song's title, artist and length; YouTube Music gets the song's YouTube id.")
             if (BUILT_IN_LOGOS) Item("Artist logos", "Official logos from fanart.tv.")
@@ -296,6 +299,86 @@ fun AboutSettings(updates: com.volvasight.muvyn.data.Updates, errorLog: com.volv
             Text("abah_wae", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
         }
     }
+    if (showQris) QrisDialog { showQris = false }
+}
+
+/** The support QRIS on a white card so any banking app can scan it, with a save-to-gallery button. */
+@Composable
+private fun QrisDialog(onClose: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Buy me a coffee") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Scan with any QRIS app to support MUVYN. Thank you!")
+                Image(
+                    painterResource(R.drawable.qris_support), "QRIS code to support MUVYN",
+                    Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                        .background(androidx.compose.ui.graphics.Color.White).padding(16.dp),
+                    contentScale = ContentScale.FillWidth,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                {
+                    if (!saving) {
+                        saving = true
+                        scope.launch {
+                            val ok = runCatching { saveQris(context) }.isSuccess
+                            saving = false
+                            android.widget.Toast.makeText(
+                                context,
+                                if (ok) "QRIS saved to Pictures/MUVYN" else "Couldn't save the QRIS",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                },
+                enabled = !saving,
+            ) { Text(if (saving) "Saving…" else "Download QRIS") }
+        },
+        dismissButton = { TextButton(onClose) { Text("Close") } },
+    )
+}
+
+/**
+ * Copies the bundled QRIS PNG (raw bytes, so the code stays exact) to Pictures/MUVYN as muvyn-qris.png.
+ * Android 10+ goes through MediaStore with no permission; older Android writes to the app's own external
+ * Pictures folder (also no permission) and asks the media scanner to index it for the gallery.
+ */
+private suspend fun saveQris(context: android.content.Context) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    val bytes = context.resources.openRawResource(R.drawable.qris_support).use { it.readBytes() }
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+        val files = context.contentResolver
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "muvyn-qris.png")
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_PICTURES}/MUVYN")
+            put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri = files.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("Couldn't save the QRIS")
+        try {
+            files.openOutputStream(uri)?.use { it.write(bytes) } ?: error("Couldn't save the QRIS")
+            files.update(uri, android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null)
+        } catch (e: Exception) {
+            files.delete(uri, null, null)
+            throw e
+        }
+    } else {
+        val dir = java.io.File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "MUVYN")
+        check(dir.exists() || dir.mkdirs()) { "Couldn't save the QRIS" }
+        val file = java.io.File(dir, "muvyn-qris.png")
+        file.writeBytes(bytes)
+        android.media.MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf("image/png"), null)
+    }
+    Unit
 }
 
 /** A build may carry its own fanart.tv key, so official logos need nothing from the listener. */
