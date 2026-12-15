@@ -293,20 +293,20 @@ class DownloadRepository(
 }
 
 /** The phone is full, however the failure was worded ("No space left on device", the check above). */
-internal fun isNoSpace(e: Throwable): Boolean =
+fun isNoSpace(e: Throwable): Boolean =
     generateSequence(e) { it.cause }.any { t ->
         t.message?.let { it.contains("no space", ignoreCase = true) || it.contains("not enough space", ignoreCase = true) } == true
     }
 
 /** [needed] more bytes fit in [usable]. An unknown usable space (0 or less) never blocks a save. */
-internal fun enoughSpace(usable: Long, needed: Long): Boolean = usable <= 0 || needed <= usable
+fun enoughSpace(usable: Long, needed: Long): Boolean = usable <= 0 || needed <= usable
 
 /**
  * Files in the app's own songs folder [dir] that no saved row keeps ([keep] holds file names): downloads cut
  * short and whole songs or covers left behind by a crash. Only the shapes a save writes are ever named here,
  * and only directly in [dir] — nothing of the listener's outside the app folder is touched.
  */
-internal fun orphanSongFiles(dir: File, keep: Set<String>): List<File> =
+fun orphanSongFiles(dir: File, keep: Set<String>): List<File> =
     dir.listFiles().orEmpty().filter { f ->
         f.isFile && f.name !in keep && f.extension.lowercase() in setOf("part", "m4a", "webm", "flac", "jpg")
     }
