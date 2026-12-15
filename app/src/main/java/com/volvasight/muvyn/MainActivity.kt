@@ -293,7 +293,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     val haze = remember { HazeState() }
     val snackbar = remember { SnackbarHostState() }
     // at most once a day: is a newer MUVYN out on GitHub?
-    LaunchedEffect(Unit) { c.updates.checkDaily() }
+    LaunchedEffect(Unit) { c.updates.checkOnStart() }
     LaunchedEffect(Unit) {
         c.downloads.failures.collect { snackbar.showSnackbar("Couldn't save ${it.title}. Check your connection, then try again.") }
     }

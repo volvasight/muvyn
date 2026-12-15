@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -127,6 +128,11 @@ class Updates(
     val lastChecked: StateFlow<Long> = _lastChecked.asStateFlow()
     private var download: Job? = null
 
+    // Seams for tests; production always talks to GitHub and Android's installer.
+    internal var latestFetcher: () -> Release? = ::fetchLatest
+    internal var apkFetcher: (Release) -> File = ::fetchApk
+    internal var installer: (File) -> Unit = ::install
+
     private val _log = MutableStateFlow(logFromJson(prefs.getString(LOG, null).orEmpty()))
     /** The change log kept on the phone, newest first; empty until it has loaded once. */
     val log: StateFlow<List<LogEntry>> = _log.asStateFlow()
@@ -151,14 +157,19 @@ class Updates(
         }
     }
 
-    /** On app start: asks GitHub at most once a day. */
-    fun checkDaily() { if (now() - _lastChecked.value > DAY_MS) check() }
+    /**
+     * On app start: asks GitHub again when the last answer is over an hour old. Releases can land several
+     * times a day, and a day-old answer offers yesterday's version first, which feels like updating in steps.
+     * One small request per app start at most, and only after an hour, stays well inside GitHub's anonymous
+     * rate limit; [update] re-checks before downloading anyway, so this only keeps the card fresh.
+     */
+    fun checkOnStart() { if (shouldCheck(now(), _lastChecked.value)) check() }
 
     fun check() {
         if (_checking.value || _state.value is UpdateState.Downloading) return
         _checking.value = true
         scope.launch {
-            val result = runCatching { withContext(Dispatchers.IO) { fetchLatest() } }
+            val result = runCatching { withContext(Dispatchers.IO) { latestFetcher() } }
             _checking.value = false
             // offline or GitHub busy: try again next time, the old answer stands
             if (result.isFailure) return@launch
@@ -176,12 +187,40 @@ class Updates(
 
     fun later(release: Release) { _later.value = release.version; prefs.edit().putString(LATER, release.version).apply() }
 
+    /**
+     * One tap goes straight to the newest release there is right now, not the one an older check offered:
+     * GitHub is asked again first, so skipping versions never takes several rounds. If that ask fails
+     * (offline, GitHub busy) the offered version is used as before; a download already on the phone is
+     * installed as-is when nothing newer turned up.
+     */
     fun update() {
-        when (val s = _state.value) {
-            is UpdateState.Ready -> install(s.file)
-            is UpdateState.Available -> start(s.release)
-            is UpdateState.Failed -> start(s.release)
-            else -> Unit
+        val offered = when (val s = _state.value) {
+            is UpdateState.Ready -> s.release
+            is UpdateState.Available -> s.release
+            is UpdateState.Failed -> s.release
+            else -> return
+        }
+        if (_checking.value) return
+        _checking.value = true
+        scope.launch {
+            val latest = try {
+                withContext(Dispatchers.IO) { latestFetcher() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            _checking.value = false
+            if (latest != null) {
+                _lastChecked.value = now(); prefs.edit().putLong(LAST_CHECK, _lastChecked.value).apply()
+            }
+            val target = pickUpdateTarget(offered, latest, currentVersion)
+            val ready = _state.value as? UpdateState.Ready
+            when {
+                target == null -> _state.value = UpdateState.None
+                ready != null && ready.release.version == target.version -> installer(ready.file)
+                else -> start(target)
+            }
         }
     }
 
@@ -189,10 +228,10 @@ class Updates(
         download?.cancel()
         _state.value = UpdateState.Downloading(r, 0)
         download = scope.launch {
-            val file = runCatching { withContext(Dispatchers.IO) { fetchApk(r) } }.getOrNull()
+            val file = runCatching { withContext(Dispatchers.IO) { apkFetcher(r) } }.getOrNull()
             if (file == null) { _state.value = UpdateState.Failed(r); return@launch }
             _state.value = UpdateState.Ready(r, file)
-            install(file)
+            installer(file)
         }
     }
 
@@ -241,6 +280,19 @@ class Updates(
         const val LOG = "change_log"
         const val LAST_CHECK = UPDATE_LAST_CHECK
         const val LATER = UPDATE_LATER
-        private const val DAY_MS = 24 * 60 * 60 * 1000L
     }
+}
+
+/** How old the last answer from GitHub may be before app start asks again. */
+internal const val CHECK_INTERVAL_MS = 60 * 60 * 1000L
+
+internal fun shouldCheck(now: Long, lastChecked: Long): Boolean = now - lastChecked > CHECK_INTERVAL_MS
+
+/**
+ * Which release one tap on Update goes to: the newest of what was offered and what GitHub just said,
+ * or null when neither is newer than the app itself (the offer was withdrawn, or already installed).
+ */
+internal fun pickUpdateTarget(offered: Release, latest: Release?, currentVersion: String): Release? {
+    val target = if (latest != null && isNewer(latest.version, offered.version)) latest else offered
+    return target.takeIf { isNewer(it.version, currentVersion) }
 }
