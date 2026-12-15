@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12 and newer: what leaves this phone, and how. See backup_rules.xml for the reasoning in full.
+  Cloud backup carries the library, settings, trims and the listener's pictures, and leaves out credentials
+  (secrets.xml, lossless_session.xml), half-done work, the saved songs (past the cloud backup's size limit)
+  and scratch files. A direct phone-to-phone transfer the listener starts themselves may also carry the
+  fanart.tv key and the saved songs, so the new phone is whole at once; the lossless pass still stays,
+  because it belongs to this phone's check.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="secrets.xml"/>
+        <exclude domain="sharedpref" path="lossless_session.xml"/>
+        <exclude domain="sharedpref" path="restore_pending.xml"/>
+        <exclude domain="sharedpref" path="better_copy.xml"/>
+        <exclude domain="file" path="songs/"/>
+        <exclude domain="file" path="autoeq/"/>
+        <exclude domain="file" path="error_log.txt"/>
+        <exclude domain="file" path="last_queue.json"/>
+        <exclude domain="file" path="widget_cover.png"/>
+        <exclude domain="file" path="widget_blur.png"/>
+        <exclude domain="database" path="music.db-wal"/>
+        <exclude domain="database" path="music.db-shm"/>
+        <exclude domain="database" path="music.db-journal"/>
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="lossless_session.xml"/>
+        <exclude domain="sharedpref" path="restore_pending.xml"/>
+        <exclude domain="sharedpref" path="better_copy.xml"/>
+        <exclude domain="file" path="autoeq/"/>
+        <exclude domain="file" path="error_log.txt"/>
+        <exclude domain="file" path="last_queue.json"/>
+        <exclude domain="file" path="widget_cover.png"/>
+        <exclude domain="file" path="widget_blur.png"/>
+        <exclude domain="database" path="music.db-wal"/>
+        <exclude domain="database" path="music.db-shm"/>
+        <exclude domain="database" path="music.db-journal"/>
+    </device-transfer>
+</data-extraction-rules>

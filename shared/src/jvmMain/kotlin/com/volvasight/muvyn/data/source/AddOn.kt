@@ -1,6 +1,9 @@
 package com.volvasight.muvyn.data.source
 
 import com.volvasight.muvyn.data.AppVersion
+import com.volvasight.muvyn.data.HttpCaps
+import com.volvasight.muvyn.data.ResponseTooLarge
+import com.volvasight.muvyn.data.stringCapped
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -85,9 +88,9 @@ suspend fun readAddOn(client: OkHttpClient, link: String, taken: Set<String>): A
     val request = Request.Builder().url("$base/manifest.json").header("User-Agent", addOnUserAgent()).build()
     val body = try {
         client.guardedForAddOn(base.toHttpUrl()).newBuilder().callTimeout(10, TimeUnit.SECONDS).build().newCall(request).read { r ->
-            if (r.isSuccessful) r.body!!.string() else throw AddOnRefused(AddOnProblem.NOT_AN_ADD_ON)
+            if (r.isSuccessful) r.body!!.stringCapped(HttpCaps.SMALL_BYTES, "the add-on") else throw AddOnRefused(AddOnProblem.NOT_AN_ADD_ON)
         }
-    } catch (_: IOException) { throw AddOnRefused(AddOnProblem.UNREACHABLE) }
+    } catch (_: ResponseTooLarge) { throw AddOnRefused(AddOnProblem.NOT_AN_ADD_ON) } catch (_: IOException) { throw AddOnRefused(AddOnProblem.UNREACHABLE) }
     val m = runCatching { JSONObject(body) }.getOrNull() ?: throw AddOnRefused(AddOnProblem.NOT_AN_ADD_ON)
     val id = m.optString("id").ifEmpty { throw AddOnRefused(AddOnProblem.NOT_AN_ADD_ON) }
     val res = m.optJSONArray("resources") ?: JSONArray()

@@ -22,7 +22,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +55,7 @@ private fun note(source: String) = when (source) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LyricsSourceSheet(rows: List<NowPlayingViewModel.SourceRow>, pick: String?, now: String?, onPick: (String?) -> Unit, onClose: () -> Unit) {
-    var showMissing by remember { mutableStateOf(false) }
+    var showMissing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Text("Lyrics source", Modifier.padding(horizontal = 24.dp), style = SheetTitle)

@@ -44,7 +44,9 @@ fun UpdateCard(state: UpdateState, onUpdate: () -> Unit, onLater: () -> Unit, mo
                 is UpdateState.Available -> "MUVYN ${state.release.version} is out" to state.release.headline
                 is UpdateState.Downloading -> "Downloading ${state.release.version}…" to
                     "${size(state.doneBytes)} of ${size(state.release.sizeBytes)}. You can keep listening."
-                is UpdateState.Failed -> "Couldn't download ${state.release.version}" to "Check your connection, then try again."
+                is UpdateState.Failed -> "Couldn't download ${state.release.version}" to
+                    if (state.corrupt) "The file that arrived didn't match the release, so it was thrown away. Try again to download it afresh."
+                    else "Check your connection, then try again."
                 is UpdateState.Ready -> "MUVYN ${state.release.version} is ready" to "Tap Install, then confirm on Android's screen."
                 UpdateState.None -> return@Row
             }

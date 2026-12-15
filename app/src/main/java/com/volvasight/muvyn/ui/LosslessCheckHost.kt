@@ -2,7 +2,11 @@ package com.volvasight.muvyn.ui
 
 import android.annotation.SuppressLint
 import android.graphics.Color as AColor
+import android.net.http.SslError
+import android.os.Build
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.webkit.WebSettings
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -164,10 +168,22 @@ fun LosslessCheckHost(check: LosslessCheck, session: PlaybackSession, losslessOn
                         setBackgroundColor(AColor.TRANSPARENT)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        // the check page is https and stays that way: no http piece inside it, no file or
+                        // content access, nothing of the page kept beyond its own storage
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        if (Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
                         webViewClient = object : WebViewClient() {
                             // the check page and Cloudflare stay in here; anything else is not opened, not even in the browser
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
                                 request.url.scheme != "https" || request.url.host !in CHECK_HOSTS
+                            // a certificate that doesn't check out ends the check; never proceed past it,
+                            // and never write the address (or anything from the page) to a log
+                            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                                handler.cancel()
+                                check.onError()
+                            }
                             // a crashed check page must not take the app with it
                             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                                 check.onError(); return true
@@ -177,7 +193,8 @@ fun LosslessCheckHost(check: LosslessCheck, session: PlaybackSession, losslessOn
                             if (!isMainFrame) return@addWebMessageListener
                             val m = message.data ?: return@addWebMessageListener
                             when (m.substringBefore(':')) {
-                                "token" -> m.substringAfter(':').takeIf { it.isNotEmpty() }?.let(check::onToken) ?: check.onError()
+                                // a Turnstile token is a few hundred characters; anything far longer is not one
+                                "token" -> m.substringAfter(':').takeIf { it.isNotEmpty() && it.length <= 8_192 }?.let(check::onToken) ?: check.onError()
                                 "state" -> check.onInteractive(m.substringAfter(':') == "interactive")
                                 "error" -> check.onError()
                             }

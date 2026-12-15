@@ -19,6 +19,22 @@ class LyricsTranslateTest {
         assertEquals("en", LyricsTranslate.normalizeTarget(""))
     }
 
+    @Test fun unsupportedLocalesFallBackToEnglish() {
+        // blank, undetermined, private-use, malformed and unknown codes are not sent to Google as-is
+        for (code in listOf("", "  ", "und", "und-US", "qaa", "qtz", "x", "123", "!!", "zzz", "tlh")) {
+            assertEquals(code, "en", LyricsTranslate.normalizeTarget(code))
+        }
+        // real languages keep working, including ones Google spells differently
+        assertEquals("id", LyricsTranslate.normalizeTarget("id-ID"))
+        assertEquals("ms", LyricsTranslate.normalizeTarget("ms-MY"))
+        assertEquals("tl", LyricsTranslate.normalizeTarget("fil-PH"))
+        assertEquals("no", LyricsTranslate.normalizeTarget("nb-NO"))
+        assertEquals("zh-TW", LyricsTranslate.normalizeTarget("zh-Hant-TW"))
+        assertEquals("zh-CN", LyricsTranslate.normalizeTarget("zh-Hans-CN"))
+        assertEquals("pt-PT", LyricsTranslate.normalizeTarget("pt-PT"))
+        assertEquals("pt", LyricsTranslate.normalizeTarget("pt-BR"))
+    }
+
     @Test fun gtxAnswerGivesTextAndDetectedLanguage() {
         val (text, detected) = LyricsTranslate.parseGtx(
             """[[["Halo dunia","Hello world",null,null,1],["\nbaris dua","\nline two",null,null,1]],null,"en"]""",

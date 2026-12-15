@@ -9,6 +9,8 @@ import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.ResponseBody
+import java.io.IOException
 import org.json.JSONArray
 
 /**
@@ -28,6 +30,8 @@ object LyricsTranslate {
     private const val MAX_BATCH_CHARS = 4500
     private const val MARKER_PREFIX = "__MUVYN_LINE_"
     private const val MARKER_SUFFIX = "__"
+    /** Largest gtx answer read into memory; a batch is at most [MAX_BATCH_CHARS] chars, so this is generous. */
+    private const val MAX_BODY_BYTES = 1024 * 1024
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -39,29 +43,38 @@ object LyricsTranslate {
     private val cache = ConcurrentHashMap<String, List<String>>()
 
     /** The phone's language as a modern ISO code ("id" for Indonesian, never the legacy "in"). */
-    fun deviceLanguage(): String {
-        val tag = Locale.getDefault().toLanguageTag() // e.g. "id-ID", "en-US", "zh-Hant-TW"
-        val lang = tag.substringBefore('-').lowercase()
-        return when {
-            lang.isBlank() || lang == "und" -> "en"
-            lang == "in" -> "id"
-            lang == "zh" && (tag.contains("Hant") || tag.endsWith("-TW") || tag.endsWith("-HK")) -> "zh-TW"
-            lang == "zh" -> "zh-CN"
-            else -> lang
-        }
-    }
+    fun deviceLanguage(): String = normalizeTarget(Locale.getDefault().toLanguageTag())
 
-    /** Google expects "id" (not the legacy Java "in"), and region only for Chinese/Portuguese. */
+    /** ISO language codes the JVM knows; a code outside this is not a language Google can be asked for. */
+    private val isoLanguages: Set<String> by lazy { Locale.getISOLanguages().toSet() }
+
+    /** Three-letter codes Google supports that the JVM's two-letter ISO list does not carry. */
+    private val googleThreeLetter = setOf(
+        "ace", "ban", "bcl", "bho", "brx", "ceb", "ckb", "doi", "gom", "haw", "hmn", "ilo", "jw", "kok", "mai", "mni", "sat",
+    )
+
+    /**
+     * Google expects "id" (not the legacy Java "in"), and region only for Chinese/Portuguese.
+     * Anything that is not a real language code — blank, "und", private-use, malformed, unknown —
+     * falls back to English instead of being sent as-is (which only earns an error or an empty answer).
+     */
     internal fun normalizeTarget(code: String): String {
         val lower = code.trim().replace('_', '-').lowercase()
+        val lang = lower.substringBefore('-')
         return when {
-            lower.isBlank() -> "en"
-            lower == "in" || lower.startsWith("in-") -> "id"
-            lower == "iw" || lower.startsWith("iw-") -> "he"
-            lower == "zh-tw" || lower == "zh-hant" || lower == "zh-hk" -> "zh-TW"
-            lower.startsWith("zh") -> "zh-CN"
+            lower.isBlank() || lang == "und" -> "en"
+            // legacy Java codes, and codes Google spells differently
+            lang == "in" -> "id"
+            lang == "iw" -> "he"
+            lang == "ji" -> "yi"
+            lang == "fil" -> "tl"
+            lang == "nb" || lang == "nn" -> "no"
+            lang == "zh" && (lower.contains("hant") || lower.endsWith("-tw") || lower.endsWith("-hk") || lower.endsWith("-mo")) -> "zh-TW"
+            lang == "zh" -> "zh-CN"
             lower == "pt-pt" -> "pt-PT"
-            else -> lower.substringBefore('-')
+            // private-use codes (qaa-qtz) and anything malformed or unknown: clean English fallback
+            !lang.matches(Regex("[a-z]{2,3}")) || lang in "qaa".."qtz" || (lang !in isoLanguages && lang !in googleThreeLetter) -> "en"
+            else -> lang
         }
     }
 
@@ -166,7 +179,7 @@ object LyricsTranslate {
             .build()
         client.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "Translate HTTP ${response.code}" }
-            return parseGtx(response.body?.string().orEmpty())
+            return parseGtx(response.body.readCapped())
         }
     }
 
@@ -180,5 +193,25 @@ object LyricsTranslate {
             if (!seg.isNull(0)) sb.append(seg.optString(0))
         }
         return sb.toString() to root.optString(2).ifBlank { null }
+    }
+
+    /**
+     * This body as text, reading at most [MAX_BODY_BYTES]: a huge or endless answer fails with
+     * [IOException], which [translate] already turns into "original lyrics only".
+     */
+    private fun ResponseBody?.readCapped(): String {
+        val body = this ?: throw IOException("Translate answer had no body")
+        val charset = body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        body.byteStream().use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                if (out.size() + read > MAX_BODY_BYTES) throw IOException("Translate answer too large")
+                out.write(buffer, 0, read)
+            }
+        }
+        return out.toString(charset.name())
     }
 }

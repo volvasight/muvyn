@@ -25,10 +25,11 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: main
           persist-credentials: false
+      # releases/latest is GitHub's newest stable release: drafts and prereleases never count as latest
       - name: Put the newest release version into the page
         env:
           GH_TOKEN: ${{ github.token }}
@@ -41,11 +42,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # drafts and prereleases are left out entirely, so the download page can never offer one as the newest
           gh api "repos/${{ github.repository }}/releases?per_page=100" \
-            --jq '[.[] | {tag_name, name, body, draft, prerelease, published_at, html_url, assets: [.assets[] | {name, size, browser_download_url, download_count}]}]' \
+            --jq '[.[] | select(.draft == false and .prerelease == false) | {tag_name, name, body, draft, prerelease, published_at, html_url, assets: [.assets[] | {name, size, browser_download_url, download_count}]}]' \
             > site/download/releases.json
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: site
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

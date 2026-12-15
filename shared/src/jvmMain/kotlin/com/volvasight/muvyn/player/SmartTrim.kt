@@ -1,6 +1,8 @@
 package com.volvasight.muvyn.player
 
+import com.volvasight.muvyn.data.HttpCaps
 import com.volvasight.muvyn.data.Prefs
+import com.volvasight.muvyn.data.stringCapped
 import com.volvasight.muvyn.data.source.Song
 import com.volvasight.muvyn.data.source.isLocal
 import kotlinx.coroutines.Dispatchers
@@ -77,7 +79,7 @@ class SmartTrims(private val prefs: Prefs, private val client: OkHttpClient) {
                 client.newCall(Request.Builder().url(url).header("User-Agent", "MUVYN (personal music player)").build()).execute().use {
                     when {
                         it.code == 404 -> emptyList() // nothing marked for any video with this hash start
-                        it.isSuccessful -> parseSegments(it.body!!.string(), song.id)
+                        it.isSuccessful -> parseSegments(it.body!!.stringCapped(HttpCaps.JSON_BYTES, "skip segments"), song.id)
                         else -> null
                     }
                 }

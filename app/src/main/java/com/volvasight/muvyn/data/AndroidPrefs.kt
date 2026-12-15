@@ -36,7 +36,7 @@ class AndroidPrefs(private val sp: SharedPreferences) : Prefs {
 fun SharedPreferences.asPrefs(): Prefs = AndroidPrefs(this)
 
 // These take the phone's SharedPreferences, so the rest of the phone app builds them as it always did.
-fun Settings(prefs: SharedPreferences) = Settings(prefs.asPrefs())
+fun Settings(prefs: SharedPreferences, secrets: SharedPreferences = prefs) = Settings(prefs.asPrefs(), secrets.asPrefs())
 fun PlaylistOrders(prefs: SharedPreferences) = PlaylistOrders(prefs.asPrefs())
 fun RestoreQueue(
     prefs: SharedPreferences, songs: SongDao, save: suspend (Song) -> Unit, metered: () -> Boolean,

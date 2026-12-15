@@ -22,6 +22,12 @@ private const val ENTRY = "backup.json"
 const val MAX_JSON_BYTES = 32 * 1024 * 1024
 /** A cover is an 800 px JPEG of tens of KB; anything this big is not one. */
 const val MAX_COVER_BYTES = 4 * 1024 * 1024
+/** Covers and logos together: the same room the JSON gets, so a whole backup stays a size a phone can hold. */
+const val MAX_COVERS_BYTES = 32 * 1024 * 1024
+/** Every entry in the zip, known or not, counted as it comes out: a crafted zip can't make the phone unpack forever. */
+const val MAX_ZIP_ENTRIES = 10_000
+/** Everything unpacked from the zip together, known entries and skipped ones alike. */
+const val MAX_ZIP_BYTES = 64L * 1024 * 1024
 private const val COVERS = "covers/"
 private const val NAME_LOGOS = "name_logos/"
 private const val ARTIST_LOGOS = "artist_logos/"
@@ -188,13 +194,26 @@ fun readBackup(input: InputStream): BackupFile = try {
         var text: ByteArray? = null
         val covers = mutableMapOf<String, ByteString>()
         var coverBytes = 0L
-        for (e in generateSequence { zip.nextEntry }) when {
-            e.name == ENTRY && text == null -> text = zip.readUpTo(MAX_JSON_BYTES + 1)
-            // ponytail: one cover per playlist and a cap on the total, so a crafted zip can't fill the memory
-            (e.name.startsWith(COVERS) || e.name.startsWith(NAME_LOGOS) || e.name.startsWith(ARTIST_LOGOS)) && coverBytes < MAX_JSON_BYTES -> zip.readUpTo(MAX_COVER_BYTES + 1)
-                .takeIf { it.size <= MAX_COVER_BYTES }?.let { covers[e.name] = it.toByteString(); coverBytes += it.size }
+        val budget = ZipBudget(MAX_ZIP_ENTRIES, MAX_ZIP_BYTES)
+        for (e in generateSequence { zip.nextEntry }) {
+            if (!budget.entry()) throw BackupError(TOO_BIG)
+            // every entry is unpacked through the budget, the skipped ones too: leaving one unread would let
+            // the zip unpack it anyway while moving to the next, with nothing counting it
+            when {
+                e.name == ENTRY && text == null -> text = zip.readCounted(MAX_JSON_BYTES, budget)
+                    ?: throw BackupError(TOO_BIG)
+                e.name.startsWith(COVERS) || e.name.startsWith(NAME_LOGOS) || e.name.startsWith(ARTIST_LOGOS) -> {
+                    // one cover per playlist, each and together capped; an oversized one is skipped, not fatal
+                    val bytes = zip.readCounted(MAX_COVER_BYTES, budget)
+                    if (bytes != null && coverBytes + bytes.size <= MAX_COVERS_BYTES && e.name !in covers) {
+                        covers[e.name] = bytes.toByteString(); coverBytes += bytes.size
+                    }
+                }
+                else -> zip.readCounted(0, budget) // unknown or repeated: counted, kept nowhere
+            }
+            if (budget.over) throw BackupError(TOO_BIG)
         }
-        if (text == null || text.size > MAX_JSON_BYTES) throw BackupError(NOT_A_BACKUP)
+        if (text == null) throw BackupError(NOT_A_BACKUP)
         decodeBackup(String(text), covers)
     }
 } catch (e: BackupError) { throw e } catch (e: Exception) { throw BackupError(NOT_A_BACKUP) } catch (e: OutOfMemoryError) {
@@ -202,10 +221,36 @@ fun readBackup(input: InputStream): BackupFile = try {
     throw BackupError(NOT_A_BACKUP)
 }
 
-// InputStream.readNBytes needs Android 13
-private fun InputStream.readUpTo(max: Int): ByteArray {
+private const val TOO_BIG = "This backup file is far bigger than a MUVYN backup can be. Nothing was changed."
+
+/**
+ * What a zip being restored may unpack: at most [maxEntries] entries and [maxBytes] unpacked in all.
+ * [entry] is asked per entry, [add] per piece unpacked; either saying no (or [over]) means stop and refuse.
+ */
+internal class ZipBudget(private val maxEntries: Int, private val maxBytes: Long) {
+    private var entries = 0
+    private var bytes = 0L
+    val over: Boolean get() = entries > maxEntries || bytes > maxBytes
+    fun entry(): Boolean = ++entries <= maxEntries
+    fun add(n: Int): Boolean { bytes += n; return bytes <= maxBytes }
+}
+
+/**
+ * One zip entry read to its end, counted in [budget]: its bytes when they fit [keepUpTo], null when the entry
+ * is bigger than that (the rest is still unpacked and counted, kept nowhere). Stops as soon as the budget is
+ * over, so a zip bomb is refused after [MAX_ZIP_BYTES] unpacked, not after all of it.
+ */
+private fun InputStream.readCounted(keepUpTo: Int, budget: ZipBudget): ByteArray? {
     val out = java.io.ByteArrayOutputStream()
     val buf = ByteArray(8192)
-    while (out.size() < max) { val n = read(buf, 0, minOf(buf.size, max - out.size())); if (n < 0) break; out.write(buf, 0, n) }
-    return out.toByteArray()
+    var kept = true
+    while (true) {
+        val n = read(buf)
+        if (n < 0) break
+        if (!budget.add(n)) return null
+        if (kept) {
+            if (out.size() + n > keepUpTo) kept = false else out.write(buf, 0, n)
+        }
+    }
+    return if (kept) out.toByteArray() else null
 }

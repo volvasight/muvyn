@@ -71,7 +71,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.volvasight.muvyn.R
+import com.volvasight.muvyn.data.HttpCaps
 import com.volvasight.muvyn.data.PickedArtist
+import com.volvasight.muvyn.data.readCapped
 import com.volvasight.muvyn.data.source.PageContent
 import com.volvasight.muvyn.data.source.PageLink
 import com.volvasight.muvyn.data.source.Song
@@ -125,7 +127,7 @@ private fun fetchHero(client: OkHttpClient?, url: String?): ImageBitmap? {
     return runCatching {
         client?.newCall(Request.Builder().url(big).build())?.execute()?.use { r ->
             if (!r.isSuccessful) return@use null
-            val bytes = r.body?.bytes() ?: return@use null
+            val bytes = r.body?.readCapped(HttpCaps.IMAGE_BYTES, "artist picture") ?: return@use null
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
         }
     }.getOrNull()
@@ -159,9 +161,9 @@ internal fun ArtistPage(
     val tint = remember(photo, page) { pageTint(photo?.let { tintOf(it.asAndroidBitmap()) }, page, scheme.surfaceContainerHigh) }
     val songs = p?.songs.orEmpty()
     val ordered = remember(songs, counts) { topSongsOrder(songs, counts) }
-    var allSongs by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
-    var nameSheet by remember { mutableStateOf(false) }
+    var allSongs by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var menu by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var nameSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val look = names?.look
     val shown = com.volvasight.muvyn.data.shownForArtist(look, starred, names?.official != null)
     val shownLogo = when (shown) { is com.volvasight.muvyn.data.Shown.Own -> names?.ownLogo; is com.volvasight.muvyn.data.Shown.Official -> names?.official; else -> null }

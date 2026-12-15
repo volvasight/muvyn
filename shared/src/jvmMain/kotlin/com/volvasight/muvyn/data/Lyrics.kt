@@ -13,6 +13,7 @@ import okhttp3.OkHttpClient
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -74,10 +75,24 @@ class LyricsSource(
     private val client: OkHttpClient,
     /** YouTube Music's song search, to find the original of a slowed or sped-up upload. */
     private val findSongs: suspend (String) -> List<Song> = { emptyList() },
+    /** Clock seam for tests: when a remembered miss may be asked again. */
+    private val nowMs: () -> Long = System::currentTimeMillis,
     private val off: () -> Set<String> = { emptySet() },
 ) {
-    // ponytail: kept for this run of the app only; a disk copy would make lyrics work offline
-    private val known = HashMap<String, Lyrics?>()
+    // ponytail: kept for this run of the app only; a disk copy would make lyrics work offline.
+    // Found lyrics are kept; a miss (null) only for [MISS_TTL_MS], so reopening lyrics or replaying
+    // the song a little later asks again instead of remembering one bad moment for the whole run.
+    private val known = HashMap<String, Pair<Lyrics?, Long>>()
+
+    /** The remembered answer for [key], or null when there is none or a miss has aged out. Pair so a remembered miss counts. */
+    private fun remembered(map: HashMap<String, Pair<Lyrics?, Long>>, key: String): Pair<Boolean, Lyrics?> {
+        val hit = synchronized(map) { map[key] } ?: return false to null
+        return if (hit.first != null || nowMs() - hit.second < MISS_TTL_MS) true to hit.first else false to null
+    }
+
+    private fun remember(map: HashMap<String, Pair<Lyrics?, Long>>, key: String, found: Lyrics?) {
+        synchronized(map) { map[key] = found to nowMs() }
+    }
     /** A word-timed source that hasn't answered in 4 seconds is a miss, so a dead site can't hold the lyrics up. */
     private val quick = client.newBuilder().callTimeout(4, java.util.concurrent.TimeUnit.SECONDS).build()
 
@@ -122,7 +137,7 @@ class LyricsSource(
         return null
     }
 
-    private val bySource = HashMap<String, Lyrics?>()
+    private val bySource = HashMap<String, Pair<Lyrics?, Long>>()
 
     /**
      * What one source has for [song]: null when it has nothing or couldn't be asked. Kept for this run of the app. Feeds the
@@ -131,14 +146,14 @@ class LyricsSource(
     suspend fun from(song: Song, source: String): Lyrics? {
         if (song.isLocal) return null // a file on this phone is not broadcast to lyrics sites
         val key = song.id + "/" + source
-        if (key in bySource) return bySource[key]
+        remembered(bySource, key).let { (hit, found) -> if (hit) return found }
         val found = try {
             withContext(Dispatchers.IO) {
                 if (changedTempo(song)) originalOf(song)?.let { from(it, source) }?.untimed()
                 else namings(song).firstNotNullOfOrNull { named -> if (source == Lyrics.LRCLIB) lrclib(named) else asking[source]?.invoke(named) }?.cleaned()
             }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return null }
-        bySource[key] = found
+        remember(bySource, key, found)
         return found
     }
 
@@ -148,9 +163,10 @@ class LyricsSource(
         val skip = off()
         if (pick != null && pick !in skip) from(song, pick)?.let { return it }
         val key = song.id + skip.sorted()
-        if (key in known) return known[key]
+        remembered(known, key).let { (hit, found) -> if (hit) return found }
+        // a failure throws and is not remembered at all; a miss is remembered only briefly (see [remembered])
         val found = withContext(Dispatchers.IO) { lookUp(song, skip)?.cleaned() }
-        known[key] = found
+        remember(known, key, found)
         return found
     }
 
@@ -208,7 +224,7 @@ class LyricsSource(
         }.build()
         return quick.newBuilder().callTimeout(left, java.util.concurrent.TimeUnit.MILLISECONDS).build().newCall(req).execute().use {
             if (it.code == 401 || it.code == 403) throw IOException("refused ${it.code}")
-            if (!it.isSuccessful) null else it.body!!.string()
+            if (!it.isSuccessful) null else it.body.readCapped()
         }
     }
 
@@ -292,7 +308,7 @@ class LyricsSource(
             .addQueryParameter("s", song.title).addQueryParameter("a", song.artist).addQueryParameter("d", song.durationSec.toString()).build()
         val raw = quick.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use {
             if (!it.isSuccessful) return null
-            JSONObject(it.body!!.string()).optString("lyrics")
+            JSONObject(it.body.readCapped()).optString("lyrics")
         }
         parseQrc(raw).takeIf { it.isNotEmpty() }?.let { Lyrics.Timed(it, Lyrics.PORTATO) }
     }.getOrNull()
@@ -316,7 +332,7 @@ class LyricsSource(
             .addQueryParameter("song", song.title).addQueryParameter("artist", song.artist).addQueryParameter("duration", song.durationSec.toString()).build()
         val data = quick.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use {
             if (!it.isSuccessful) return null
-            JSONObject(it.body!!.string()).takeIf { o -> o.optBoolean("success") }?.optJSONObject("data") ?: return null
+            JSONObject(it.body.readCapped()).takeIf { o -> o.optBoolean("success") }?.optJSONObject("data") ?: return null
         }
         unisonLines(data.optString("lyrics"), data.optString("format"), data.optString("syncType"))?.let { Lyrics.Timed(it, Lyrics.UNISON) }
     }.getOrNull()
@@ -355,12 +371,12 @@ class LyricsSource(
         val url = "https://lrc.red/search.json".toHttpUrl().newBuilder().addQueryParameter("q", "${song.title} ${song.artist}").build()
         val hits = quick.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use {
             if (!it.isSuccessful) return null
-            JSONObject(it.body!!.string()).optJSONArray("hits") ?: return null
+            JSONObject(it.body.readCapped()).optJSONArray("hits") ?: return null
         }
         val isrc = bestHit(hits, song.title, song.artist, song.durationSec) ?: return null
         quick.newCall(Request.Builder().url("https://lrc.red/s/$isrc.ttml").header("User-Agent", UA).build()).execute().use {
             if (!it.isSuccessful) return null
-            parseTtml(it.body!!.string()).takeIf { l -> l.isNotEmpty() }?.let { l -> Lyrics.Timed(l, Lyrics.LRC_RED) }
+            parseTtml(it.body.readCapped()).takeIf { l -> l.isNotEmpty() }?.let { l -> Lyrics.Timed(l, Lyrics.LRC_RED) }
         }
     }.getOrNull()
 
@@ -373,7 +389,7 @@ class LyricsSource(
             .addQueryParameter("s", song.title).addQueryParameter("a", song.artist).addQueryParameter("d", song.durationSec.toString()).build()
         quick.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use {
             if (!it.isSuccessful) return null
-            parseTtml(JSONObject(it.body!!.string()).optString("ttml")).takeIf { l -> l.isNotEmpty() }?.let { l -> Lyrics.Timed(l, Lyrics.BETTER_LYRICS) }
+            parseTtml(JSONObject(it.body.readCapped()).optString("ttml")).takeIf { l -> l.isNotEmpty() }?.let { l -> Lyrics.Timed(l, Lyrics.BETTER_LYRICS) }
         }
     }.getOrNull()
 
@@ -422,11 +438,15 @@ class LyricsSource(
         client.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use {
             if (it.code == 404) return null
             if (!it.isSuccessful) throw IOException("lyrics site said ${it.code}")
-            it.body!!.string()
+            it.body.readCapped()
         }
 
     companion object {
         private const val BASE = "https://lrclib.net/"
+        /** How long a "no lyrics" answer is trusted before the sites are asked again. */
+        internal const val MISS_TTL_MS = 120_000L
+        /** Most lines an LRC file may contribute; a real song is a few hundred. */
+        internal const val MAX_LRC_LINES = 2_000
         /**
          * QQ Music's karaoke format, inside an XML wrapper: "[lineStartMs,lengthMs]word (startMs,lengthMs)word (...)".
          * Each word keeps the space after it. Credit lines ("Composed by：…") and the title line are dropped. If the
@@ -667,7 +687,7 @@ class LyricsSource(
             val synced = if (o.isNull("syncedLyrics")) "" else o.optString("syncedLyrics")
             parseLrc(synced).takeIf { it.isNotEmpty() }?.let { return Lyrics.Timed(it) }
             val plain = if (o.isNull("plainLyrics")) "" else o.optString("plainLyrics")
-            return plain.lines().map { it.trim() }.filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { Lyrics.Plain(it) }
+            return plain.lineSequence().take(MAX_LRC_LINES).map { it.trim() }.filter { it.isNotEmpty() }.toList().takeIf { it.isNotEmpty() }?.let { Lyrics.Plain(it) }
         }
 
         /**
@@ -792,13 +812,44 @@ class LyricsSource(
             return lines
         }
 
-        /** "[01:23.45] words" lines; lines with no words are dropped. */
-        fun parseLrc(text: String): List<LyricLine> = text.lines().mapNotNull { line ->
+        /**
+         * "[01:23.45] words" lines; lines with no words are dropped. Broken lines (no tag, a time that
+         * cannot be one, an overlong line) are skipped, never fatal, and at most [MAX_LRC_LINES] lines
+         * are taken, so a hostile or corrupt file cannot make an unbounded list.
+         */
+        fun parseLrc(text: String): List<LyricLine> = text.lineSequence().take(MAX_LRC_LINES * 5).mapNotNull { line ->
+            if (line.length > 1_000) return@mapNotNull null
             val m = Regex("""^\[(\d+):(\d+(?:\.\d+)?)]\s*(.*)$""").find(line.trim()) ?: return@mapNotNull null
+            val minutes = m.groupValues[1].toLongOrNull()?.takeIf { it in 0..600 } ?: return@mapNotNull null
+            val seconds = m.groupValues[2].toDoubleOrNull()?.takeIf { it >= 0 && it < 60 } ?: return@mapNotNull null
             val words = m.groupValues[3].trim().ifEmpty { return@mapNotNull null }
-            LyricLine(m.groupValues[1].toLong() * 60_000 + (m.groupValues[2].toDouble() * 1000).toLong(), words)
-        }.sortedBy { it.atMs }
+            LyricLine(minutes * 60_000 + (seconds * 1000).toLong(), words)
+        }.take(MAX_LRC_LINES).sortedBy { it.atMs }.toList()
     }
+}
+
+/** Largest lyrics-site answer read into memory; real answers are well under this, a bigger one is a clean miss/failure. */
+private const val MAX_LYRICS_BODY_BYTES = 4 * 1024 * 1024
+
+/**
+ * This body as text, reading at most [MAX_LYRICS_BODY_BYTES]: an endless or huge answer fails with
+ * [IOException] (callers already treat that as a miss or a retryable failure) instead of filling memory.
+ * A missing body is an [IOException] too, so LRCLIB's retries and the other sites' miss handling apply.
+ */
+private fun ResponseBody?.readCapped(): String {
+    val body = this ?: throw IOException("lyrics answer had no body")
+    val charset = body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(16 * 1024)
+    body.byteStream().use { input ->
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            if (out.size() + read > MAX_LYRICS_BODY_BYTES) throw IOException("lyrics answer too large")
+            out.write(buffer, 0, read)
+        }
+    }
+    return out.toString(charset.name())
 }
 
 /** The line being sung at [positionMs]: the last one that has started. -1 before the first. */

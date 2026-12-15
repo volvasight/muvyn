@@ -1,8 +1,10 @@
 package com.volvasight.muvyn.player
 
 import android.os.SystemClock
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.volvasight.muvyn.data.source.isRadioId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,13 +36,21 @@ class SleepTimer(private val now: () -> Long = SystemClock::elapsedRealtime) {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && _state.value == SleepState.EndOfSong) off()
         }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // moved to a live station with "end of this song" set: a station has no end, so it becomes a timed stop
+            if (_state.value == SleepState.EndOfSong && isRadioId(mediaItem?.mediaId)) start(RADIO_END_OF_SONG_MINUTES)
+        }
     }
 
     fun attach(p: ExoPlayer) { player = p; p.addListener(listener) }
     fun detach() { off(); player?.removeListener(listener); player = null }
 
     fun start(minutes: Int) = run(SleepState.Minutes(minutes, now() + minutes * 60_000L))
-    fun startEndOfSong() = run(SleepState.EndOfSong)
+
+    /** On a live station there is no end of the song to stop at, so this becomes a timed stop instead. */
+    fun startEndOfSong() =
+        if (isRadioId(player?.currentMediaItem?.mediaId)) start(RADIO_END_OF_SONG_MINUTES) else run(SleepState.EndOfSong)
 
     /** Time left, or null for "end of this song" and off. */
     fun remainingMs(): Long? = (_state.value as? SleepState.Minutes)?.let { it.endsAt - now() }
@@ -72,3 +82,6 @@ class SleepTimer(private val now: () -> Long = SystemClock::elapsedRealtime) {
         }
     }
 }
+
+/** What "end of this song" becomes on live radio, which never ends. */
+const val RADIO_END_OF_SONG_MINUTES = 30

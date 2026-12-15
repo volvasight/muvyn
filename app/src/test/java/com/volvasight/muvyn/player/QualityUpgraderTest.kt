@@ -68,4 +68,18 @@ class QualityUpgraderTest {
         for (f in listOf(poorer, part, notBetter, old)) assertFalse(f.name, f.exists())
         dir.deleteRecursively()
     }
+
+    @Test fun `a link near its end is resolved again, a refused one is not retried as-is`() {
+        assertTrue(linkFresh(1_000_000, 0))
+        assertFalse(linkFresh(1_000_000, 1_000_000 - 30_000))
+        assertFalse(linkFresh(500, 1_000))
+        assertTrue(linkExpiredCode(403))
+        assertTrue(linkExpiredCode(410))
+        assertFalse(linkExpiredCode(429))
+        assertFalse(linkExpiredCode(500))
+        assertTrue(dashLinkExpired(java.io.IOException("playlist: HTTP 403")))
+        assertTrue(dashLinkExpired(java.io.IOException("part: HTTP 410")))
+        assertFalse(dashLinkExpired(java.io.IOException("part: HTTP 500")))
+        assertFalse(dashLinkExpired(java.io.IOException("the copy isn't FLAC")))
+    }
 }

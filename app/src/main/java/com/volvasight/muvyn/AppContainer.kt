@@ -118,7 +118,8 @@ class AppContainer(private val context: Context) {
     val audioTap = com.volvasight.muvyn.player.AudioTap()
     val autoEq = com.volvasight.muvyn.data.AutoEqSource(client, java.io.File(filesDir, "autoeq"))
     val prefs = context.getSharedPreferences("app", Context.MODE_PRIVATE)
-    val settings = Settings(prefs)
+    // its own file, left out of the phone's backup (see res/xml/backup_rules.xml): the listener's fanart.tv key
+    val settings = Settings(prefs, context.getSharedPreferences("secrets", Context.MODE_PRIVATE))
         .also { s -> com.volvasight.muvyn.player.trimOf = { com.volvasight.muvyn.player.trimFor(trims[it], smartTrims[it], s.smartTrim.value) } }
     val radioBrowser = com.volvasight.muvyn.data.source.RadioBrowser(client)
     val radioFavourites = com.volvasight.muvyn.data.RadioFavourites(prefs.asPrefs())

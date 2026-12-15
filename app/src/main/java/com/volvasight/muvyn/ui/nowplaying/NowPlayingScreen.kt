@@ -144,8 +144,14 @@ fun NowPlayingContent(
 ) {
     val song = state.current ?: return
     val live = song.isRadio
-    // a new song closes the lyrics of the old one
-    LaunchedEffect(song.id) { if (mode == NowPlayingMode.Lyrics) onMode(NowPlayingMode.Cover) }
+    // a new song closes the lyrics of the old one; the previous song's id is saveable, so turning
+    // the phone (which remakes this screen for the same song) does not close them
+    var lyricsSongId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(song.id) {
+        val previous = lyricsSongId
+        lyricsSongId = song.id
+        if (previous != null && previous != song.id && mode == NowPlayingMode.Lyrics) onMode(NowPlayingMode.Cover)
+    }
     val client = LocalImageClient.current
     val files = androidx.compose.ui.platform.LocalContext.current.contentResolver
     val tint by produceState<Color?>(null, song.id, client) { value = coverTint(client, song.thumbnailUrl, song.localThumbPath, files) }

@@ -1,5 +1,8 @@
 package com.volvasight.muvyn.data.source
 
+import com.volvasight.muvyn.data.HttpCaps
+import com.volvasight.muvyn.data.stringCapped
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -88,7 +91,7 @@ class RadioBrowser(private val client: OkHttpClient, private val servers: () -> 
                     }.build()
                 client.newCall(Request.Builder().url(url).header("User-Agent", "MUVYN").build()).execute().use { r ->
                     if (!r.isSuccessful) throw IOException("radio list answered ${r.code}")
-                    return@withContext parseStations(r.body?.string().orEmpty())
+                    return@withContext parseStations(r.body?.stringCapped(HttpCaps.LIST_BYTES, "the radio list").orEmpty())
                 }
             } catch (e: IOException) { last = e }
         }

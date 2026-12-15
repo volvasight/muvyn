@@ -35,16 +35,18 @@ class SongDataSourceTest {
     }
     @After fun tearDown() = db.close()
 
-    private fun spec() = DataSpec.Builder().setUri(Uri.parse("music://song")).setKey(testSong.id).build()
+    private fun spec(key: String = testSong.id) = DataSpec.Builder().setUri(Uri.parse("music://song")).setKey(key).build()
 
     @Test fun savedSongPlaysFromFileWithoutNetwork() = runBlocking {
+        val file = java.io.File.createTempFile("saved", ".m4a").apply { writeText("x") }
         db.songs().upsert(testSong.toEntity())
-        db.songs().markSaved(testSong.id, "/data/songs/abc.m4a", null, 5)
+        db.songs().markSaved(testSong.id, file.absolutePath, null, 5)
         source.failResolve = true
         val out = resolver.resolveDataSpec(spec())
         assertEquals("file", out.uri.scheme)
-        assertEquals("/data/songs/abc.m4a", out.uri.path)
+        assertEquals(file.absolutePath, out.uri.path)
         assertEquals(0, source.resolveCalls)
+        file.delete()
     }
 
     @Test fun unsavedSongUsesResolvedStreamUrl() = runBlocking {
@@ -53,11 +55,33 @@ class SongDataSourceTest {
     }
 
     @Test fun savedFileResolverSendsOnlySavedSongsToTheirFile() = runBlocking {
+        val file = java.io.File.createTempFile("saved", ".m4a").apply { writeText("x") }
         db.songs().upsert(testSong.toEntity())
         val saved = SavedFileResolver(db.songs())
         assertEquals("music", saved.resolveDataSpec(spec()).uri.scheme)
-        db.songs().markSaved(testSong.id, "/data/songs/abc.m4a", null, 5)
-        assertEquals("/data/songs/abc.m4a", saved.resolveDataSpec(spec()).uri.path)
+        db.songs().markSaved(testSong.id, file.absolutePath, null, 5)
+        assertEquals(file.absolutePath, saved.resolveDataSpec(spec()).uri.path)
+        file.delete()
+    }
+
+    @Test fun dataSaverLoadsUnderItsOwnCacheKey() {
+        var low = false
+        val saved = SavedFileResolver(db.songs()) { low }
+        assertEquals(testSong.id, saved.resolveDataSpec(spec()).key)
+        low = true
+        // the low copy's bytes must never join the full-quality copy's under one key
+        assertEquals(testSong.id + LOW_SUFFIX, saved.resolveDataSpec(spec()).key)
+        assertEquals(testSong.id + OPUS_SUFFIX + LOW_SUFFIX, saved.resolveDataSpec(spec(testSong.id + OPUS_SUFFIX)).key)
+        assertEquals(testSong.id, songIdOfCacheKey(testSong.id + OPUS_SUFFIX + LOW_SUFFIX))
+        assertEquals(testSong.id, songIdOfCacheKey(testSong.id + LOW_SUFFIX + OPUS_SUFFIX))
+    }
+
+    @Test fun aSavedFileThatIsGoneStreamsInstead() = runBlocking {
+        db.songs().upsert(testSong.toEntity())
+        db.songs().markSaved(testSong.id, "/data/songs/gone.m4a", null, 5)
+        // not a failure every play: the song streams, and stops counting as saved
+        assertEquals("https://x/1?range=0-", resolver.resolveDataSpec(spec()).uri.toString())
+        assertEquals(null, db.songs().get(testSong.id)?.filePath)
     }
 
     /** Same chain as PlaybackService: the second play of a song comes from the cache, under its id. */

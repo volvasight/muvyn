@@ -126,18 +126,18 @@ fun PlaylistDetailScreen(
     val songs by remember(id, order) { vm.songsOf(id, order) }.collectAsStateWithLifecycle(null)
     var query by remember(id) { mutableStateOf("") }
     var editing by remember(id) { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
+    var menu by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // the ticked song ids; null = not picking. Not saveable: coming back to the page must not bring old ticks back
     var picked by remember(id) { mutableStateOf<Set<String>?>(null) }
-    var pencil by remember { mutableStateOf(false) }
-    var coverSheet by remember { mutableStateOf(false) }
-    var picking by remember { mutableStateOf(false) }
+    var pencil by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var coverSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var picking by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var cropping by remember { mutableStateOf<Bitmap?>(null) }
-    var renaming by remember { mutableStateOf(false) }
-    var nameSheet by remember { mutableStateOf(false) }
+    var renaming by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var nameSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val look = playlist?.look() ?: com.volvasight.muvyn.data.NameLook()
     val logoFile = vm.nameLogoFile(look.logoFile)
-    var deleting by remember { mutableStateOf(false) }
+    var deleting by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val name = playlist?.name.orEmpty()

@@ -15,16 +15,28 @@ import java.io.IOException
 
 /**
  * A saved song becomes its file, a song from the phone its content:// file (both skip the song cache);
- * any other song passes through unchanged, to the song cache.
+ * any other song goes to the song cache under a key for the quality being loaded ([cacheKeyFor]), so a
+ * data-saver copy and a full-quality copy of one song never share cache bytes. A saved file that is gone
+ * (deleted outside the app) stops counting as saved and the song streams instead of failing every play.
  */
 @UnstableApi
-class SavedFileResolver(private val songs: SongDao) : ResolvingDataSource.Resolver {
+class SavedFileResolver(
+    private val songs: SongDao,
+    /** Asked at each load, like [SongDataSourceResolver]'s: data saver on mobile data loads the low copy. */
+    private val lowQuality: () -> Boolean = { false },
+) : ResolvingDataSource.Resolver {
     override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
         // a live station has no end, so there is nothing to keep: the cache is told to skip anything of unknown length
         if (isRadioId(dataSpec.key)) return dataSpec.buildUpon().setFlags(dataSpec.flags or DataSpec.FLAG_DONT_CACHE_IF_LENGTH_UNKNOWN).build()
-        dataSpec.key?.let(com.volvasight.muvyn.data.LocalMusic::uriOf)?.let { return dataSpec.withUri(it) }
-        val path = dataSpec.key?.let { id -> runBlocking { songs.get(id)?.filePath } } ?: return dataSpec
-        return dataSpec.withUri(Uri.fromFile(File(path)))
+        val key = dataSpec.key ?: return dataSpec
+        com.volvasight.muvyn.data.LocalMusic.uriOf(songIdOfCacheKey(key))?.let { return dataSpec.withUri(it) }
+        val id = songIdOfCacheKey(key)
+        val path = runBlocking { songs.get(id)?.filePath }
+        if (path != null) {
+            if (File(path).isFile) return dataSpec.withUri(Uri.fromFile(File(path)))
+            runBlocking { songs.clearSaved(id) } // the file is gone: not saved any more, stream it below
+        }
+        return dataSpec.buildUpon().setKey(cacheKeyFor(key, lowQuality())).build()
     }
 }
 
@@ -54,24 +66,28 @@ class SongDataSourceResolver(
         }
         if (dataSpec.uri.scheme != "music") throw IOException("a ${dataSpec.uri.scheme} link from outside the app is refused")
         val key = dataSpec.key ?: throw IOException("missing song id")
-        // a song that fell back from a slow lossless copy: YouTube's bytes under their own key
-        val opus = key.endsWith(OPUS_SUFFIX)
-        val id = key.removeSuffix(OPUS_SUFFIX)
+        // a song that fell back from a slow lossless copy: YouTube's bytes under their own key;
+        // a data-saver load likewise carries its own key (see cacheKeyFor)
+        val opus = OPUS_SUFFIX in key
+        val id = songIdOfCacheKey(key)
         // the eleven-character rule for other apps' items is enforced where they enter (see externalSongId); here
         // the app's own ids (songs, local files) pass, and only a shape that is no id at all is refused
         if (id.isBlank() || '/' in id || isRadioId(id)) throw IOException("not a song id: $id")
         // runs on ExoPlayer's loading thread, so blocking here is fine
         return runBlocking {
             val saved = songs.get(id)
-            val path = saved?.filePath
+            val path = saved?.filePath?.takeIf { File(it).isFile }
+            if (saved?.filePath != null && path == null) songs.clearSaved(id) // gone from disk: stream it, don't fail on it
             if (path != null) {
                 dataSpec.withUri(Uri.fromFile(File(path)))
             } else {
                 try {
                     val s = saved?.toSong() ?: songFromUri(id, dataSpec.uri)
+                    val low = lowQuality()
                     val kept = keptOrigin(key)
-                    val hoped = if (kept == null && !opus) knownBetter(id) else null
-                    val stream = resolver.get(s, lowQuality(), prefer = if (opus) "youtube" else kept ?: hoped)
+                    // on data saver the low YouTube copy is what was asked for: it says nothing about the better copy
+                    val hoped = if (kept == null && !opus && !low) knownBetter(id) else null
+                    val stream = resolver.get(s, low, prefer = if (opus) "youtube" else kept ?: hoped)
                     // the exact video's channel, learned for free from resolving: keep it on the song
                     // (only filling a blank, never replacing a channel the song already carried)
                     if (s.artistUrl.isNullOrBlank() && !stream.artistUrl.isNullOrBlank()) {
@@ -146,6 +162,16 @@ fun sourceChangedOnOtherSong(error: Throwable, currentId: String): Boolean =
 /** The saved copy of the song is damaged (cut short or unreadable), so playing it again from the same bytes can't work. */
 fun savedCopyBroken(error: Throwable): Boolean =
     generateSequence(error) { it.cause }.any { it is java.io.EOFException || it is androidx.media3.common.ParserException }
+
+/**
+ * The file behind the song is gone or no longer readable (a phone file deleted, its permission taken away):
+ * retrying the same address can't work, so the queue moves on. The app's own restart signals
+ * ([SourceChangedException], [DashCopyException]) are FileNotFoundExceptions too, but they are not this.
+ */
+fun missingFileError(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.any {
+        (it is java.io.FileNotFoundException && it !is SourceChangedException && it !is DashCopyException) || it is SecurityException
+    }
 
 /**
  * YouTube serves a plain request from the start at about 33 KB/s, barely faster than the song plays, so the sound

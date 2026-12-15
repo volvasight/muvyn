@@ -1,6 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Many radio stations only stream over plain http, so it is allowed; everything else the app talks to uses https. -->
-<!-- Android 7.0 does not know Let's Encrypt's ISRG Root X1 (7.1.1 and newer do): without it the Lossless server and GitHub fail to connect. -->
+<!--
+  Plain http is allowed at the base because three things need it and none of them has a fixed host:
+  radio stations (many stream only over http, at whatever address the station list gives), an add-on on the
+  listener's home network, and a TV/speaker on that network. Android's config cannot say "http for radio
+  streams only" — a domain-config needs the host named, and station hosts are arbitrary — so the narrowing
+  is done in code instead:
+  - an add-on link is https, or http only to a home-network host, and its answers may not point a public
+    add-on into the home network or downgrade https (AddOn.kt, AddOnSource.guardedForAddOn);
+  - a cast device is only ever asked at the address it answered from, on the home network (Renderers.kt);
+  - everything else the app asks is a fixed https address, and the hosts below are pinned https-only here,
+    so even a redirect or a changed address cannot take them to plain http;
+  - an address that comes from a server's answer (a logo, a cover) is fetched over https, or http only on
+    the home network (ArtistLogos.download, DownloadRepository.fetchThumbnail);
+  - an update and its checksum list come only from GitHub's hosts over https (Updates.kt).
+  Radio streams are the one deliberate exception: the station the listener tapped, at the address the
+  station list gave. Nothing about the listener is sent to it beyond the request itself.
+  Android 7.0 does not know Let's Encrypt's ISRG Root X1 (7.1.1 and newer do): without it the Lossless
+  server and GitHub fail to connect, so it is trusted alongside the system roots, in both configs below.
+-->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
@@ -8,4 +25,22 @@
             <certificates src="@raw/isrg_root_x1" />
         </trust-anchors>
     </base-config>
+    <!-- The fixed https services: never plain http, whatever a redirect says. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+        <domain includeSubdomains="true">monochrome.st</domain>
+        <domain includeSubdomains="true">challenges.cloudflare.com</domain>
+        <domain includeSubdomains="true">musicbrainz.org</domain>
+        <domain includeSubdomains="true">wikidata.org</domain>
+        <domain includeSubdomains="true">fanart.tv</domain>
+        <domain includeSubdomains="true">jiosaavn.com</domain>
+        <domain includeSubdomains="true">spotify.com</domain>
+        <domain includeSubdomains="true">radio-browser.info</domain>
+        <domain includeSubdomains="true">sponsor.ajay.app</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/isrg_root_x1" />
+        </trust-anchors>
+    </domain-config>
 </network-security-config>

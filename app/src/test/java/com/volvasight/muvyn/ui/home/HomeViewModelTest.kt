@@ -132,6 +132,70 @@ class HomeViewModelTest {
         assertEquals(listOf(testSong, other), (vm.search.value as SearchState.Results).songs)
     }
 
+    @Test fun switchingTabSearchesTheLatestWordsNotTheDebouncedOnes() = runTest {
+        val asked = mutableListOf<Pair<String, SearchType>>()
+        val recording = object : com.volvasight.muvyn.data.source.MusicSource by source {
+            override suspend fun searchPage(query: String, type: SearchType, page: Int, fresh: Boolean): SearchResultsPage {
+                asked += query to type
+                return SearchResultsPage(listOf(testSong))
+            }
+        }
+        val vm = HomeViewModel(recording, db.history(), db.songs(), player)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.search.collect { } }
+        vm.onQueryChanged("yel")
+        advanceTimeBy(100) // the typing pause has not elapsed yet
+        vm.onTypeChanged(SearchType.ALBUMS)
+        advanceUntilIdle()
+        // one search, for the words in the box on the new tab; no stale "" or Songs search before it
+        assertEquals(listOf("yel" to SearchType.ALBUMS), asked)
+    }
+
+    @Test fun submitSearchesTheLatestWordsNotTheDebouncedOnes() = runTest {
+        val asked = mutableListOf<String>()
+        val recording = object : com.volvasight.muvyn.data.source.MusicSource by source {
+            override suspend fun searchPage(query: String, type: SearchType, page: Int, fresh: Boolean): SearchResultsPage {
+                asked += query
+                return SearchResultsPage(listOf(testSong))
+            }
+        }
+        val vm = HomeViewModel(recording, db.history(), db.songs(), player)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.search.collect { } }
+        vm.onQueryChanged("yellow")
+        advanceTimeBy(1_000); advanceUntilIdle()
+        vm.onQueryChanged("yellowx")
+        advanceTimeBy(100) // still inside the typing pause
+        vm.submit()
+        advanceUntilIdle()
+        assertEquals(listOf("yellow", "yellowx"), asked)
+    }
+
+    @Test fun aStaleLoadMorePageIsDroppedWhenTheWordsMoveOn() = runTest {
+        val stale = testSong.copy(id = "stale", title = "Stale page song")
+        val fresh = testSong.copy(id = "fresh", title = "Fresh song")
+        val pageGate = kotlinx.coroutines.CompletableDeferred<SearchResultsPage>()
+        val paged = object : com.volvasight.muvyn.data.source.MusicSource by source {
+            override suspend fun searchPage(query: String, type: SearchType, page: Int, freshPage: Boolean): SearchResultsPage =
+                when {
+                    page > 0 -> pageGate.await()
+                    query == "other" -> SearchResultsPage(listOf(fresh))
+                    else -> SearchResultsPage(listOf(testSong), hasMore = true)
+                }
+        }
+        val vm = HomeViewModel(paged, db.history(), db.songs(), player)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.search.collect { } }
+        vm.onQueryChanged("yellow")
+        advanceTimeBy(1_000); advanceUntilIdle()
+        vm.loadMore()
+        advanceTimeBy(100)
+        // the words move on while page 2 is still loading; its result must not land in the new search
+        vm.onQueryChanged("other")
+        pageGate.complete(SearchResultsPage(listOf(stale)))
+        advanceTimeBy(1_000); advanceUntilIdle()
+        val results = vm.search.value as SearchState.Results
+        assertEquals("other", results.query)
+        assertEquals(listOf(fresh), results.songs)
+    }
+
     @Test fun playStartsPlaybackOfTheTappedList() = runTest {
         val vm = vm()
         vm.play(listOf(testSong), 0, "Recently played")

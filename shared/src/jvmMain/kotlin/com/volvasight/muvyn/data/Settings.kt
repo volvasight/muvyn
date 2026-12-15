@@ -15,8 +15,12 @@ enum class ThemeMode { PHONE, LIGHT, DARK }
 
 const val FIRST_LAUNCH_SEEN = "first_launch_seen"
 
-/** The few choices on the Settings page, kept on the phone. Each change is saved at once. */
-class Settings(private val prefs: Prefs) {
+/**
+ * The few choices on the Settings page, kept on the phone. Each change is saved at once.
+ * [secrets] holds the one credential among them (the listener's fanart.tv key) apart from [prefs], so the
+ * phone's own backup can carry the settings without carrying the key; left out, it is [prefs] itself.
+ */
+class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
     private val _dataSaver = MutableStateFlow(prefs.getBoolean(DATA_SAVER, false))
     private val _saveLow = MutableStateFlow(prefs.getBoolean(SAVE_LOW, false))
     private val _theme = MutableStateFlow(runCatching { ThemeMode.valueOf(prefs.getString(THEME, null)!!) }.getOrDefault(ThemeMode.PHONE))
@@ -412,10 +416,19 @@ class Settings(private val prefs: Prefs) {
         prefs.edit().putString(ARTIST_NAMES, encodeArtistNames(m)).apply()
     }
 
-    private val _fanartKey = MutableStateFlow(prefs.getString(FANART_KEY, "").orEmpty())
+    // the key used to live in the settings store; moved to [secrets] on first read, and out of the settings
+    private val _fanartKey = MutableStateFlow(
+        secrets.getString(FANART_KEY, null)?.takeIf { it.isNotEmpty() }
+            ?: prefs.getString(FANART_KEY, "").orEmpty().also { old ->
+                if (secrets !== prefs && old.isNotEmpty()) {
+                    secrets.edit().putString(FANART_KEY, old).apply()
+                    prefs.edit().remove(FANART_KEY).apply()
+                }
+            },
+    )
     /** The listener's own fanart.tv key for official artist logos; empty turns them off. */
     val fanartKey: StateFlow<String> = _fanartKey
-    fun setFanartKey(k: String) { val v = k.trim(); _fanartKey.value = v; prefs.edit().putString(FANART_KEY, v).apply() }
+    fun setFanartKey(k: String) { val v = k.trim(); _fanartKey.value = v; secrets.edit().putString(FANART_KEY, v).apply() }
 
     companion object {
         const val CACHE_MB = "cache_mb"

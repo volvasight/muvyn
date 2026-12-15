@@ -18,6 +18,7 @@ import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -140,6 +141,33 @@ class PlaylistLinkTest {
         assertNull(PlaylistLink.codeIn("https://example.com/x7Kq2ab"))
         assertNull(PlaylistLink.codeIn("${PlaylistLink.BASE}/x7Kq2abc"))
         assertNull(PlaylistLink.codeIn("${PlaylistLink.BASE}/short"))
+    }
+
+    @Test fun placeholderAndExampleHostsAreNeverFetched() = runBlocking {
+        // the placeholder default, example hosts, plain http and junk are all refused before any request
+        for (base in listOf(PlaylistLink.BASE, "https://example.com", "https://sub.example.org",
+            "https://share.example", "https://placeholder.example.com", "http://share.example.net",
+            "not a url", "https://user:pass@share.test", "https://share.test/some/path")) {
+            assertFalse(base, PlaylistLink.fetchableBase(base))
+            assertNull(base, PlaylistLink.open(client, "x7Kq2ab", base))
+        }
+        assertEquals(0, server.requestCount)
+        // a real https origin and a loopback dev/test server are fine
+        assertTrue(PlaylistLink.fetchableBase("https://share.volvasight.dev"))
+        assertTrue(PlaylistLink.fetchableBase(base))
+        // making a link on the placeholder is refused too
+        try {
+            PlaylistLink.make(client, "c", listOf(song("aaaaaaaaaaa")))
+            fail("make on the placeholder host must be refused")
+        } catch (e: IllegalArgumentException) { }
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun openRefusesAnUncheckedCodeWithoutFetching() = runBlocking {
+        for (code in listOf("../x", "short", "x7Kq2abc", "x7Kq2a!", "")) {
+            assertNull(code, PlaylistLink.open(client, code, base))
+        }
+        assertEquals(0, server.requestCount)
     }
 
     @Test fun messageReadsNameCountLinkAndPhoneFilesNote() {

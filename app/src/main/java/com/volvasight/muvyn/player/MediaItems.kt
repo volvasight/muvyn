@@ -81,3 +81,26 @@ val MediaItem.trim: Trim?
 
 /** The cache key of a song that fell back from a slow lossless copy to YouTube's: its bytes are kept apart from the lossless ones still arriving. */
 const val OPUS_SUFFIX = "#opus"
+
+/** The cache key of a song's data-saver copy: its smaller bytes are kept apart from the full-quality ones under the plain id. */
+const val LOW_SUFFIX = "#low"
+
+/**
+ * The song cache key for [key] at the quality being loaded now. The item itself only knows the song (and the opus
+ * fallback); whether this load is data-saver quality is known at load time, so the key is finished there, before
+ * the cache is asked. Without this, low and high bytes of one song share a key and the cache joins two different
+ * files at the same offsets.
+ */
+fun cacheKeyFor(key: String, low: Boolean): String = if (low && !key.endsWith(LOW_SUFFIX)) key + LOW_SUFFIX else key
+
+/** The song id behind a cache key, with the opus and data-saver marks taken off, in either order. */
+fun songIdOfCacheKey(key: String): String {
+    var id = key
+    while (true) {
+        id = when {
+            id.endsWith(OPUS_SUFFIX) -> id.removeSuffix(OPUS_SUFFIX)
+            id.endsWith(LOW_SUFFIX) -> id.removeSuffix(LOW_SUFFIX)
+            else -> return id
+        }
+    }
+}

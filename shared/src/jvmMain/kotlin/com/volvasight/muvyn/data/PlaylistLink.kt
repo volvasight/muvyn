@@ -14,6 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -39,8 +40,33 @@ object PlaylistLink {
 
     fun codeIn(text: String): String? = inText.find(text)?.groupValues?.get(1)
 
+    /** Hosts that are placeholders or examples, never a real share server: nothing is fetched from them. */
+    private val placeholderHosts = setOf(
+        BASE.substringAfter("://").substringBefore('/'),
+        "example.com", "example.org", "example.net", "example", "placeholder.example",
+    )
+
+    /**
+     * Whether [base] may be fetched at all: a plain https origin (http only for a loopback dev/test
+     * server), no userinfo, path, query or fragment, and not a placeholder/example host. [BASE] is
+     * still a placeholder for a server MUVYN does not have yet, so links naming it — shared text,
+     * a tapped link, a copied link — are never auto-fetched; they simply do not open.
+     */
+    internal fun fetchableBase(base: String): Boolean {
+        val url = base.trim().trimEnd('/').toHttpUrlOrNull() ?: return false
+        val host = url.host.lowercase()
+        val loopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
+        return (url.scheme == "https" || (url.scheme == "http" && loopback)) &&
+            url.username.isEmpty() && url.password.isEmpty() &&
+            url.encodedPath == "/" && url.query == null && url.fragment == null &&
+            host !in placeholderHosts &&
+            !host.endsWith(".example") && !host.endsWith(".example.com") &&
+            !host.endsWith(".invalid") && !host.endsWith(".test") &&
+            "placeholder" !in host
+    }
+
     suspend fun make(client: OkHttpClient, name: String, songs: List<Song>, base: String = BASE): Made {
-        require(base != BASE) { "Playlist links are off in MUVYN for now." }
+        require(fetchableBase(base)) { "Playlist links are off in MUVYN for now." }
         val (phone, all) = songs.partition { it.isLocal }
         require(all.isNotEmpty()) { "None of these songs have a link." }
         val linkable = all.take(MAX_SONGS)
@@ -52,22 +78,25 @@ object PlaylistLink {
             })
         }.toString().toRequestBody("application/json".toMediaType())
         val code = withContext(Dispatchers.IO) {
-            client.newCall(Request.Builder().url("$base/api/lists").post(body).build()).execute().use {
+            client.newCall(Request.Builder().url("${base.trim().trimEnd('/')}/api/lists").post(body).build()).execute().use {
                 if (!it.isSuccessful) throw IOException("The share server answered ${it.code}.")
                 // anything but a well-formed answer (e.g. a Wi-Fi login page) reads as a server failure
-                val c = try { Json.parseToJsonElement(it.body!!.string()).jsonObject["code"]?.jsonPrimitive?.content } catch (e: IllegalArgumentException) { null }
+                val c = try { Json.parseToJsonElement(it.body!!.stringCapped(HttpCaps.SMALL_BYTES, "the share server")).jsonObject["code"]?.jsonPrimitive?.content } catch (e: IllegalArgumentException) { null }
                 if (c == null || !validCode.matches(c)) throw IOException("The share server sent an unexpected answer.")
                 c
             }
         }
-        return Made("$base/$code", left)
+        return Made("${base.trim().trimEnd('/')}/$code", left)
     }
 
-    suspend fun open(client: OkHttpClient, code: String, base: String = BASE): ShareText.Shared? = try {
+    suspend fun open(client: OkHttpClient, code: String, base: String = BASE): ShareText.Shared? {
+        // never fetch a placeholder/example host, and never put an unchecked code in the path
+        if (!fetchableBase(base) || !validCode.matches(code)) return null
+        return try {
         withContext(Dispatchers.IO) {
-            client.newCall(Request.Builder().url("$base/api/lists/$code").build()).execute().use {
+            client.newCall(Request.Builder().url("${base.trim().trimEnd('/')}/api/lists/$code").build()).execute().use {
                 if (!it.isSuccessful) return@use null
-                val json = Json.parseToJsonElement(it.body!!.string()).jsonObject
+                val json = Json.parseToJsonElement(it.body!!.stringCapped(HttpCaps.LIST_BYTES, "the share server")).jsonObject
                 val songs = json["songs"]!!.jsonArray.map { s ->
                     val o = s.jsonObject
                     val id = o["id"]!!.jsonPrimitive.content
@@ -76,8 +105,9 @@ object PlaylistLink {
                 ShareText.Shared(json["name"]!!.jsonPrimitive.content, songs, 0)
             }
         }
-    } catch (e: CancellationException) { throw e
-    } catch (e: Exception) { null } // any failure (network, bad body) reads as "no such playlist"
+        } catch (e: CancellationException) { throw e
+        } catch (e: Exception) { null } // any failure (network, bad body) reads as "no such playlist"
+    }
 
     fun message(name: String, count: Int, made: Made) = buildString {
         append("$name · $count ${if (count == 1) "song" else "songs"}\n${made.link}")

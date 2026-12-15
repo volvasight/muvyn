@@ -39,7 +39,10 @@ class UpdatesTest {
             val prefs = context.getSharedPreferences("updates-test-${System.nanoTime()}", Context.MODE_PRIVATE)
             updates = Updates(context, OkHttpClient(), prefs, "0.1.7", now = { 1_000_000L })
             updates.latestFetcher = { queue.removeFirst()() }
-            updates.apkFetcher = { r -> downloaded += r.version; File("muvyn-${r.version}.apk") }
+            updates.apkFetcher = { r ->
+                downloaded += r.version
+                File.createTempFile("muvyn-${r.version}", ".apk").apply { writeBytes(byteArrayOf(1)); deleteOnExit() }
+            }
             updates.installer = { f -> installed += f.name }
         }
 
@@ -105,7 +108,8 @@ class UpdatesTest {
         fake.updates.update()
         fake.awaitState("0.1.9 ready") { it is UpdateState.Ready && it.release.version == "0.1.9" }
         assertEquals(listOf("0.1.9"), fake.downloaded)
-        assertEquals(listOf("muvyn-0.1.9.apk"), fake.installed)
+        assertEquals(1, fake.installed.size)
+        assertTrue(fake.installed[0].startsWith("muvyn-0.1.9"))
     }
 
     @Test fun aFailedRecheckStillDownloadsWhatWasOffered() {
@@ -115,6 +119,67 @@ class UpdatesTest {
         fake.updates.update()
         fake.awaitState("0.1.8 ready") { it is UpdateState.Ready && it.release.version == "0.1.8" }
         assertEquals(listOf("0.1.8"), fake.downloaded)
+    }
+
+    @Test fun onlyGithubHostsMayServeAnUpdate() {
+        assertTrue(updateHostAllowed("https://github.com/volvasight/muvyn/releases/download/v0.2.0/MUVYN.apk"))
+        assertTrue(updateHostAllowed("https://objects.githubusercontent.com/github-production-release-asset/x"))
+        assertTrue(updateHostAllowed("https://release-assets.githubusercontent.com/x"))
+        assertFalse(updateHostAllowed("http://github.com/volvasight/muvyn/releases/download/v0.2.0/MUVYN.apk"))
+        assertFalse(updateHostAllowed("https://github.com.evil.example/MUVYN.apk"))
+        assertFalse(updateHostAllowed("https://evil.example/MUVYN.apk"))
+        assertFalse(updateHostAllowed("not a link"))
+    }
+
+    @Test fun theChecksumListIsReadByName() {
+        val hex = "a".repeat(64)
+        val other = "b".repeat(64)
+        assertEquals(hex, checksumFor("$hex  MUVYN.apk\n", "MUVYN.apk"))
+        assertEquals(hex, checksumFor("$other  notes.txt\n$hex *MUVYN.apk\n", "MUVYN.apk"))
+        // the only APK in the list is the one, whatever this release calls it
+        assertEquals(hex, checksumFor("$hex  muvyn-0.2.0.apk\n", "MUVYN.apk"))
+        assertNull(checksumFor("$other  notes.txt\n", "MUVYN.apk"))
+        assertNull(checksumFor("not a checksum list", "MUVYN.apk"))
+        assertTrue(checksumMatches(hex, hex.uppercase()))
+        assertFalse(checksumMatches(hex, other))
+        assertFalse(checksumMatches(null, hex))
+        assertFalse(checksumMatches("short", hex))
+    }
+
+    @Test fun aReleaseCarriesItsChecksumAndSumsLink() {
+        val hex = "c".repeat(64)
+        val json = """
+            {"tag_name":"v0.2.0","body":"notes",
+             "assets":[{"name":"MUVYN.apk","browser_download_url":"https://github.com/x/MUVYN.apk","size":10,"digest":"sha256:$hex"},
+                       {"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/x/SHA256SUMS.txt","size":80}]}
+        """.trimIndent()
+        val r = parseRelease(json)!!
+        assertEquals("MUVYN.apk", r.apkName)
+        assertEquals(hex, r.sha256)
+        assertEquals("https://github.com/x/SHA256SUMS.txt", r.sumsUrl)
+    }
+
+    @Test fun aWithdrawnOfferIsNotInstalled() {
+        // 0.1.9 was offered, then withdrawn: GitHub's newest is 0.1.8 again, and that is what Update goes to
+        val fake = FakeGitHub({ release("0.1.9") }, { release("0.1.8") })
+        fake.updates.check()
+        fake.awaitState("0.1.9 offered") { it is UpdateState.Available && it.release.version == "0.1.9" }
+        fake.updates.update()
+        fake.awaitState("0.1.8 ready") { it is UpdateState.Ready && it.release.version == "0.1.8" }
+        assertEquals(listOf("0.1.8"), fake.downloaded)
+    }
+
+    @Test fun aDownloadedFileThatWentBadIsFetchedAgain() {
+        val fake = FakeGitHub({ release("0.1.8") }, { release("0.1.8") }, { release("0.1.8") })
+        fake.updates.check()
+        fake.awaitState("0.1.8 offered") { it is UpdateState.Available }
+        fake.updates.update()
+        fake.awaitState("0.1.8 ready") { it is UpdateState.Ready }
+        // the file on the phone is damaged after the download: the next tap fetches it again, not installs it
+        (fake.updates.state.value as UpdateState.Ready).file.writeBytes(byteArrayOf(1, 2, 3))
+        fake.updates.update()
+        fake.awaitState("0.1.8 downloaded again") { fake.downloaded.size == 2 && it is UpdateState.Ready }
+        assertEquals(listOf("0.1.8", "0.1.8"), fake.downloaded)
     }
 
     @Test fun aDownloadedUpdateIsReplacedWhenANewerOneAppears() {
@@ -127,7 +192,8 @@ class UpdatesTest {
         fake.updates.update()
         val deadline = System.currentTimeMillis() + 5_000
         while (fake.installed.size < 2 && System.currentTimeMillis() < deadline) Thread.sleep(10)
-        assertEquals(listOf("muvyn-0.1.8.apk", "muvyn-0.1.8.apk"), fake.installed)
+        assertEquals(2, fake.installed.size)
+        assertEquals(fake.installed[0], fake.installed[1])
         assertEquals(listOf("0.1.8"), fake.downloaded)
         // and once 0.1.9 is out, the next tap downloads that instead of installing the old file
         fake.updates.update()

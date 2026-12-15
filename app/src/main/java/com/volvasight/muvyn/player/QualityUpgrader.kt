@@ -74,7 +74,8 @@ class QualityUpgrader(
         say("heard ${song.id} from $had")
         // a DASH copy plays around the song cache: it is downloaded whole and put in it, like a better copy, so the next play is from the phone
         if (storedOrigin(song.id) == null) resolver.known(song.id)?.takeIf { it.isDash }?.let { offer(song, it) }
-        if (shouldLook(had, source.bestRank(), offers[song.id]?.second?.origin, tried[song.id], now())) {
+        // the look itself is part of the upgrade: on a connection that counts data it waits for a free one
+        if (onUnmetered() && shouldLook(had, source.bestRank(), offers[song.id]?.second?.origin, tried[song.id], now())) {
             tried[song.id] = now()
             val found = source.findBetter(song, had)
             // nothing came back (a slow or refusing server counts too): ask again in 5 minutes, not 30
@@ -83,58 +84,118 @@ class QualityUpgrader(
         download(song)
     }
 
+    /** How one download attempt ended. */
+    private enum class Fetch { DONE, FAILED, EXPIRED, METERED }
+
+    /** The connection started counting data mid-download: stop cleanly, the offer stays for a free connection. */
+    private class MeteredException : Exception("the connection counts data")
+
+    /** A fresh link for the better copy, when the offered one ran out; null when none better than the stored copy answers. */
+    private suspend fun freshCopy(song: Song): ResolvedStream? {
+        val stored = storedOrigin(song.id)
+        return source.findBetter(song, stored)?.takeIf { qualityRank(it.origin) > qualityRank(stored) }
+    }
+
     /** A song has been heard for 30 seconds and a better copy is known: download it whole in the background, on a connection that doesn't count data. */
     fun download(song: Song) {
-        val (_, stream) = offers[song.id] ?: return
+        val (_, offered) = offers[song.id] ?: return
         val http = http ?: return
         val dir = dir ?: return
         if (!onUnmetered()) return say("not downloading ${song.id}: the connection counts data")
         if (ready.containsKey(song.id) || !downloading.add(song.id)) return
-        say("downloading ${stream.origin} copy of ${song.id}")
+        say("downloading ${offered.origin} copy of ${song.id}")
         scope.launch {
             try {
                 loader.withLock {
-                    val done = betterFile(dir, song.id, stream.origin)
-                    val part = java.io.File(done.path + ".part")
-                    part.delete()
-                    val ok = runCatching {
-                        if (!stream.isDash) fetchResuming(http, stream.url, part) { bufferedAheadMs >= LOW_BUFFER_MS }
-                        else client?.let { com.volvasight.muvyn.data.source.saveDash(it, stream.url, part, { bufferedAheadMs >= LOW_BUFFER_MS }); true } ?: false
-                    }.onFailure { say("download of ${song.id} failed: $it") }.getOrDefault(false)
-                    if (ok) {
-                        say("${stream.origin} copy of ${song.id} done, waits for the song to stop")
-                        if (part.renameTo(done)) ready[song.id] = done to stream.origin else part.delete()
-                    } else {
+                    var stream = offers[song.id]?.second ?: return@withLock
+                    var reresolved = false
+                    // at most two rounds: the offered link, and one fresh link when that one had run out
+                    while (true) {
+                        if (!onUnmetered()) return@withLock say("not downloading ${song.id}: the connection counts data")
+                        if (!linkFresh(stream.expiresAtMs, now())) {
+                            if (reresolved) { rest(song); return@withLock }
+                            reresolved = true
+                            stream = freshCopy(song) ?: run { rest(song); return@withLock }
+                            offers[song.id] = song to stream
+                            continue
+                        }
+                        val done = betterFile(dir, song.id, stream.origin)
+                        val part = java.io.File(done.path + ".part")
                         part.delete()
-                        // refused or cut off: it is asked for again after the next 30 s heard, no sooner than 5 minutes from now
-                        tried[song.id] = now() - UPGRADE_RETRY_MS + 5 * 60_000L
+                        val fetched = try {
+                            if (!stream.isDash) fetchResuming(http, stream.url, part, { bufferedAheadMs >= LOW_BUFFER_MS }, onUnmetered)
+                            else client?.let {
+                                com.volvasight.muvyn.data.source.saveDash(it, stream.url, part, {
+                                    if (!onUnmetered()) throw MeteredException()
+                                    bufferedAheadMs >= LOW_BUFFER_MS
+                                })
+                                Fetch.DONE
+                            } ?: Fetch.FAILED
+                        } catch (e: MeteredException) {
+                            Fetch.METERED
+                        } catch (e: Exception) {
+                            say("download of ${song.id} failed: $e")
+                            if (dashLinkExpired(e)) Fetch.EXPIRED else Fetch.FAILED
+                        }
+                        when (fetched) {
+                            Fetch.DONE -> {
+                                say("${stream.origin} copy of ${song.id} done, waits for the song to stop")
+                                if (part.renameTo(done)) ready[song.id] = done to stream.origin else part.delete()
+                                return@withLock
+                            }
+                            Fetch.METERED -> {
+                                part.delete()
+                                say("stopped downloading ${song.id}: the connection counts data now")
+                                return@withLock // no rest: the offer is still good on a free connection
+                            }
+                            Fetch.EXPIRED -> {
+                                part.delete()
+                                if (reresolved) { rest(song); return@withLock }
+                                reresolved = true
+                                stream = freshCopy(song) ?: run { rest(song); return@withLock }
+                                offers[song.id] = song to stream
+                            }
+                            Fetch.FAILED -> {
+                                part.delete()
+                                rest(song)
+                                return@withLock
+                            }
+                        }
                     }
                 }
             } finally { downloading.remove(song.id) }
         }
     }
 
+    /** Refused or cut off: it is asked for again after the next 30 s heard, no sooner than 5 minutes from now. */
+    private fun rest(song: Song) { tried[song.id] = now() - UPGRADE_RETRY_MS + 5 * 60_000L }
+
     /**
      * Reads the whole file at [url] into [part], going on from where it stopped when the server cuts the connection (the
-     * lossless server does, now and then), up to 8 tries in a row with no progress. True only when the size is known and it all came.
+     * lossless server does, now and then), up to 8 tries in a row with no progress. [Fetch.DONE] only when the size is
+     * known and it all came. A refused link (expired) and a connection that starts counting data ([allowed] false)
+     * stop at once instead of being retried against the same address.
      */
-    private fun fetchResuming(http: DataSource.Factory, url: String, part: java.io.File, mayGo: () -> Boolean): Boolean {
+    private fun fetchResuming(http: DataSource.Factory, url: String, part: java.io.File, mayGo: () -> Boolean, allowed: () -> Boolean): Fetch {
         var total = -1L; var fails = 0
         while (true) {
             val have = part.length()
-            if (total in 0..have) return total == have
+            if (total in 0..have) return if (total == have) Fetch.DONE else Fetch.FAILED
             var clean = false; var tooMany = false
             val src = http.createDataSource()
             try {
                 val rest = src.open(DataSpec.Builder().setUri(url).setPosition(have).build())
                 if (rest != androidx.media3.common.C.LENGTH_UNSET.toLong()) {
-                    if (total >= 0 && have + rest != total) return false // the file changed
+                    if (total >= 0 && have + rest != total) return Fetch.FAILED // the file changed
                     total = have + rest
                 }
                 java.io.FileOutputStream(part, true).use { out ->
                     val buf = ByteArray(64 * 1024)
+                    var chunks = 0
                     while (true) {
                         while (!mayGo()) Thread.sleep(300)
+                        // about every megabyte: the connection may have started counting data since the start
+                        if (++chunks % 16 == 0 && !allowed()) return Fetch.METERED
                         val n = src.read(buf, 0, buf.size)
                         if (n < 0) break
                         out.write(buf, 0, n)
@@ -142,12 +203,14 @@ class QualityUpgrader(
                 }
                 clean = true
             } catch (e: Exception) {
-                tooMany = (e as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode == 429
+                val code = (e as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
+                if (code != null && linkExpiredCode(code)) return Fetch.EXPIRED
+                tooMany = code == 429
                 say("going on from ${have / 1024} KB of ${total / 1024}: $e".take(200))
             } finally { runCatching { src.close() } }
-            if (clean && total < 0) return part.length() > 0 // no size given: a clean end is all there is
+            if (clean && total < 0) return if (part.length() > 0) Fetch.DONE else Fetch.FAILED // no size given: a clean end is all there is
             // "too many" (429) is the server's rest of about a minute; asking sooner only keeps it going
-            if (part.length() > have) fails = 0 else if (++fails > 8) return false else Thread.sleep(if (tooMany) 60_000L else 1000L * fails)
+            if (part.length() > have) fails = 0 else if (++fails > 8) return Fetch.FAILED else Thread.sleep(if (tooMany) 60_000L else 1000L * fails)
         }
     }
 
@@ -170,7 +233,8 @@ class QualityUpgrader(
     fun forgetBelow(rank: Int) {
         offers.clear(); tried.clear()
         for (id in cache.keys.toList()) {
-            if (id in busyNow) continue
+            if (songIdOfCacheKey(id) in busyNow) continue
+            if (id.endsWith(LOW_SUFFIX)) continue // the data-saver copy stays: dropping it would only re-download it on mobile data
             if (isBelow(storedOrigin(id), rank)) runCatching { cache.removeResource(id) }
         }
     }
@@ -241,3 +305,13 @@ internal fun waitingCopies(dir: java.io.File, storedOrigin: (String) -> String?)
     }
     return keep
 }
+
+/** A link with more than a minute left is worth starting a whole-song download on; nearer its end it is resolved again first. */
+internal fun linkFresh(expiresAtMs: Long, now: Long): Boolean = expiresAtMs - now > 60_000L
+
+/** The server refuses this link for good (expired or gone): asking the same address again cannot work. */
+internal fun linkExpiredCode(code: Int): Boolean = code == 401 || code == 403 || code == 410
+
+/** A DASH download's refusal, as saveDash words it ("playlist: HTTP 403", "part: HTTP 410"). */
+internal fun dashLinkExpired(e: Throwable): Boolean =
+    generateSequence(e) { it.cause }.any { t -> t.message?.let { m -> linkExpiredCode(m.substringAfterLast("HTTP ").toIntOrNull() ?: -1) } == true }

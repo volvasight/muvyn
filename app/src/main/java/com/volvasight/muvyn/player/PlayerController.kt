@@ -72,7 +72,8 @@ class PlayerController(
         from = last.from
         // before setMediaItems, whose events already save again: the saved smart flag must survive that
         smart = last.smart && last.shuffle
-        c.setMediaItems(last.songs.map { it.toMediaItem() }, last.index, last.positionMs)
+        // a live station comes back at the live edge, never at the position it stopped at last time
+        c.setMediaItems(last.songs.map { it.toMediaItem() }, last.index, if (isRadioId(last.songs.getOrNull(last.index)?.id)) 0L else last.positionMs)
         c.shuffleModeEnabled = last.shuffle
         c.repeatMode = last.repeatMode
         // put back the exact play order shuffle had, instead of a fresh random one
@@ -191,7 +192,8 @@ class PlayerController(
     override fun pause() = run { it.pause() }
     override fun next() = run { it.seekToNextMediaItem() }
     override fun previous() = run { it.seekToPreviousMediaItem() }
-    override fun seekTo(ms: Long) = run { it.seekTo(ms) }
+    /** A live station has no past to seek into: the seek is dropped, it stays at the live edge. */
+    override fun seekTo(ms: Long) = run { if (!isRadioId(it.currentMediaItem?.mediaId)) it.seekTo(ms) }
     override fun shuffleList(songs: List<Song>, from: String?) {
         scope.launch { playList(spreadShuffle(songs, runCatching { recentlyPlayed() }.getOrDefault(emptySet())), 0, from) }
     }

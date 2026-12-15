@@ -60,9 +60,19 @@ object Widget {
         Size(200f, 300f, R.layout.widget_card, titleSp = 24f, artistSp = 15f, playDp = 60f),
     )
 
+    /** The player is gone (service destroyed): keep the song, but never a stale pause button. */
+    fun setPlaying(c: Context, playing: Boolean) {
+        val p = prefs(c)
+        if (p.getBoolean("playing", false) == playing) return
+        p.edit().putBoolean("playing", playing).apply()
+        draw(c)
+    }
+
     /** Called by the player: new song, play or pause. [cover] null keeps the saved one when the song is the same. */
     fun show(c: Context, id: String?, title: String, artist: String, playing: Boolean, cover: Bitmap? = null) {
         val p = prefs(c)
+        // player events fire for more than the widget shows; an unchanged state redraws nothing
+        if (cover == null && !widgetChanged(p.getString("id", null), p.getString("title", null), p.getString("artist", null), p.getBoolean("playing", false), id, title, artist, playing)) return
         if (id != p.getString("id", null)) { coverFile(c).delete(); blurFile(c).delete() }
         p.edit().putString("id", id).putString("title", title).putString("artist", artist).putBoolean("playing", playing).apply()
         // song pictures are 16:9 video thumbnails with the square cover in the middle; keep only that square
@@ -97,8 +107,8 @@ object Widget {
             else { setImageViewResource(id, R.drawable.widget_nocover); setColorStateList(id, "setImageTintList", accent) }
 
         fun views(s: Size) = RemoteViews(c.packageName, s.layout).apply {
-            setTextViewText(R.id.widget_title, p.getString("title", null) ?: "MUVYN")
-            setTextViewText(R.id.widget_artist, p.getString("artist", null) ?: "Tap to open")
+            setTextViewText(R.id.widget_title, widgetTitle(p.getString("title", null)))
+            setTextViewText(R.id.widget_artist, widgetArtist(p.getString("artist", null)))
             setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, s.titleSp)
             setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_SP, s.artistSp)
             setInt(R.id.widget_title, "setMaxLines", s.lines)
@@ -137,3 +147,13 @@ object Widget {
         else PendingIntent.getService(c, code, intent.setComponent(ComponentName(c, PlaybackService::class.java)), PendingIntent.FLAG_IMMUTABLE)
     }
 }
+
+/** True when what the widget shows would actually change; the player reports far more events than that. */
+internal fun widgetChanged(
+    oldId: String?, oldTitle: String?, oldArtist: String?, oldPlaying: Boolean,
+    id: String?, title: String, artist: String, playing: Boolean,
+): Boolean = oldId != id || oldTitle != title || oldArtist != artist || oldPlaying != playing
+
+/** Nothing playing (or a blank title): the widget says so instead of showing an empty line. */
+internal fun widgetTitle(title: String?): String = title?.takeIf { it.isNotBlank() } ?: "MUVYN"
+internal fun widgetArtist(artist: String?): String = artist?.takeIf { it.isNotBlank() } ?: "Tap to open"

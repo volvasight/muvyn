@@ -106,14 +106,11 @@ class NewPipeSource : MusicSource {
             return@withContext PageContent(shown, "", "Artist", link.thumbnailUrl ?: channel?.third, songs, albums)
         }
         val info = PlaylistInfo.getInfo(YouTube, link.url)
-        val items = info.relatedItems.toMutableList()
-        var next: Page? = info.nextPage
-        // ponytail: up to 10 pages (about 1000 songs) loaded at once; load as you scroll if huge playlists matter
-        repeat(9) {
-            if (!Page.isValid(next)) return@repeat
-            val more = PlaylistInfo.getMoreItems(YouTube, link.url, next)
-            items += more.items
-            next = more.nextPage
+        // every page until YouTube says there is no next one (a high cap only guards a runaway
+        // continuation); a page that fails is retried once, then what loaded so far is shown
+        // instead of the whole playlist failing over one bad page
+        val items = paginate(info.relatedItems, info.nextPage, { Page.isValid(it) }, MAX_PLAYLIST_PAGES, MAX_PLAYLIST_ITEMS) { page ->
+            PlaylistInfo.getMoreItems(YouTube, link.url, page).let { it.items to it.nextPage }
         }
         val (kind, name) = if (link.type == SearchType.ALBUMS) albumKind(info.name) else "Playlist" to info.name
         PageContent(
@@ -137,8 +134,10 @@ class NewPipeSource : MusicSource {
         var next: Page? = page.nextPage
         // one more page when the first is thin, so a small channel still shows more than a handful
         if (items.size < 10 && next != null && Page.isValid(next)) {
-            val more = ChannelTabInfo.getMoreItems(YouTube, tab, next)
-            items += more.items; next = more.nextPage
+            // a failed second page keeps the first instead of losing the channel entirely
+            runCatching { ChannelTabInfo.getMoreItems(YouTube, tab, next) }.getOrNull()?.let { more ->
+                items += more.items; next = more.nextPage
+            }
         }
         val songs = items.toSongs(MAX_VIDEO_SECONDS).distinctBy { it.id }
             .map { if (it.artistUrl == null) it.copy(artistUrl = url) else it }
@@ -225,6 +224,9 @@ class NewPipeSource : MusicSource {
     private companion object {
         const val FALLBACK_TTL_MS = 5 * 60 * 60 * 1000L
         const val MAX_SEARCH_SESSIONS = 20
+        /** Pages/items a playlist or album page will load: far past any real playlist, only a runaway guard. */
+        const val MAX_PLAYLIST_PAGES = 50
+        const val MAX_PLAYLIST_ITEMS = 10_000
     }
 }
 
@@ -303,4 +305,35 @@ fun songVersionOf(video: Song, results: List<Song>): Song? {
         r.id != video.id && com.volvasight.muvyn.data.LyricsSource.nearlySameTitle(com.volvasight.muvyn.data.titleForLyrics(r.title, r.artist), name) &&
             words(r.artist).any { it in ours } && r.durationSec in (video.durationSec - 120)..(video.durationSec + 5)
     }
+}
+
+/**
+ * [first] plus every following page [fetch] can reach from [firstNext], until there is no valid next
+ * page, [maxPages] pages were fetched, or [maxItems] items are held. A page that fails is retried
+ * once; if it fails again, what loaded so far is returned (partial results) rather than failing the
+ * whole list — there is no token for the page after a failed one, so it cannot be skipped. A next
+ * token already seen, or three empty pages in a row, ends the walk instead of looping.
+ */
+internal fun <T, P> paginate(
+    first: List<T>, firstNext: P?, isValid: (P?) -> Boolean, maxPages: Int, maxItems: Int,
+    fetch: (P) -> Pair<List<T>, P?>,
+): List<T> {
+    val items = first.toMutableList()
+    var next = firstNext
+    val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<P, Boolean>())
+    var pages = 0
+    var emptyInARow = 0
+    while (pages < maxPages && items.size < maxItems && next != null && isValid(next) && seen.add(next)) {
+        val page = next ?: break
+        val more = try {
+            fetch(page)
+        } catch (_: Exception) {
+            try { fetch(page) } catch (_: Exception) { break }
+        }
+        pages++
+        if (more.first.isEmpty()) { if (++emptyInARow >= 3) break } else emptyInARow = 0
+        items += more.first
+        next = more.second
+    }
+    return if (items.size > maxItems) items.take(maxItems) else items
 }

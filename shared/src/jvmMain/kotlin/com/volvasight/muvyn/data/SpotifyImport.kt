@@ -25,7 +25,7 @@ object SpotifyImport {
 
     suspend fun fetch(client: OkHttpClient, id: String): SpotifyPlaylist = withContext(Dispatchers.IO) {
         val req = Request.Builder().url("https://open.spotify.com/embed/playlist/$id").header("User-Agent", "Mozilla/5.0").build()
-        val html = client.newCall(req).execute().use { if (!it.isSuccessful) error("Spotify said ${it.code}"); it.body!!.string() }
+        val html = client.newCall(req).execute().use { if (!it.isSuccessful) error("Spotify said ${it.code}"); it.body!!.stringCapped(HttpCaps.PAGE_BYTES, "Spotify") }
         val first = parse(html)
         if (first.tracks.size < EMBED_LIMIT) return@withContext first
         val more = runCatching { fetchRest(client, id, token(html), first.tracks.size) }.getOrDefault(emptyList())
@@ -50,11 +50,11 @@ object SpotifyImport {
                 .addQueryParameter("extensions", extensions).build()
             val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").header("Authorization", "Bearer $token")
                 .header("App-platform", "WebPlayer").header("Accept", "application/json").build()
-            val body = client.newCall(req).execute().use { if (!it.isSuccessful) error("Spotify said ${it.code}"); it.body!!.string() }
+            val body = client.newCall(req).execute().use { if (!it.isSuccessful) error("Spotify said ${it.code}"); it.body!!.stringCapped(HttpCaps.LIST_BYTES, "Spotify") }
             val (page, total) = parsePage(body)
             out += page
             offset += page.size
-            if (page.isEmpty() || offset >= total) return out
+            if (page.isEmpty() || offset >= total || out.size >= MAX_TRACKS) return out.take(MAX_TRACKS)
         }
     }
 
@@ -108,6 +108,8 @@ object SpotifyImport {
     private const val TOLERANCE_SEC = 5
     private const val EMBED_LIMIT = 100
     private const val PAGE = 100
+    /** More songs than any playlist a person made; paging stops here whatever the answer claims. */
+    private const val MAX_TRACKS = 10_000
     private const val QUERY_HASH = "19ff1327c29e99c208c86d7a9d8f1929cfdf3d3202a0ff4253c821f1901aa94d"
     private val JUNK = listOf("karaoke", "instrumental", "backing track", "sunfly")
 }

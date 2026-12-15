@@ -1,6 +1,8 @@
 package com.volvasight.muvyn.data.source
 
+import com.volvasight.muvyn.data.HttpCaps
 import com.volvasight.muvyn.data.Prefs
+import com.volvasight.muvyn.data.stringCapped
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +73,7 @@ class PlaybackSession(
         withContext(Dispatchers.IO) {
             client.newCall(req).read { r ->
                 if (!r.isSuccessful) return@read false
-                val o = JSONObject(r.body!!.string())
+                val o = JSONObject(r.body!!.stringCapped(HttpCaps.SMALL_BYTES, "the lossless server"))
                 val s = o.optString("session")
                 // not enforced: an empty pass is kept for hours like a real one, so nobody asks again at once
                 val expires = if (s.isEmpty()) now() / 1000 + NOT_ENFORCED_S else o.optLong("expires")

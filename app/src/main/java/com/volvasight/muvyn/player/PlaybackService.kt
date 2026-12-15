@@ -105,6 +105,9 @@ class PlaybackService : MediaSessionService() {
     private var levelFor: String? = null
     private val failures = FailureTracker()
     private val retries = OneRetryPerSong()
+    private val radioReconnect = RadioReconnect()
+    /** When a live station was paused, so a long pause resumes at the live edge, not the stale moment. */
+    private var radioPausedAt = 0L
     private val plays = PlayCounter()
     private val listens = ListenTracker()
     /** The next move on is the service stepping past a song that failed, not the listener skipping it. */
@@ -136,7 +139,7 @@ class PlaybackService : MediaSessionService() {
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         // saved songs play from their file and skip the cache, so they aren't stored twice; file:// goes to the file
         // reader, the music:// id of any other song goes to the cache
-        val dataSource = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, cached), SavedFileResolver(c.db.songs()))
+        val dataSource = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, cached), SavedFileResolver(c.db.songs(), c::streamLow))
         // DASH items only ever come from an add-on, and the player re-reads the playlist itself, so its parts are
         // held to the add-on limits here too, as far as they can be without knowing which add-on: https to a public
         // host, or plain http to a home-network host (that add-on's own), never https into the home network, never
@@ -257,6 +260,7 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                radioPausedAt = 0 // a new item starts where it should; the long-pause jump is for resuming the same station
                 // only when one song runs into the next (or repeats); Next and picking a song stay instant
                 fadeIn = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
                 // also fires when repeat-one starts the song again, which is a new play
@@ -287,9 +291,22 @@ class PlaybackService : MediaSessionService() {
                 fillSuggestions(player)
             }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!isRadioId(player.currentMediaItem?.mediaId)) return
+                if (!playWhenReady) radioPausedAt = android.os.SystemClock.elapsedRealtime()
+                else if (radioPausedAt > 0 && shouldJumpToLive(android.os.SystemClock.elapsedRealtime() - radioPausedAt)) {
+                    // back after a long pause: reload at the live edge, not minutes-old buffered radio
+                    // (a plain seek in a progressive stream only reaches the stale buffer)
+                    radioPausedAt = 0
+                    player.stop()
+                    player.prepare()
+                }
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) {
                     failures.onSuccess()
+                    radioReconnect.reset()
                     player.currentMediaItem?.mediaId?.let(retries::reset)
                 }
                 // the queue ran out with no song change to trigger it: nothing is playing or next, so the finished copies go in now
@@ -311,12 +328,29 @@ class PlaybackService : MediaSessionService() {
                     return
                 }
                 c.resolver.invalidate(id)
+                // a live station that dropped: reconnect at the live edge a few times before giving up on it
+                if (isRadioId(id) && player.playWhenReady && radioReconnectable(error.errorCode, generateSequence<Throwable>(error) { it.cause })) {
+                    radioReconnect.nextPauseMs()?.let { pause ->
+                        scope.launch {
+                            delay(pause)
+                            if (player.currentMediaItem?.mediaId == id && player.playWhenReady) {
+                                player.seekToDefaultPosition()
+                                player.prepare()
+                            }
+                        }
+                        return
+                    }
+                }
+                // the file behind the song is gone (a phone file deleted): no retry of the same address, move on below
+                val missing = missingFileError(error)
                 // the bytes kept for this song are cut short or mixed: forget them and the note of where they came from, and load it again once
-                if (savedCopyBroken(error) && retries.allow(id)) {
-                    c.songCache.removeResource(id)
-                    c.songCache.applyContentMetadataMutations(
-                        id, androidx.media3.datasource.cache.ContentMetadataMutations().remove(SONG_SOURCE_KEY).remove(androidx.media3.datasource.cache.ContentMetadata.KEY_CONTENT_LENGTH),
-                    )
+                if (!missing && savedCopyBroken(error) && retries.allow(id)) {
+                    for (key in listOf(id, id + LOW_SUFFIX, id + OPUS_SUFFIX, id + OPUS_SUFFIX + LOW_SUFFIX)) {
+                        c.songCache.removeResource(key)
+                        c.songCache.applyContentMetadataMutations(
+                            key, androidx.media3.datasource.cache.ContentMetadataMutations().remove(SONG_SOURCE_KEY).remove(androidx.media3.datasource.cache.ContentMetadata.KEY_CONTENT_LENGTH),
+                        )
+                    }
                     player.prepare()
                     return
                 }
@@ -414,7 +448,11 @@ class PlaybackService : MediaSessionService() {
                         player.shuffleModeEnabled = last.shuffle
                         player.repeatMode = last.repeatMode
                         com.google.common.util.concurrent.Futures.immediateFuture(
-                            MediaSession.MediaItemsWithStartPosition(last.songs.map { it.toMediaItem() }, last.index, last.positionMs),
+                            // a live station starts at the live edge, never at the position it stopped at last time
+                            MediaSession.MediaItemsWithStartPosition(
+                                last.songs.map { it.toMediaItem() }, last.index,
+                                if (isRadioId(last.songs.getOrNull(last.index)?.id)) 0L else last.positionMs,
+                            ),
                         )
                     } ?: com.google.common.util.concurrent.Futures.immediateFailedFuture(UnsupportedOperationException("nothing played yet"))
             })
@@ -423,8 +461,16 @@ class PlaybackService : MediaSessionService() {
         var coverFor: String? = null
         player.addListener(object : Player.Listener {
             override fun onEvents(p: Player, events: Player.Events) {
-                if (!events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_METADATA_CHANGED)) return
-                val item = p.currentMediaItem ?: return
+                if (!events.containsAny(
+                        Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_METADATA_CHANGED,
+                        Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_TIMELINE_CHANGED,
+                    )
+                ) return
+                val item = p.currentMediaItem ?: run {
+                    coverFor = null
+                    Widget.show(this@PlaybackService, null, "", "", false) // queue emptied: no stale song left on the widget
+                    return
+                }
                 val m = p.mediaMetadata
                 Widget.show(this@PlaybackService, item.mediaId, m.title?.toString().orEmpty(), m.artist?.toString().orEmpty(), p.isPlaying)
                 if (coverFor == item.mediaId) return
@@ -518,19 +564,35 @@ class PlaybackService : MediaSessionService() {
         )
     }
 
-    private fun appendSimilarIfNeeded(player: ExoPlayer) {
+    private fun appendSimilarIfNeeded(player: ExoPlayer, again: Boolean = false) {
         val size = player.mediaItemCount
         if (size == 0) return
         val lastId = player.getMediaItemAt(size - 1).mediaId
         if (isRadioId(lastId)) return
         if (!shouldAppend(player.currentMediaItemIndex, size, player.repeatMode, appendedFor, lastId)) return
         appendedFor = lastId
+        // the seed and the queue it belongs to, taken now: the lookup takes a while, and its answer must
+        // only ever land on this queue, never on whatever the listener picked meanwhile
+        val seed = player.getMediaItemAt(size - 1).toSong()
+        val queueIds = (0 until size).map { player.getMediaItemAt(it).mediaId }
         val c = (application as MusicApp).container
         scope.launch {
-            val similar = try { c.source.related(player.getMediaItemAt(size - 1).toSong()) } catch (_: Exception) { return@launch }
-            val queued = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
-            similar.filter { it.id !in queued }.take(20).forEach { c.db.songs().upsert(it.toEntity()) }
-            player.addMediaItems(similar.filter { it.id !in queued }.take(20).map { it.toMediaItem() })
+            val similar = relatedWithRetry { c.source.related(seed) }
+            if (similar == null) {
+                // every try failed: forget the mark, so the next song change or repeat change asks again
+                if (appendedFor == lastId) appendedFor = null
+                return@launch
+            }
+            val nowIds = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+            if (nowIds != queueIds) {
+                if (appendedFor == lastId) appendedFor = null
+                if (!again) appendSimilarIfNeeded(player, again = true) // the new queue's own tail may want its similar songs
+                return@launch
+            }
+            val queued = queueIds.toSet()
+            val fresh = similar.filter { it.id !in queued }.distinctBy { it.id }.take(20)
+            fresh.forEach { c.db.songs().upsert(it.toEntity()) }
+            player.addMediaItems(fresh.map { it.toMediaItem() })
         }
     }
 
@@ -651,13 +713,14 @@ class PlaybackService : MediaSessionService() {
         if (lastTip >= 8 || ahead.size - lastTip - 1 < 3) return
         filling = true
         val seeds = (listOf(player.currentMediaItemIndex) + ahead.drop(lastTip + 1).take(2)).map { player.getMediaItemAt(it).toSong() }
+        // the queue these seeds belong to: suggestions for it must not land on a queue picked meanwhile
+        val queueIds = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
         val c = (application as MusicApp).container
         scope.launch {
             try {
-                val found = seeds.flatMap { s ->
-                    try { c.source.related(s) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
-                }
+                val found = seeds.flatMap { s -> relatedWithRetry { c.source.related(s) }.orEmpty() }
                 if (!smart || !player.shuffleModeEnabled) return@launch
+                if ((0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId } != queueIds) return@launch
                 // read again after the wait: the queue may have moved on
                 val order = player.order()
                 val next = player.order(player.currentMediaItemIndex).drop(1)
@@ -725,6 +788,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        Widget.setPlaying(this, false) // the service is gone: the widget must not keep showing a pause button
         (application as MusicApp).container.listenLog.write(listens.moved(null, byListener = false))
         scope.cancel()
         join?.release()

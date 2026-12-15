@@ -124,7 +124,7 @@ fun LookSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
     val accent by s.accent.collectAsStateWithLifecycle()
     val accentColor by s.accentColor.collectAsStateWithLifecycle()
     val userName by s.name.collectAsStateWithLifecycle()
-    var pickAccent by remember { mutableStateOf(false) }
+    var pickAccent by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var editName by remember { mutableStateOf<String?>(null) }
     val fanartKey by s.fanartKey.collectAsStateWithLifecycle()
     var editKey by remember { mutableStateOf<String?>(null) }
@@ -235,7 +235,7 @@ fun LyricsSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
 @Composable
 fun HistorySettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
     val searches by vm.recentSearches.list.collectAsStateWithLifecycle()
-    var confirm by remember { mutableStateOf(false) }
+    var confirm by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     Page("History", onBack, bottomInset) {
         Group("") {
             Item("Clear recent searches", if (searches.isEmpty()) "Nothing to clear" else "${searches.size} saved", onClick = vm::clearSearches)
@@ -253,7 +253,7 @@ fun HistorySettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) 
 
 @Composable
 fun AboutSettings(updates: com.volvasight.muvyn.data.Updates, onBack: () -> Unit, bottomInset: Dp) {
-    var showQris by remember { mutableStateOf(false) }
+    var showQris by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val update by updates.state.collectAsStateWithLifecycle()
     val checking by updates.checking.collectAsStateWithLifecycle()
     val checked by updates.lastChecked.collectAsStateWithLifecycle()
@@ -359,22 +359,44 @@ private suspend fun saveQris(context: android.content.Context) = kotlinx.corouti
     }
     if (android.os.Build.VERSION.SDK_INT >= 29) {
         val files = context.contentResolver
-        val values = android.content.ContentValues().apply {
-            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "muvyn-qris.png")
-            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
-            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_PICTURES}/MUVYN")
-            put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+        val relativePath = "${android.os.Environment.DIRECTORY_PICTURES}/MUVYN"
+        // downloading again reuses the QRIS already in Pictures/MUVYN (rewritten, so it stays the
+        // current code) instead of MediaStore minting "muvyn-qris (1).png", "(2)", … every time.
+        // RELATIVE_PATH is stored with or without a trailing slash depending on the Android version.
+        val existing = files.query(
+            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(android.provider.MediaStore.Images.Media._ID),
+            "${android.provider.MediaStore.Images.Media.DISPLAY_NAME} = ? AND " +
+                "(${android.provider.MediaStore.Images.Media.RELATIVE_PATH} = ? OR ${android.provider.MediaStore.Images.Media.RELATIVE_PATH} = ?)",
+            arrayOf("muvyn-qris.png", relativePath, "$relativePath/"),
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) android.content.ContentUris.withAppendedId(
+                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                cursor.getLong(0),
+            ) else null
         }
-        val uri = files.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("Couldn't save the QRIS")
-        try {
-            files.openOutputStream(uri)?.use { it.write(bytes) } ?: error("Couldn't save the QRIS")
-            files.update(uri, android.content.ContentValues().apply {
-                put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
-            }, null, null)
-        } catch (e: Exception) {
-            files.delete(uri, null, null)
-            throw e
+        if (existing != null) {
+            // "wt" truncates first, so the reused file holds exactly the new PNG
+            files.openOutputStream(existing, "wt")?.use { it.write(bytes) } ?: error("Couldn't save the QRIS")
+        } else {
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "muvyn-qris.png")
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, relativePath)
+                put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri = files.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: error("Couldn't save the QRIS")
+            try {
+                files.openOutputStream(uri)?.use { it.write(bytes) } ?: error("Couldn't save the QRIS")
+                files.update(uri, android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+                }, null, null)
+            } catch (e: Exception) {
+                files.delete(uri, null, null)
+                throw e
+            }
         }
     } else {
         val dir = java.io.File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "MUVYN")

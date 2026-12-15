@@ -1,0 +1,29 @@
+# Weekly dependency updates. Actions are pinned to full commit SHAs in the
+# workflows; Dependabot bumps the SHA and its "# vX" comment together.
+# A 7-day cooldown keeps a just-published (possibly compromised) release out
+# for a week; security updates are not held back by the cooldown.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      gradle-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]

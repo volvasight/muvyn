@@ -74,8 +74,15 @@ class NowPlayingViewModel(
      */
     private val lyricsOpened = MutableStateFlow(false)
 
-    /** Lyrics mode was opened: look the current song up (and, from now on, prefetch each song as it starts). */
-    fun onLyricsOpened() { lyricsOpened.value = true }
+    /**
+     * Lyrics mode was opened: look the current song up (and, from now on, prefetch each song as it starts).
+     * Opening it again asks again too — a remembered miss only lasts a little while in the source, so a
+     * song that had no lyrics (or a lookup that failed) is retried on reopen instead of never.
+     * [again] is false when the caller is about to ask every source itself (the source sheet).
+     */
+    fun onLyricsOpened(again: Boolean = true) {
+        if (lyricsOpened.value) { if (again) lyricsRetry.value++ } else lyricsOpened.value = true
+    }
 
     private val pickNow = combine(player.state.map { it.current?.id }.distinctUntilChanged(), picks) { id, all -> id?.let(all::get) }.distinctUntilChanged()
     private var lyricsFor: String? = null
@@ -111,7 +118,7 @@ class NowPlayingViewModel(
      * the one deliberate broadcast, and only because the listener opened the source sheet to compare them.
      */
     fun checkSources() {
-        onLyricsOpened() // the source sheet is only reached from inside lyrics, so this counts as opening them
+        onLyricsOpened(again = false) // the source sheet is only reached from inside lyrics, so this counts as opening them
         val song = player.state.value.current?.takeUnless { it.isLocal || it.isRadio } ?: return
         val src = lyricsSource ?: return
         checking?.cancel()
@@ -128,7 +135,7 @@ class NowPlayingViewModel(
     }
 
     /** Try again, from lyrics mode or the peek: an explicit ask, so it also counts as opening lyrics. */
-    fun retryLyrics() { onLyricsOpened(); lyricsRetry.value++ }
+    fun retryLyrics() { onLyricsOpened(again = false); lyricsRetry.value++ }
 
     /** The listener's note on the song playing now, or null. */
     val note: StateFlow<String?> = player.state.map { it.current?.id }.distinctUntilChanged()

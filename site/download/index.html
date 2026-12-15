@@ -317,7 +317,7 @@ body { background: #0c0d10; }
   function group(releases) {
     const by = new Map();
     for (const r of releases) {
-      if (r.draft) continue;
+      if (r.draft || r.prerelease) continue; /* never offer a draft or prerelease, not even as an older version */
       const v = versionOf(r.tag_name);
       if (!/^\d+(\.\d+)*$/.test(v)) continue;
       const g = by.get(v) || { v, date: r.published_at, notes: [], files: [] };
@@ -340,15 +340,11 @@ body { background: #0c0d10; }
     const you = yourOs();
     const mine = you && g.files.filter(f => f.os === you && !f.beta);
     const main = document.getElementById('main-dl');
-    if (mine && mine.length === 1) {
-      const f = mine[0];
-      main.innerHTML = `<a class="btn btn--primary" href="${f.url}" >${icon(f.os)}${L('Unduh untuk', 'Download for')} ${OS[f.os].name}</a>
-        <span class="dlh__meta">${L('Versi', 'Version')} ${g.v} · ${size(f.size)} · ${date(g.date)}</span>`;
-    } else {
-      const f = g.files.find(f => !f.beta) || g.files[0];
-      main.innerHTML = `<a class="btn btn--primary" href="${f.url}">${icon(f.os)}${L('Unduh untuk', 'Download for')} ${OS[f.os].name}</a>
-        <span class="dlh__meta">${L('Versi', 'Version')} ${g.v} · ${size(f.size)} · ${date(g.date)}</span>`;
-    }
+    const f = (mine && mine.length === 1) ? mine[0] : (g.files.find(f => !f.beta) || g.files[0]);
+    /* the main button always goes straight to the newest stable APK (releases/latest skips drafts and prereleases) */
+    const href = f.name === 'MUVYN.apk' ? `https://github.com/${REPO}/releases/latest/download/MUVYN.apk` : f.url;
+    main.innerHTML = `<a class="btn btn--primary" href="${href}">${icon(f.os)}${L('Unduh untuk', 'Download for')} ${OS[f.os].name}</a>
+      <span class="dlh__meta">${L('Versi', 'Version')} ${g.v} · ${size(f.size)} · ${date(g.date)}</span>`;
     const note = g.notes.find(n => !n.beta) || g.notes[0];
     const body = (note.body || '').replace(/\r/g, '');
     const lead = body.split('\n').find(l => l.trim() && !/^[-*#]/.test(l.trim())) || '';

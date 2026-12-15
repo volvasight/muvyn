@@ -1,5 +1,7 @@
 package com.volvasight.muvyn.data.muvynwrapped
 
+import com.volvasight.muvyn.data.HttpCaps
+import com.volvasight.muvyn.data.stringCapped
 import com.volvasight.muvyn.data.source.artistNames
 import com.volvasight.muvyn.data.source.cleanTitle
 import com.volvasight.muvyn.data.source.read
@@ -39,7 +41,7 @@ class MusicBrainz(
                     return@read if (r.code == 429 || r.code >= 500) YearResult.TryLater else YearResult.NotFound
                 }
                 val year = try {
-                    earliestYear(r.body!!.string(), title, artist)
+                    earliestYear(r.body!!.stringCapped(HttpCaps.LIST_BYTES, "MusicBrainz"), title, artist)
                 } catch (e: org.json.JSONException) {
                     return@read YearResult.TryLater
                 }

@@ -1,5 +1,8 @@
 package com.volvasight.muvyn.data.source
 
+import com.volvasight.muvyn.data.HttpCaps
+import com.volvasight.muvyn.data.stringCapped
+
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -37,7 +40,7 @@ class JioSaavnSource(
             .addQueryParameter("__call", "search.getResults").addQueryParameter("_format", "json").addQueryParameter("_marker", "0")
             .addQueryParameter("api_version", "4").addQueryParameter("ctx", "web6dot0").addQueryParameter("n", "5").addQueryParameter("p", "1")
             .addQueryParameter("q", "${searchTitle(song)} ${song.artist.removeSuffix(" - Topic")}").build()
-        val body = client.newCall(request(url.toString()).build()).read { r -> if (r.isSuccessful) r.body!!.string() else throw IOException("HTTP ${r.code}") }
+        val body = client.newCall(request(url.toString()).build()).read { r -> if (r.isSuccessful) r.body!!.stringCapped(HttpCaps.JSON_BYTES, "JioSaavn") else throw IOException("HTTP ${r.code}") }
         val hit = parseSaavnResults(body).firstOrNull { isSameSong(song, it) } ?: return null
         val link = url320(decryptMediaUrl(hit.encryptedUrl)) ?: return null
         // the 320 file's name is worked out, not given: without this a missing one fails the song on every play

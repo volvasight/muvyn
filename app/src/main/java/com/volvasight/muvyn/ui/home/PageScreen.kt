@@ -134,7 +134,7 @@ fun PageScreen(
         return
     }
     val album = link.type == SearchType.ALBUMS
-    var menu by remember { mutableStateOf(false) }
+    var menu by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // the ticked song ids; null = not picking. Not saveable: coming back to the page must not bring old ticks back
     var picked by remember { mutableStateOf<Set<String>?>(null) }
     val pick = picked

@@ -1,6 +1,11 @@
 package com.volvasight.muvyn.data.muvynwrapped
 
+import com.volvasight.muvyn.data.HttpCaps
+import com.volvasight.muvyn.data.ResponseTooLarge
 import com.volvasight.muvyn.data.isPng
+import com.volvasight.muvyn.data.readCapped
+import com.volvasight.muvyn.data.source.isPrivateOrLocalHost
+import com.volvasight.muvyn.data.stringCapped
 import com.volvasight.muvyn.data.source.read
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -92,7 +97,7 @@ class ArtistLogos(
             .addQueryParameter("language", "en").addQueryParameter("type", "item").addQueryParameter("limit", "7").addQueryParameter("format", "json").build()
         val ids = client.newCall(Request.Builder().url(search).header("User-Agent", userAgent).build()).read { r ->
             if (!r.isSuccessful) return@read null
-            val a = JSONObject(r.body!!.string()).optJSONArray("search") ?: return@read emptyList()
+            val a = JSONObject(r.body!!.stringCapped(HttpCaps.JSON_BYTES, "Wikidata")).optJSONArray("search") ?: return@read emptyList()
             (0 until a.length()).map { a.getJSONObject(it) }.filter { plain(it.optString("label")) == want }.map { it.optString("id") }.filter { it.isNotEmpty() }
         } ?: return ""
         if (ids.isEmpty()) return null
@@ -100,7 +105,7 @@ class ArtistLogos(
             .addQueryParameter("props", "claims").addQueryParameter("format", "json").build()
         return client.newCall(Request.Builder().url(get).header("User-Agent", userAgent).build()).read { r ->
             if (!r.isSuccessful) return@read ""
-            val entities = JSONObject(r.body!!.string()).optJSONObject("entities") ?: return@read null
+            val entities = JSONObject(r.body!!.stringCapped(HttpCaps.LIST_BYTES, "Wikidata")).optJSONObject("entities") ?: return@read null
             ids.firstNotNullOfOrNull { id ->
                 entities.optJSONObject(id)?.optJSONObject("claims")?.optJSONArray("P434")?.optJSONObject(0)
                     ?.optJSONObject("mainsnak")?.optJSONObject("datavalue")?.optString("value")?.ifEmpty { null }
@@ -116,7 +121,7 @@ class ArtistLogos(
         return client.newCall(Request.Builder().url(url).header("User-Agent", userAgent).build()).read { r ->
             // a refusal (403: this app blocked, 401) passes like a limit; only a plain empty answer means no match
             if (!r.isSuccessful) return@read if (r.code == 400 || r.code == 404) null else ""
-            val a = JSONObject(r.body!!.string()).optJSONArray("artists") ?: return@read null
+            val a = JSONObject(r.body!!.stringCapped(HttpCaps.JSON_BYTES, "MusicBrainz")).optJSONArray("artists") ?: return@read null
             (0 until a.length()).map { a.getJSONObject(it) }
                 .firstOrNull { it.optInt("score") >= 90 && plain(it.optString("name")) == want }?.optString("id")?.ifEmpty { null }
         }
@@ -131,7 +136,7 @@ class ArtistLogos(
                 r.code == 404 -> Answer.None
                 !r.isSuccessful -> Answer.Later
                 else -> {
-                    val o = JSONObject(r.body!!.string())
+                    val o = JSONObject(r.body!!.stringCapped(HttpCaps.JSON_BYTES, "fanart.tv"))
                     fun best(name: String) = o.optJSONArray(name)?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
                         ?.maxByOrNull { it.optString("likes").toIntOrNull() ?: 0 }?.optString("url")?.ifEmpty { null }
                     (best("hdmusiclogo") ?: best("musiclogo"))?.let { Answer.Logo(it) } ?: Answer.None
@@ -140,12 +145,18 @@ class ArtistLogos(
         }
     }
 
-    /** The address comes from fanart.tv: one that isn't a web address gives no logo. */
+    /**
+     * The address comes from fanart.tv: one that isn't an https address gives no logo (plain http only to a
+     * home-network address, which a fanart.tv answer has no business pointing at but a test server is).
+     */
     private suspend fun download(url: String): ByteArray? {
         val u = url.toHttpUrlOrNull() ?: return null
-        return client.newCall(Request.Builder().url(u).header("User-Agent", userAgent).build()).read { r ->
-            if (r.isSuccessful) r.body!!.bytes().takeIf { isPng(it.toByteString()) } else null
-        }
+        if (u.scheme != "https" && !isPrivateOrLocalHost(u.host)) return null
+        return try {
+            client.newCall(Request.Builder().url(u).header("User-Agent", userAgent).build()).read { r ->
+                if (r.isSuccessful) r.body!!.readCapped(HttpCaps.IMAGE_BYTES, "the logo").takeIf { isPng(it.toByteString()) } else null
+            }
+        } catch (_: ResponseTooLarge) { null }
     }
 
     private fun plain(name: String) = name.trim().lowercase().removeSuffix(" - topic").trim()

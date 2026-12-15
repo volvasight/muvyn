@@ -82,13 +82,29 @@ class HomeViewModel(
     val localResults: StateFlow<List<Song>> = combine(query, localSongs) { q, l -> com.volvasight.muvyn.data.localMatches(l, q) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /**
+     * Which search the screen is on. Bumped the moment the words, the tab or a submit/retry move on, so a
+     * page that was still loading for the old search is recognised as stale and dropped when it lands —
+     * even if the listener typed away and back to the same words meanwhile.
+     */
+    private var generation = 0
+
     /** Extra pages loaded for the current search, on top of the first page [baseSearch] holds. */
-    private data class More(val query: String, val type: SearchType, val page: Int, val songs: List<Song>, val pages: List<PageLink>, val hasMore: Boolean, val loading: Boolean)
+    private data class More(val generation: Int, val query: String, val type: SearchType, val page: Int, val songs: List<Song>, val pages: List<PageLink>, val hasMore: Boolean, val loading: Boolean)
     private val more = MutableStateFlow<More?>(null)
 
     // the search key / retry on the same words asks again instead of reusing kept results
     private var lastSearch: Triple<String, SearchType, Int>? = null
-    private val baseSearch: StateFlow<SearchState> = combine(query.debounce(400), type, retryTick) { q, t, tick -> Triple(q.trim(), t, tick) }
+
+    /**
+     * What to search for, and when: typing waits for a pause, but switching tab or pressing the search
+     * key searches at once with the words in the box *now* — never the last debounced words, which may
+     * be half a query behind. Equal requests are conflated, so the debounce landing after a tab switch
+     * to the same words does not search twice.
+     */
+    private val requests = MutableStateFlow(Triple("", SearchType.SONGS, 0))
+
+    private val baseSearch: StateFlow<SearchState> = requests
         .flatMapLatest { (q, t, tick) ->
             flow {
                 // nothing searchable (empty, spaces, only symbols): no request and no error
@@ -110,7 +126,7 @@ class HomeViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, SearchState.Idle)
 
     val search: StateFlow<SearchState> = combine(baseSearch, more) { base, extra ->
-        if (base is SearchState.Results && extra != null && extra.query == base.query && extra.type == base.type) {
+        if (base is SearchState.Results && extra != null && extra.generation == generation && extra.query == base.query && extra.type == base.type) {
             base.copy(
                 songs = (base.songs + extra.songs).distinctBy { it.id },
                 pages = (base.pages + extra.pages).distinctBy { it.url },
@@ -123,25 +139,40 @@ class HomeViewModel(
     fun loadMore() {
         val current = search.value as? SearchState.Results ?: return
         if (!current.hasMore || current.loadingMore) return
-        val page = (more.value?.takeIf { it.query == current.query && it.type == current.type }?.page ?: 0) + 1
-        more.value = More(current.query, current.type, page, current.songs, current.pages, hasMore = true, loading = true)
+        val gen = generation
+        val page = (more.value?.takeIf { it.generation == gen && it.query == current.query && it.type == current.type }?.page ?: 0) + 1
+        more.value = More(gen, current.query, current.type, page, current.songs, current.pages, hasMore = true, loading = true)
         viewModelScope.launch {
             try {
                 val found = source.searchPage(current.query, current.type, page)
-                // the words or tab may have moved on while loading; stale pages are dropped
-                if (more.value?.let { it.query == current.query && it.type == current.type && it.page == page } == true) {
-                    more.value = More(current.query, current.type, page, found.songs, found.pages, found.hasMore, loading = false)
+                // the words or tab may have moved on while loading; a stale page is dropped, not merged
+                if (gen == generation && more.value?.let { it.generation == gen && it.query == current.query && it.type == current.type && it.page == page } == true) {
+                    more.value = More(gen, current.query, current.type, page, found.songs, found.pages, found.hasMore, loading = false)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // keep what is shown and let scrolling (or the button) try the same page again
-                more.value = More(current.query, current.type, page - 1, current.songs, current.pages, hasMore = true, loading = false)
+                // keep what is shown and let scrolling (or the button) try the same page again;
+                // a stale failure must not overwrite the search that replaced it
+                if (gen == generation) {
+                    more.value = More(gen, current.query, current.type, page - 1, current.songs, current.pages, hasMore = true, loading = false)
+                }
             }
         }
     }
 
     init {
+        // typing: search after a pause, with the tab and tick as they stand then
+        viewModelScope.launch {
+            query.debounce(400).collect { q -> requests.value = Triple(q.trim(), type.value, retryTick.value) }
+        }
+        // tab switch / submit / retry: search now, with the latest words in the box (see [requests]).
+        // Its first emission is the starting state, equal to what [requests] already holds.
+        viewModelScope.launch {
+            combine(type, retryTick) { t, tick -> t to tick }.collect { (t, tick) ->
+                requests.value = Triple(query.value.trim(), t, tick)
+            }
+        }
         // the top songs once the results have settled (not on every pause while typing)
         viewModelScope.launch {
             search.collectLatest { s -> if (s is SearchState.Results && s.songs.isNotEmpty()) { delay(WARM_AFTER_MS); warm(s.songs.take(WARM_COUNT)) } }
@@ -160,8 +191,20 @@ class HomeViewModel(
     val savedIds: StateFlow<Set<String>> = saved.map { list -> list.map { it.id }.toSet() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
-    fun onQueryChanged(text: String) { query.value = text }
-    fun retry() { retryTick.value++ }
+    fun onQueryChanged(text: String) {
+        if (text == query.value) return
+        generation++
+        query.value = text
+    }
+
+    /** A tab switch is a new search at once, with the words in the box now. */
+    fun onTypeChanged(t: SearchType) {
+        if (t == type.value) return
+        generation++
+        type.value = t
+    }
+
+    fun retry() { generation++; retryTick.value++ }
 
     fun play(list: List<Song>, index: Int, from: String) = player.playList(list, index, from)
 

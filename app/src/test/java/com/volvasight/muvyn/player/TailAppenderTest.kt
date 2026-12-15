@@ -1,7 +1,10 @@
 package com.volvasight.muvyn.player
 
 import androidx.media3.common.Player
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,4 +25,14 @@ class TailAppenderTest {
     @Test fun trueNearTailWithRepeatOff() = assertTrue(shouldAppend(8, 10, off, null, "z"))
     @Test fun falseWhenAlreadyRequestedForThisTail() = assertFalse(shouldAppend(8, 10, off, "z", "z"))
     @Test fun falseOnEmptyQueue() = assertFalse(shouldAppend(0, 0, off, null, ""))
+
+    @Test fun aRelatedLookupIsRetriedOnceThenGivesUp() = runBlocking {
+        var calls = 0
+        val found = relatedWithRetry(pauseMs = 0) { calls++; if (calls < 2) error("dropped") else listOf("x") }
+        assertEquals(listOf("x"), found)
+        assertEquals(2, calls)
+        calls = 0
+        assertNull(relatedWithRetry(pauseMs = 0) { calls++; error("offline") })
+        assertEquals(2, calls) // bounded: never a retry loop
+    }
 }

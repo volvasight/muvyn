@@ -1,5 +1,8 @@
 package com.volvasight.muvyn.data.source
 
+import com.volvasight.muvyn.data.HttpCaps
+import com.volvasight.muvyn.data.ResponseTooLarge
+import com.volvasight.muvyn.data.stringCapped
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -110,22 +113,24 @@ class AddOnSource(
             return answered(ResolvedStream(url.toString(), "audio/flac", kbps, now() + LINK_LIFE_MS, addOn = addOn.key).also { seen[song.id] = Seen(now(), it) })
         } catch (e: InterruptedIOException) {
             // slow is not broken: some add-ons take 15 s a call and answer the next time
-            log("${addOn.key}: ${song.id} too slow ($e)")
+            log("${addOn.key}: ${song.id} too slow (${e.javaClass.simpleName})")
             return null
         } catch (e: IOException) {
             // unreachable or answering with errors; three songs in a row and it is left alone for a while
             if (failed.add(song.id) && failures.incrementAndGet() >= 3) { failures.set(0); failed.clear(); _status.value = AddOnStatus.NotAnswering(now() + SKIP_MS) }
-            log("${addOn.key}: ${song.id} failed ($e)")
+            log("${addOn.key}: ${song.id} failed (${e.javaClass.simpleName})")
             return null
         }
     }
 
     /** The DASH playlist at [url], when its track is FLAC in parts this can play and save; the bitrate is the playlist's own. */
     private suspend fun dash(song: Song, url: HttpUrl): ResolvedStream? {
-        val track = client.newCall(request(url).build()).read { r ->
-            if (r.code >= 500) throw IOException("HTTP ${r.code}")
-            if (r.isSuccessful) parseDash(r.body!!.string(), url.toString()) else null
-        } ?: return miss(song, "a DASH playlist this can't read")
+        val track = try {
+            client.newCall(request(url).build()).read { r ->
+                if (r.code >= 500) throw IOException("HTTP ${r.code}")
+                if (r.isSuccessful) parseDash(r.body!!.stringCapped(HttpCaps.LIST_BYTES, "the add-on"), url.toString()) else null
+            }
+        } catch (_: ResponseTooLarge) { null } ?: return miss(song, "a DASH playlist this can't read")
         if (!track.isFlac) return miss(song, "the DASH copy is ${track.codecs.ifEmpty { "of no codec said" }}, not FLAC")
         return ResolvedStream(url.toString(), DASH_MIME, (track.bandwidth / 1000).toInt(), now() + LINK_LIFE_MS, addOn = addOn.key).also { seen[song.id] = Seen(now(), it) }
     }
@@ -133,7 +138,8 @@ class AddOnSource(
     /** Null for an answer that isn't a JSON object (an error page, a Wi-Fi login page); an error code is a failure. */
     private suspend fun json(url: HttpUrl): JSONObject? = client.newCall(request(url).build()).read { r ->
         if (r.code >= 500) throw IOException("HTTP ${r.code}")
-        if (!r.isSuccessful) null else runCatching { JSONObject(r.body!!.string()) }.getOrNull()
+        // an answer too big to be the search or stream JSON asked for is no answer, like one that isn't JSON
+        if (!r.isSuccessful) null else runCatching { JSONObject(r.body!!.stringCapped(HttpCaps.LIST_BYTES, "the add-on")) }.getOrNull()
     }
 
     private fun answered(found: ResolvedStream?): ResolvedStream? {

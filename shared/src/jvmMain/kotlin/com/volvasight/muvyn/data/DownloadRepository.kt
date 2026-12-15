@@ -4,6 +4,7 @@ import com.volvasight.muvyn.data.db.SongDao
 import com.volvasight.muvyn.data.db.toEntity
 import com.volvasight.muvyn.data.source.Song
 import com.volvasight.muvyn.data.source.isLocal
+import com.volvasight.muvyn.data.source.isPrivateOrLocalHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -22,6 +23,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -81,7 +83,25 @@ class DownloadRepository(
     // downloads belong to the app, not to the screen that started them, so leaving a screen does not kill them
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    init { songsDir.listFiles { f -> f.extension == "part" }?.forEach { it.delete() } }
+    init {
+        songsDir.listFiles { f -> f.extension == "part" }?.forEach { it.delete() }
+        // whole files no saved row points at (a crash between the file landing and its row being marked, a
+        // removal cut short) are orphans in the app's own songs folder: they go, in the background. If the
+        // rows can't be read, nothing is deleted.
+        scope.launch {
+            runCatching {
+                val keep = songs.savedSongs().flatMap { listOfNotNull(it.filePath, it.thumbPath) }.map { File(it).name }.toSet()
+                for (f in orphanSongFiles(songsDir, keep)) {
+                    // a save that started (or finished) meanwhile owns its files, whatever the list above said
+                    val id = f.name.substringBeforeLast('.')
+                    if (id in jobs) continue
+                    val row = songs.get(id)
+                    if (row != null && listOfNotNull(row.filePath, row.thumbPath).any { File(it).name == f.name }) continue
+                    f.delete()
+                }
+            }
+        }
+    }
 
     fun state(songId: String): StateFlow<DownloadState> = flowFor(songId)
     private fun flowFor(id: String) = states.getOrPut(id) { MutableStateFlow(DownloadState.Idle) }
@@ -173,6 +193,8 @@ class DownloadRepository(
                         val resumed = written > 0 && r.code == 206
                         if (!resumed) written = 0
                         val total = body.contentLength().let { if (it > 0 && resumed) written + it else it }
+                        // a full phone fails cleanly here, with the reason, instead of halfway through the file
+                        if (total > 0 && !enoughSpace(songsDir.usableSpace, total - written)) throw IOException("Not enough space on this phone")
                         body.byteStream().use { input ->
                             java.io.FileOutputStream(part, resumed).use { out ->
                                 val buf = ByteArray(32 * 1024)
@@ -192,6 +214,7 @@ class DownloadRepository(
                     break
                 } catch (e: IOException) {
                     currentCoroutineContext().ensureActive() // a cancel closes the connection: that is not a drop to retry
+                    if (isNoSpace(e)) throw e // a full phone stays full: retrying only writes the same failure again
                     // a dropped connection keeps what is already on disk and asks for the rest
                     if (++tries > retries) throw e
                     delay(retryPauseMs * tries)
@@ -254,11 +277,36 @@ class DownloadRepository(
     }
 
     private fun fetchThumbnail(song: Song, url: String): File? = try {
-        client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+        // the cover's address came with the song's listing: https, or plain http only on the home network
+        val address = url.toHttpUrlOrNull()
+        if (address == null || (address.scheme != "https" && !isPrivateOrLocalHost(address.host))) null
+        else client.newCall(Request.Builder().url(address).build()).execute().use { r ->
             if (!r.isSuccessful) return null
-            File(songsDir, "${song.id}.jpg").also { f -> r.body?.byteStream()?.use { i -> f.outputStream().use { i.copyTo(it) } } }
+            val file = File(songsDir, "${song.id}.jpg")
+            val copied = r.body?.byteStream()?.use { i -> file.outputStream().use { i.copyCapped(it, HttpCaps.IMAGE_BYTES) } }
+            // a cover bigger than any cover is not kept half-written
+            if (copied == null) { file.delete(); null } else file
         }
     } catch (_: Exception) { null } // the cover is optional, the song is still saved
 
     private companion object { const val MAX_PARALLEL = 3 }
 }
+
+/** The phone is full, however the failure was worded ("No space left on device", the check above). */
+internal fun isNoSpace(e: Throwable): Boolean =
+    generateSequence(e) { it.cause }.any { t ->
+        t.message?.let { it.contains("no space", ignoreCase = true) || it.contains("not enough space", ignoreCase = true) } == true
+    }
+
+/** [needed] more bytes fit in [usable]. An unknown usable space (0 or less) never blocks a save. */
+internal fun enoughSpace(usable: Long, needed: Long): Boolean = usable <= 0 || needed <= usable
+
+/**
+ * Files in the app's own songs folder [dir] that no saved row keeps ([keep] holds file names): downloads cut
+ * short and whole songs or covers left behind by a crash. Only the shapes a save writes are ever named here,
+ * and only directly in [dir] — nothing of the listener's outside the app folder is touched.
+ */
+internal fun orphanSongFiles(dir: File, keep: Set<String>): List<File> =
+    dir.listFiles().orEmpty().filter { f ->
+        f.isFile && f.name !in keep && f.extension.lowercase() in setOf("part", "m4a", "webm", "flac", "jpg")
+    }

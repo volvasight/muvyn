@@ -1,6 +1,8 @@
 package com.volvasight.muvyn.player
 
 import com.volvasight.muvyn.R
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,5 +23,16 @@ class WidgetSizeTest {
             assertTrue("no layout for $w x $h", s != null)
             assertTrue("buttons overflow at ${s!!.w} x ${s.h}", buttonsWidth(s) <= s.w)
         }
+    }
+
+    @Test fun unchangedStateDoesNotRedrawAndBlankMeansNothingPlaying() {
+        assertFalse(widgetChanged("a", "T", "A", true, "a", "T", "A", true))
+        assertTrue(widgetChanged("a", "T", "A", true, "a", "T", "A", false)) // play/pause always lands
+        assertTrue(widgetChanged("a", "T", "A", true, "b", "T", "A", true))
+        assertTrue(widgetChanged("a", "T", "A", false, null, "", "", false))
+        assertEquals("MUVYN", widgetTitle(""))
+        assertEquals("MUVYN", widgetTitle(null))
+        assertEquals("Tap to open", widgetArtist(" "))
+        assertEquals("Hits FM", widgetTitle("Hits FM"))
     }
 }

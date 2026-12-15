@@ -1,5 +1,7 @@
 package com.volvasight.muvyn.data.source
 
+import com.volvasight.muvyn.data.HttpCaps
+import com.volvasight.muvyn.data.stringCapped
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -106,17 +108,17 @@ class MonochromeSource(
         } catch (e: IOException) {
             // asked too often (429): a short pause. Any other failure: the server is left alone for a few minutes
             downUntil = now() + if (e.message?.contains("429") == true) RATE_LIMITED_MS else DOWN_MS
-            log("${song.id}: server left alone for ${(downUntil - now()) / 1000} s after $e")
+            log("${song.id}: server left alone for ${(downUntil - now()) / 1000} s after ${e.javaClass.simpleName}")
             return null
         }
     }
 
     /** One search; a slow or failed answer is null so it is asked once more, except a refusal for asking too often and the [last] try. */
     private suspend fun searchOnce(url: String, last: Boolean = false): String? = try {
-        client.newCall(request(url).build()).read { r -> if (r.isSuccessful) r.body!!.string() else throw if (r.code == 401) Refused() else IOException("HTTP ${r.code}") }
+        client.newCall(request(url).build()).read { r -> if (r.isSuccessful) r.body!!.stringCapped(HttpCaps.JSON_BYTES, "the lossless server") else throw if (r.code == 401) Refused() else IOException("HTTP ${r.code}") }
     } catch (e: IOException) {
         if (last || e is Refused || e.message?.contains("429") == true) throw e
-        log("search failed ($e), asking once more"); null
+        log("search failed (${e.javaClass.simpleName}), asking once more"); null
     }
 
     /** Forgets the refused [pass] and gives a different one, or null. */

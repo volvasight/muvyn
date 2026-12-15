@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android's own backup (Auto Backup, Android 11 and older; newer phones use data_extraction_rules.xml).
+  Everything is carried unless listed here: the library database, the settings (app.xml, add-ons included),
+  trims and the listener's own pictures (playlist covers and logos) all come back on a new phone.
+  Left out, and why:
+  - secrets.xml: the listener's fanart.tv key, a credential; it is asked for again instead.
+  - lossless_session.xml: the lossless server's playback pass for this phone; a new check makes a new one.
+  - restore_pending.xml, better_copy.xml: work half done on this phone, meaningless on another.
+  - songs/: the saved songs themselves. They are far past the backup's size limit, and one oversized folder
+    would stop the whole backup; the library still comes back and a song is saved again from there.
+  - autoeq/: a list fetched again in a week anyway. error_log.txt: this phone's warnings.
+  - last_queue.json: where playback left off, stream links included; a new phone starts fresh.
+  - widget_cover.png, widget_blur.png: pictures the widget redraws.
+  - music.db-wal/-shm/-journal: the database's scratch files; music.db itself is carried.
+  Caches (covers, the song cache, a downloaded update) live in the cache folder and are never backed up.
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="secrets.xml"/>
+    <exclude domain="sharedpref" path="lossless_session.xml"/>
+    <exclude domain="sharedpref" path="restore_pending.xml"/>
+    <exclude domain="sharedpref" path="better_copy.xml"/>
+    <exclude domain="file" path="songs/"/>
+    <exclude domain="file" path="autoeq/"/>
+    <exclude domain="file" path="error_log.txt"/>
+    <exclude domain="file" path="last_queue.json"/>
+    <exclude domain="file" path="widget_cover.png"/>
+    <exclude domain="file" path="widget_blur.png"/>
+    <exclude domain="database" path="music.db-wal"/>
+    <exclude domain="database" path="music.db-shm"/>
+    <exclude domain="database" path="music.db-journal"/>
+</full-backup-content>

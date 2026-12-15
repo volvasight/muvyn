@@ -1,5 +1,9 @@
 package com.volvasight.muvyn.data.source
 
+import com.volvasight.muvyn.data.HttpCaps
+import com.volvasight.muvyn.data.readCapped
+import com.volvasight.muvyn.data.stringCapped
+
 import kotlinx.coroutines.delay
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -143,7 +147,7 @@ suspend fun saveDash(client: OkHttpClient, url: String, file: File, mayGo: () ->
         val client = client.guardedForAddOn(origin)
         val track = client.newCall(Request.Builder().url(url).build()).read { r ->
             if (!r.isSuccessful) throw IOException("playlist: HTTP ${r.code}")
-            parseDash(r.body!!.string(), url)
+            parseDash(r.body!!.stringCapped(HttpCaps.LIST_BYTES, "the DASH playlist"), url)
         } ?: throw IOException("a DASH playlist this can't read")
         if (!track.isFlac) throw IOException("the copy is ${track.codecs}, not FLAC")
         file.outputStream().buffered().use { out ->
@@ -165,5 +169,9 @@ suspend fun saveDash(client: OkHttpClient, url: String, file: File, mayGo: () ->
 
 private suspend fun fetchPart(client: OkHttpClient, link: String): ByteArray = client.newCall(Request.Builder().url(link).build()).read { r ->
     if (!r.isSuccessful) throw IOException("part: HTTP ${r.code}")
-    r.body!!.bytes()
+    // a part is held whole in memory (see saveDash), so it gets a memory bound, far above any real part's size;
+    // the song as a whole is not bounded, only the one piece of it kept in memory at a time
+    r.body!!.readCapped(MAX_PART_BYTES, "a DASH part")
 }
+
+private const val MAX_PART_BYTES = 64L * 1024 * 1024

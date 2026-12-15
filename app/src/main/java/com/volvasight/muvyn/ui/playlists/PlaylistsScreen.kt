@@ -58,7 +58,7 @@ import com.volvasight.muvyn.ui.components.SongRow
 @Composable
 fun PlaylistsScreen(vm: PlaylistsViewModel, importVm: ImportViewModel, onOpen: (Long) -> Unit, onSearch: (String) -> Unit, bottomInset: Dp, modifier: Modifier = Modifier, onShared: (com.volvasight.muvyn.data.ShareText.Shared) -> Unit = {}, openLink: suspend (String) -> com.volvasight.muvyn.data.ShareText.Shared? = { null }) {
     val playlists by vm.playlists.collectAsStateWithLifecycle()
-    var creating by remember { mutableStateOf(false) }
+    var creating by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val covers by vm.covers.collectAsStateWithLifecycle()
     val importing by importVm.state.collectAsStateWithLifecycle()
     val left by importVm.leftover.collectAsStateWithLifecycle()

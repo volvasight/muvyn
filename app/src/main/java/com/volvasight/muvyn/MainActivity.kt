@@ -263,11 +263,12 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     // the song and its note as the editor opened, so a song change while typing doesn't move the note
     var editNote by remember { mutableStateOf<Pair<Song, String>?>(null) }
     val sleep by c.sleepTimer.state.collectAsStateWithLifecycle()
-    var showSleep by remember { mutableStateOf(false) }
-    var showSpeed by remember { mutableStateOf(false) }
-    var showTrim by remember { mutableStateOf(false) }
-    var showAudioPath by remember { mutableStateOf(false) }
-    var showLyricsSource by remember { mutableStateOf(false) }
+    // Now playing and its sheets survive turning the phone: saveable, not plain remember
+    var showSleep by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showSpeed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showTrim by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showAudioPath by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showLyricsSource by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val speed by c.settings.speed.collectAsStateWithLifecycle()
     val lyricsShifts by c.settings.lyricsShift.collectAsStateWithLifecycle()
     val lyricsPicks by c.settings.lyricsPick.collectAsStateWithLifecycle()
@@ -278,18 +279,21 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     var menu by remember { mutableStateOf<MenuTarget?>(null) }
     var addTo by remember { mutableStateOf<Song?>(null) }
     var newFor by remember { mutableStateOf<Song?>(null) }
-    var showPlayer by remember { mutableStateOf(false) }
-    var showOutput by remember { mutableStateOf(false) }
-    var npMode by remember { mutableStateOf(com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Cover) }
+    var showPlayer by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showOutput by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // the mode by name, so it is saveable across rotation like showPlayer
+    var npModeName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Cover.name) }
+    val npMode = runCatching { com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.valueOf(npModeName) }
+        .getOrDefault(com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Cover)
     // "Pick artists for Home" on an empty Home: each tap counts up, so the screen opens fresh
-    var pickArtists by remember { mutableStateOf(0) }
-    var pickingOpen by remember { mutableStateOf(false) }
+    var pickArtists by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    var pickingOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(pickArtists) { if (pickArtists > 0) pickingOpen = true }
     var shareSong by remember { mutableStateOf<Song?>(null) }
     var sharePlaylist by remember { mutableStateOf<ShareTarget?>(null) }
     var picture by remember { mutableStateOf<ShareTarget?>(null) }
     var incoming by remember { mutableStateOf<ShareText.Shared?>(null) }
-    LaunchedEffect(showPlayer) { if (!showPlayer) npMode = com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Cover }
+    LaunchedEffect(showPlayer) { if (!showPlayer) npModeName = com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Cover.name }
     LaunchedEffect(npMode) { if (npMode == com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Lyrics) npVm.onLyricsOpened() }
     val haze = remember { HazeState() }
     val snackbar = remember { SnackbarHostState() }
@@ -553,7 +557,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                 // one handler for the whole player, added each time it opens so it is the newest and outranks the
                 // NavHost's own back handling on every tab: lyrics or the queue go back to the cover first, then Now playing closes
                 BackHandler(enabled = showPlayer) {
-                    if (npMode != com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Cover) npMode = com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Cover else showPlayer = false
+                    if (npMode != com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Cover) npModeName = com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Cover.name else showPlayer = false
                 }
                 KeepScreenOn(keepScreenOn && player.wantsPlay)
                 val radioStars by c.radioFavourites.stations.collectAsStateWithLifecycle()
@@ -568,7 +572,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     onStar = { player.current?.takeIf { it.isRadio }?.let { s -> (radioStars.firstOrNull { "radio:" + it.uuid == s.id } ?: s.toStation()).let(c.radioFavourites::toggle) } },
                     onSave = npVm::onSave, onMore = { player.current?.let { menu = MenuTarget(it, fromPlayer = true, queueIndex = player.currentIndex) } },
                     saved = saved.map { it.id }.toSet(), onPick = c.player::skipTo,
-                    lyrics = lyrics, onRetryLyrics = npVm::retryLyrics, mode = npMode, onMode = { npMode = it },
+                    lyrics = lyrics, onRetryLyrics = npVm::retryLyrics, mode = npMode, onMode = { npModeName = it.name },
                     position = position,
                     sleep = sleep, sleepLeft = c.sleepTimer::remainingMs, onSleep = { showSleep = true },
                     speedLabel = speedLabel, onSpeed = { showSpeed = true }, speed = speed,

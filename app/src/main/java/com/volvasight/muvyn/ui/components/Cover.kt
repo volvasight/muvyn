@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.volvasight.muvyn.data.HttpCaps
+import com.volvasight.muvyn.data.readCapped
 import com.volvasight.muvyn.data.source.artAt
 import com.volvasight.muvyn.ui.theme.placeholderTones
 import kotlinx.coroutines.Dispatchers
@@ -196,7 +198,7 @@ internal fun sampleFor(width: Int, large: Boolean): Int {
 private fun fetch(client: OkHttpClient, url: String, large: Boolean): android.graphics.Bitmap? =
     client.newCall(Request.Builder().url(url).build()).execute().use { r ->
         if (!r.isSuccessful) return null
-        decode(r.body?.bytes() ?: return null, large)
+        decode(r.body?.readCapped(HttpCaps.IMAGE_BYTES, "cover") ?: return null, large)
     }
 
 /** Decodes a cover, shrunk by [sampleFor] to keep memory down. */

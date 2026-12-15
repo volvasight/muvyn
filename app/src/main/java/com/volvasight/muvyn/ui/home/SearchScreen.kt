@@ -71,7 +71,7 @@ fun SearchScreen(vm: HomeViewModel, onMore: (Song) -> Unit, bottomInset: Dp, act
         text, vm::onQueryChanged, search, saved, history, local = local,
         onPlay = vm::playFromSearch, onRetry = vm::retry, onSubmit = vm::submit, onMore = onMore,
         onRemove = vm.recentSearches::remove, onClearHistory = vm.recentSearches::clear, onLoadMore = vm::loadMore,
-        modifier = modifier, bottomInset = bottomInset, type = type, onType = { vm.type.value = it }, actions = actions, onMood = onMood,
+        modifier = modifier, bottomInset = bottomInset, type = type, onType = vm::onTypeChanged, actions = actions, onMood = onMood,
     )
 }
 
@@ -193,7 +193,7 @@ private fun VideoArt(s: Song) = Box(Modifier.size(92.dp, 52.dp)) {
 @Composable
 internal fun PageRow(link: PageLink, actions: PageActions, modifier: Modifier = Modifier) {
     val artist = link.type == SearchType.ARTISTS
-    var menu by remember { mutableStateOf(false) }
+    var menu by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val by = if (link.type == SearchType.PLAYLISTS && link.by.isNotBlank()) "by ${link.by}" else link.by
     Box(modifier) {
         SongRow(

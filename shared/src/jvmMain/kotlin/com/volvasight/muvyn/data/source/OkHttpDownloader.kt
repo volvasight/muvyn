@@ -1,5 +1,8 @@
 package com.volvasight.muvyn.data.source
 
+import com.volvasight.muvyn.data.HttpCaps
+import com.volvasight.muvyn.data.stringCapped
+
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.downloader.Downloader
@@ -19,7 +22,7 @@ class OkHttpDownloader(private val client: OkHttpClient) : Downloader() {
         }
         client.newCall(b.build()).execute().use { r ->
             if (r.code == 429) throw ReCaptchaException("Rate limited", request.url())
-            return Response(r.code, r.message, r.headers.toMultimap(), r.body?.string().orEmpty(), r.request.url.toString())
+            return Response(r.code, r.message, r.headers.toMultimap(), r.body?.stringCapped(HttpCaps.PAGE_BYTES, "the page").orEmpty(), r.request.url.toString())
         }
     }
 

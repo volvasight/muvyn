@@ -84,10 +84,13 @@ class DownloadRepositoryTest {
         assertEquals(DownloadState.Idle, repo.state(testSong.id).value)
     }
 
-    @Test fun leftoverPartFilesCleanedOnStart() {
+    @Test fun leftoverPartFilesCleanedOnStart() = runBlocking {
         val songs = File(dir, "songs").apply { mkdirs() }
         File(songs, "old.part").writeText("half")
-        File(songs, "keep.m4a").writeText("whole")
+        val keep = File(songs, "keep.m4a").apply { writeText("whole") }
+        // a whole file a saved row points at is kept; unreferenced ones are orphans (see orphanSongFiles)
+        db.songs().upsert(Song("keep", "Keep", "Artist", 200, null).toEntity())
+        db.songs().markSaved("keep", keep.absolutePath, null, 5)
         DownloadRepository(dir, OkHttpClient(), StreamResolver(source) { 1_000L }, db.songs())
         assertEquals(listOf("keep.m4a"), songs.listFiles()!!.map { it.name })
     }
@@ -331,5 +334,28 @@ class DownloadRepositoryTest {
         normal.retry(testSong)
         withContext(Dispatchers.Default) { withTimeout(5_000) { normal.state(testSong.id).first { it == DownloadState.Saved } } }
         assertEquals(listOf<String?>("saavn", "saavn"), prefers)
+    }
+
+    @Test fun orphansAreOnlyUnkeptSaveFilesInTheSongsFolder() {
+        val songs = File(dir, "elsewhere").apply { mkdirs() } // not the repository's folder: its start-up cleanup must not race this
+        val kept = File(songs, "keep.m4a").apply { writeText("x") }
+        val cover = File(songs, "keep.jpg").apply { writeText("x") }
+        val orphan = File(songs, "gone.flac").apply { writeText("x") }
+        val part = File(songs, "half.part").apply { writeText("x") }
+        val other = File(songs, "notes.txt").apply { writeText("x") }
+        val sub = File(songs, "sub").apply { mkdirs() }
+        File(sub, "nested.m4a").writeText("x")
+        val found = orphanSongFiles(songs, setOf(kept.name, cover.name))
+        assertEquals(setOf(orphan.name, part.name), found.map { it.name }.toSet())
+        assertTrue(other.exists()) // not a shape a save writes: left alone
+    }
+
+    @Test fun aFullPhoneIsToldApartFromADroppedConnection() {
+        assertTrue(isNoSpace(java.io.IOException("No space left on device")))
+        assertTrue(isNoSpace(java.io.IOException("Not enough space on this phone")))
+        assertFalse(isNoSpace(java.io.IOException("Connection reset")))
+        assertFalse(enoughSpace(1_000, 2_000))
+        assertTrue(enoughSpace(2_000, 2_000))
+        assertTrue(enoughSpace(0, 2_000)) // unknown usable space never blocks a save
     }
 }
