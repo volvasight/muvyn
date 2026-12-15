@@ -592,9 +592,9 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                             val link = page?.link
                             // only the song's own channel is kept on the song, so the next tap is instant;
                             // a page guessed by name opens once and is never stored as artistUrl
-                            if (page != null && page.fromOwnChannel && song.artistUrl.isNullOrBlank() && known.isNullOrBlank() && !song.isLocal && !song.isRadio) {
+                            if (page != null && link != null && page.fromOwnChannel && song.artistUrl.isNullOrBlank() && known.isNullOrBlank() && !song.isLocal && !song.isRadio) {
                                 // copy the stored row when there is one, so saved/file fields are not wiped by the upsert
-                                runCatching { c.db.songs().upsert(row?.copy(artistUrl = link!!.url, artist = link.name.ifBlank { song.artist }) ?: song.copy(artistUrl = link.url, artist = link.name.ifBlank { song.artist }).toEntity()) }
+                                runCatching { c.db.songs().upsert(row?.copy(artistUrl = link.url, artist = link.name.ifBlank { song.artist }) ?: song.copy(artistUrl = link.url, artist = link.name.ifBlank { song.artist }).toEntity()) }
                             }
                             if (link != null) { showPlayer = false; nav.navigate(Routes.page(link)) }
                             else snackbar.showSnackbar("Couldn't open ${song.artist}. Check your connection, then try again.")
