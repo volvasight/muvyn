@@ -47,6 +47,7 @@ class SongDataSourceTest {
         assertEquals(file.absolutePath, out.uri.path)
         assertEquals(0, source.resolveCalls)
         file.delete()
+        Unit
     }
 
     @Test fun unsavedSongUsesResolvedStreamUrl() = runBlocking {
@@ -62,6 +63,7 @@ class SongDataSourceTest {
         db.songs().markSaved(testSong.id, file.absolutePath, null, 5)
         assertEquals(file.absolutePath, saved.resolveDataSpec(spec()).uri.path)
         file.delete()
+        Unit
     }
 
     @Test fun dataSaverLoadsUnderItsOwnCacheKey() {

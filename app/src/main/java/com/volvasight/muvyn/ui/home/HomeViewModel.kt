@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -169,7 +170,7 @@ class HomeViewModel(
         // tab switch / submit / retry: search now, with the latest words in the box (see [requests]).
         // Its first emission is the starting state, equal to what [requests] already holds.
         viewModelScope.launch {
-            combine(type, retryTick) { t, tick -> t to tick }.collect { (t, tick) ->
+            combine(type, retryTick) { t, tick -> t to tick }.drop(1).collect { (t, tick) ->
                 requests.value = Triple(query.value.trim(), t, tick)
             }
         }

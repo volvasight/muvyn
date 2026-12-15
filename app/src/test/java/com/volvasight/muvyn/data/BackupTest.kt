@@ -543,7 +543,7 @@ class BackupTest {
 
     @Test fun anEntryOverTheLimitIsRefusedThoughItIsValid() {
         val pad = "x".repeat(MAX_JSON_BYTES)
-        assertTrue(refused(zipOf("backup.json", """{"format":1,"pad":"$pad"}""")).contains("isn't a MUVYN backup"))
+        assertTrue(refused(zipOf("backup.json", """{"format":1,"pad":"$pad"}""")).contains("Nothing was changed"))
         assertEquals(1, readBackup(ByteArrayInputStream(zipOf("backup.json", """{"format":1,"pad":"x","songs":[{"id":"a"}]}"""))).songs.size)
     }
 

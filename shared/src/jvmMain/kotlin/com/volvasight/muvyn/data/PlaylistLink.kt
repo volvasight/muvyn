@@ -60,7 +60,7 @@ object PlaylistLink {
             url.username.isEmpty() && url.password.isEmpty() &&
             url.encodedPath == "/" && url.query == null && url.fragment == null &&
             host !in placeholderHosts &&
-            !host.endsWith(".example") && !host.endsWith(".example.com") &&
+            !host.endsWith(".example") && !host.endsWith(".example.com") && !host.endsWith(".example.org") && !host.endsWith(".example.net") &&
             !host.endsWith(".invalid") && !host.endsWith(".test") &&
             "placeholder" !in host
     }
