@@ -346,12 +346,16 @@ private fun QrisDialog(onClose: () -> Unit) {
 }
 
 /**
- * Copies the bundled QRIS PNG (raw bytes, so the code stays exact) to Pictures/MUVYN as muvyn-qris.png.
+ * Saves the bundled QRIS (decoded and re-encoded as PNG, lossless so the code stays exact) to Pictures/MUVYN.
  * Android 10+ goes through MediaStore with no permission; older Android writes to the app's own external
  * Pictures folder (also no permission) and asks the media scanner to index it for the gallery.
  */
 private suspend fun saveQris(context: android.content.Context) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-    val bytes = context.resources.openRawResource(R.drawable.qris_support).use { it.readBytes() }
+    val bitmap = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.qris_support)
+        ?: error("Couldn't save the QRIS")
+    val bytes = java.io.ByteArrayOutputStream().use { out ->
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out); out.toByteArray()
+    }
     if (android.os.Build.VERSION.SDK_INT >= 29) {
         val files = context.contentResolver
         val values = android.content.ContentValues().apply {
