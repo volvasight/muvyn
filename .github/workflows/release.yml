@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   release:
@@ -59,3 +60,11 @@ jobs:
             gh release upload "$tag" MUVYN.apk SHA256SUMS.txt --clobber
             gh release edit "$tag" "${notes_args[@]}"
           }
+
+      # A release published with GITHUB_TOKEN does not fire the site workflow's
+      # `release` trigger, so ask for the site deploy explicitly. workflow_dispatch
+      # is the documented exception that GITHUB_TOKEN may start.
+      - name: Refresh the site download page
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml --ref main
