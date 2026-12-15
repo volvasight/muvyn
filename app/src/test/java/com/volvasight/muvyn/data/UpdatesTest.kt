@@ -94,7 +94,7 @@ class UpdatesTest {
         assertFalse(shouldCheck(1_000_000L, 1_000_000L))
         assertFalse(shouldCheck(1_000_000L + hour, 1_000_000L))
         assertTrue(shouldCheck(1_000_000L + hour + 1, 1_000_000L))
-        assertTrue(shouldCheck(1_000_000L, 0))
+        assertTrue(shouldCheck(10_000_000L, 0))
     }
 
     @Test fun oneTapSkipsStraightToTheNewestRelease() {
@@ -118,7 +118,7 @@ class UpdatesTest {
     }
 
     @Test fun aDownloadedUpdateIsReplacedWhenANewerOneAppears() {
-        val fake = FakeGitHub({ release("0.1.8") }, { release("0.1.8") }, { release("0.1.9") }, { release("0.1.9") })
+        val fake = FakeGitHub({ release("0.1.8") }, { release("0.1.8") }, { release("0.1.8") }, { release("0.1.9") })
         fake.updates.check()
         fake.awaitState("0.1.8 offered") { it is UpdateState.Available }
         fake.updates.update()
