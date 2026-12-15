@@ -38,8 +38,11 @@ import kotlinx.coroutines.flow.stateIn
 sealed interface SearchState {
     data object Idle : SearchState
     data object Loading : SearchState
-    /** [songs] for Songs and Music videos, [pages] for the other types. */
-    data class Results(val songs: List<Song>, val pages: List<PageLink> = emptyList(), val type: SearchType = SearchType.SONGS, val query: String = "") : SearchState
+    /** [songs] for Songs and Music videos, [pages] for the other types. [hasMore]: another page can be loaded. */
+    data class Results(
+        val songs: List<Song>, val pages: List<PageLink> = emptyList(), val type: SearchType = SearchType.SONGS,
+        val query: String = "", val hasMore: Boolean = false, val loadingMore: Boolean = false,
+    ) : SearchState
     data class Error(val query: String, val type: SearchType = SearchType.SONGS) : SearchState
 }
 
@@ -79,18 +82,24 @@ class HomeViewModel(
     val localResults: StateFlow<List<Song>> = combine(query, localSongs) { q, l -> com.volvasight.muvyn.data.localMatches(l, q) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val search: StateFlow<SearchState> = combine(query.debounce(400), type, retryTick) { q, t, _ -> q.trim() to t }
-        .flatMapLatest { (q, t) ->
+    /** Extra pages loaded for the current search, on top of the first page [baseSearch] holds. */
+    private data class More(val query: String, val type: SearchType, val page: Int, val songs: List<Song>, val pages: List<PageLink>, val hasMore: Boolean, val loading: Boolean)
+    private val more = MutableStateFlow<More?>(null)
+
+    // the search key / retry on the same words asks again instead of reusing kept results
+    private var lastSearch: Triple<String, SearchType, Int>? = null
+    private val baseSearch: StateFlow<SearchState> = combine(query.debounce(400), type, retryTick) { q, t, tick -> Triple(q.trim(), t, tick) }
+        .flatMapLatest { (q, t, tick) ->
             flow {
                 // nothing searchable (empty, spaces, only symbols): no request and no error
                 if (q.none { it.isLetterOrDigit() }) { emit(SearchState.Idle); return@flow }
+                val fresh = lastSearch?.let { it.first == q && it.second == t && it.third != tick } == true
+                lastSearch = Triple(q, t, tick)
+                if (fresh) more.value = null
                 emit(SearchState.Loading)
                 try {
-                    emit(when (t) {
-                        SearchType.SONGS -> SearchState.Results(source.search(q), query = q)
-                        SearchType.VIDEOS -> SearchState.Results(source.searchVideos(q), type = t, query = q)
-                        else -> SearchState.Results(emptyList(), source.searchPages(q, t), t, q)
-                    })
+                    val found = source.searchPage(q, t, 0, fresh)
+                    emit(SearchState.Results(found.songs, found.pages, t, q, found.hasMore))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -99,6 +108,38 @@ class HomeViewModel(
             }
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, SearchState.Idle)
+
+    val search: StateFlow<SearchState> = combine(baseSearch, more) { base, extra ->
+        if (base is SearchState.Results && extra != null && extra.query == base.query && extra.type == base.type) {
+            base.copy(
+                songs = (base.songs + extra.songs).distinctBy { it.id },
+                pages = (base.pages + extra.pages).distinctBy { it.url },
+                hasMore = extra.hasMore, loadingMore = extra.loading,
+            )
+        } else base
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, SearchState.Idle)
+
+    /** The next page of the current search, when the results are scrolled to the end. */
+    fun loadMore() {
+        val current = search.value as? SearchState.Results ?: return
+        if (!current.hasMore || current.loadingMore) return
+        val page = (more.value?.takeIf { it.query == current.query && it.type == current.type }?.page ?: 0) + 1
+        more.value = More(current.query, current.type, page, current.songs, current.pages, hasMore = true, loading = true)
+        viewModelScope.launch {
+            try {
+                val found = source.searchPage(current.query, current.type, page)
+                // the words or tab may have moved on while loading; stale pages are dropped
+                if (more.value?.let { it.query == current.query && it.type == current.type && it.page == page } == true) {
+                    more.value = More(current.query, current.type, page, found.songs, found.pages, found.hasMore, loading = false)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // keep what is shown and let scrolling (or the button) try the same page again
+                more.value = More(current.query, current.type, page - 1, current.songs, current.pages, hasMore = true, loading = false)
+            }
+        }
+    }
 
     init {
         // the top songs once the results have settled (not on every pause while typing)

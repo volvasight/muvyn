@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.volvasight.muvyn.data.FakeMusicSource
 import com.volvasight.muvyn.data.source.PageLink
+import com.volvasight.muvyn.data.source.SearchResultsPage
 import com.volvasight.muvyn.data.source.SearchType
 import com.volvasight.muvyn.data.db.AppDatabase
 import com.volvasight.muvyn.data.source.Song
@@ -107,6 +108,28 @@ class HomeViewModelTest {
         "yel".forEach { vm.onQueryChanged(vm.currentQuery + it); advanceTimeBy(100) }
         advanceTimeBy(1_000); advanceUntilIdle()
         assertEquals(1, source.searchCalls)
+    }
+
+    @Test fun loadMoreAppendsTheNextPageWithoutDuplicates() = runTest {
+        val other = testSong.copy(id = "def", title = "Other")
+        val paged = object : com.volvasight.muvyn.data.source.MusicSource by source {
+            override suspend fun searchPage(query: String, type: SearchType, page: Int, fresh: Boolean) =
+                if (page == 0) SearchResultsPage(listOf(testSong), hasMore = true)
+                else SearchResultsPage(listOf(testSong, other), hasMore = false)
+        }
+        val vm = HomeViewModel(paged, db.history(), db.songs(), player)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.search.collect { } }
+        vm.onQueryChanged("yellow")
+        advanceTimeBy(1_000); advanceUntilIdle()
+        assertEquals(true, (vm.search.value as SearchState.Results).hasMore)
+        vm.loadMore()
+        advanceUntilIdle()
+        val results = vm.search.value as SearchState.Results
+        assertEquals(listOf(testSong, other), results.songs)
+        assertEquals(false, results.hasMore)
+        vm.loadMore()
+        advanceUntilIdle()
+        assertEquals(listOf(testSong, other), (vm.search.value as SearchState.Results).songs)
     }
 
     @Test fun playStartsPlaybackOfTheTappedList() = runTest {

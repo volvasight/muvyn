@@ -31,6 +31,9 @@ data class PageLink(val type: SearchType, val url: String, val name: String, val
  */
 data class PageContent(val name: String, val by: String, val kind: String, val thumbnailUrl: String?, val songs: List<Song>, val albums: List<PageLink> = emptyList())
 
+/** One page of search results, cumulative up to that page, and whether another page can be loaded. */
+data class SearchResultsPage(val songs: List<Song>, val pages: List<PageLink> = emptyList(), val hasMore: Boolean = false)
+
 interface MusicSource {
     suspend fun search(query: String): List<Song>
     /** [low]: the smallest audio stream instead of the best one (data saver, low-quality saves). */
@@ -43,6 +46,17 @@ interface MusicSource {
     suspend fun searchVideos(query: String): List<Song> = emptyList()
     /** Albums, artists or playlists, for those [type]s. */
     suspend fun searchPages(query: String, type: SearchType): List<PageLink> = emptyList()
+    /**
+     * Page [page] (0-based) of a search, cumulative: page 1 holds page 0's results too, so callers just replace
+     * what they show. [fresh] drops any kept results for the query first (the search key pressed again).
+     * The default has only the first page.
+     */
+    suspend fun searchPage(query: String, type: SearchType, page: Int, fresh: Boolean = false): SearchResultsPage =
+        if (page > 0) SearchResultsPage(emptyList()) else when (type) {
+            SearchType.SONGS -> SearchResultsPage(search(query))
+            SearchType.VIDEOS -> SearchResultsPage(searchVideos(query))
+            else -> SearchResultsPage(emptyList(), searchPages(query, type))
+        }
     suspend fun page(link: PageLink): PageContent = error("can't open ${link.url}")
     /** How many of a playlist's songs can play, going by what's quick to read, to check it's worth showing. */
     suspend fun playableSongs(link: PageLink): Int = page(link).songs.size

@@ -23,8 +23,17 @@ class MusicApp : Application(), androidx.work.Configuration.Provider {
             errors.add("crash", "on ${thread.name}: ${e.stackTraceToString().take(8_000)}")
             crash?.uncaughtException(thread, e)
         }
-        NewPipe.init(OkHttpDownloader(container.client), Localization("en", "US"))
+        NewPipe.init(OkHttpDownloader(container.client), deviceLocalization())
         com.volvasight.muvyn.data.muvynwrapped.enqueueYearLookup(this)
         Thread { runCatching { com.volvasight.muvyn.ui.share.clearSharedPictures(cacheDir) } }.start()
     }
+}
+
+/** Search results in the phone's own language and region (Indonesian results for an Indonesian phone), en/US when unknown. */
+private fun deviceLocalization(): Localization {
+    val locale = java.util.Locale.getDefault()
+    // Android may still report the old ISO codes; YouTube wants the current ones
+    val language = when (val l = locale.language.lowercase()) { "in" -> "id"; "iw" -> "he"; "ji" -> "yi"; else -> l }
+    val country = locale.country.uppercase()
+    return if (language.length == 2 && country.length == 2) Localization(language, country) else Localization("en", "US")
 }

@@ -6,6 +6,7 @@ import com.volvasight.muvyn.data.source.SearchType
 import com.volvasight.muvyn.data.source.albumKind
 import com.volvasight.muvyn.data.source.from
 import com.volvasight.muvyn.data.source.linkOf
+import com.volvasight.muvyn.data.source.toSongs
 import com.volvasight.muvyn.ui.home.pageLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -36,6 +37,14 @@ class PagesTest {
     @Test fun artistLosesTopicEndingAndHasNoBy() {
         val ch = ChannelInfoItem(0, artistUrl, "Radiohead - Topic")
         assertEquals(PageLink(SearchType.ARTISTS, artistUrl, "Radiohead", "", null), linkOf(ch, SearchType.ARTISTS))
+    }
+
+    @Test fun videosKeepUpToAnHourSongsStayAtTwentyMinutes() {
+        fun video(id: String, sec: Long) = StreamInfoItem(0, "https://www.youtube.com/watch?v=$id", "V $id", StreamType.VIDEO_STREAM)
+            .apply { duration = sec; uploaderName = "Artist" }
+        val items = listOf(video("short", 200), video("long", 2_700), video("hour", 3_600), video("over", 3_601), video("live", -1))
+        assertEquals(listOf("short"), items.toSongs().map { it.id })
+        assertEquals(listOf("short", "long", "hour"), items.toSongs(3_600).map { it.id })
     }
 
     @Test fun songsAreNotPageLinks() {

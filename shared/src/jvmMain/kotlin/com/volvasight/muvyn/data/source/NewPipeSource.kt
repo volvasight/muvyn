@@ -18,12 +18,70 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 
 /** Looks up songs and audio streams on YouTube through NewPipeExtractor. Needs `NewPipe.init` first. */
 class NewPipeSource : MusicSource {
-    override suspend fun search(query: String): List<Song> = withContext(Dispatchers.IO) { find(query, SearchType.SONGS).toSongs() }
+    override suspend fun search(query: String): List<Song> = searchPage(query, SearchType.SONGS, 0).songs
 
-    override suspend fun searchVideos(query: String): List<Song> = withContext(Dispatchers.IO) { find(query, SearchType.VIDEOS).toSongs() }
+    override suspend fun searchVideos(query: String): List<Song> = searchPage(query, SearchType.VIDEOS, 0).songs
 
-    override suspend fun searchPages(query: String, type: SearchType): List<PageLink> =
-        withContext(Dispatchers.IO) { find(query, type).mapNotNull { linkOf(it, type) } }
+    override suspend fun searchPages(query: String, type: SearchType): List<PageLink> = searchPage(query, type, 0).pages
+
+    /**
+     * Kept search sessions, newest last: switching tabs or coming back to the same words reuses what was
+     * already fetched, including every extra page loaded, instead of asking YouTube again.
+     */
+    private val sessions = object : LinkedHashMap<String, SearchSession>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SearchSession>) = size > MAX_SEARCH_SESSIONS
+    }
+
+    override suspend fun searchPage(query: String, type: SearchType, page: Int, fresh: Boolean): SearchResultsPage =
+        withContext(Dispatchers.IO) {
+            val key = "$type\u0000${query.trim().lowercase()}"
+            val session = synchronized(sessions) {
+                if (fresh) sessions.remove(key)
+                sessions.getOrPut(key) { SearchSession(query.trim(), type) }
+            }
+            try {
+                synchronized(session) { session.loadUpTo(page); session.results() }
+            } catch (e: Exception) {
+                // a failed first page keeps nothing, so a retry really retries; later pages keep what loaded
+                if (!session.started) synchronized(sessions) { if (sessions[key] === session) sessions.remove(key) }
+                throw e
+            }
+        }
+
+    /** One query on one tab: its extractor, everything fetched so far, and where the next page starts. */
+    private class SearchSession(val query: String, val type: SearchType) {
+        private val extractor = YouTube.getSearchExtractor(query, listOf(filterOf(type)), "")
+        private val items = mutableListOf<InfoItem>()
+        private var next: Page? = null
+        private var pagesFetched = 0
+        var started = false
+            private set
+
+        fun loadUpTo(page: Int) {
+            if (!started) {
+                extractor.fetchPage()
+                items += extractor.initialPage.items
+                next = extractor.initialPage.nextPage
+                pagesFetched = 1
+                started = true
+            }
+            while (pagesFetched <= page && Page.isValid(next)) {
+                val more = extractor.getMoreItems(next)
+                items += more.items
+                next = more.nextPage
+                pagesFetched++
+            }
+        }
+
+        fun results(): SearchResultsPage {
+            val maxSeconds = if (type == SearchType.VIDEOS) MAX_VIDEO_SECONDS else MAX_SECONDS
+            return SearchResultsPage(
+                songs = items.toSongs(maxSeconds).distinctBy { it.id },
+                pages = items.mapNotNull { linkOf(it, type) }.distinctBy { it.url },
+                hasMore = Page.isValid(next),
+            )
+        }
+    }
 
     /**
      * An album or playlist with all its songs, or an artist. YouTube Music artists come through as "Topic" channels,
@@ -69,7 +127,7 @@ class NewPipeSource : MusicSource {
         resolveId(song, low)
     } catch (e: NoAudioException) {
         // ponytail: the swap is looked up again each time the song loads, not saved into the playlist; save it if that gets slow
-        val copy = if (song.isLocal) null else runCatching { copyOf(song, search("${song.title} ${song.artist}")) }.getOrNull()
+        val copy = if (song.isLocal) null else runCatching { copyOf(song, withContext(Dispatchers.IO) { find("${song.title} ${song.artist}", SearchType.SONGS).toSongs() }) }.getOrNull()
         if (copy == null) throw e
         runCatching { resolveId(copy, low) }.getOrElse { throw e }
     }
@@ -90,7 +148,7 @@ class NewPipeSource : MusicSource {
      */
     override suspend fun related(song: Song): List<Song> = withContext(Dispatchers.IO) {
         // a file on the phone has no YouTube id: find the song on YouTube by name and artist, then its similar songs
-        if (song.isLocal) return@withContext search("${song.title} ${song.artist}").firstOrNull()?.let { related(it) }.orEmpty()
+        if (song.isLocal) return@withContext find("${song.title} ${song.artist}", SearchType.SONGS).toSongs().firstOrNull()?.let { related(it) }.orEmpty()
         val mix = runCatching { PlaylistInfo.getInfo(YouTube, "${song.url}&list=RDAMVM${song.id}").relatedItems.toSongs() }.getOrNull()
         val found = (mix?.takeIf { it.size > 1 } ?: StreamInfo.getInfo(YouTube, song.url).relatedItems.toSongs()).filter { it.id != song.id }
         cleanSongsFor(found).filter { it.id != song.id }
@@ -123,14 +181,18 @@ class NewPipeSource : MusicSource {
 
     private companion object {
         const val FALLBACK_TTL_MS = 5 * 60 * 60 * 1000L
+        const val MAX_SEARCH_SESSIONS = 20
     }
 }
 
 private const val MAX_SECONDS = 1200L
 
-/** Found videos as songs. Drops live streams (duration -1) and anything over 20 minutes. */
-fun List<InfoItem>.toSongs(): List<Song> = filterIsInstance<StreamInfoItem>().mapNotNull { item ->
-    if (item.duration !in 1..MAX_SECONDS) return@mapNotNull null
+/** The Videos tab keeps longer uploads (live sets, full concerts); songs stay at 20 minutes. */
+private const val MAX_VIDEO_SECONDS = 3600L
+
+/** Found videos as songs. Drops live streams (duration -1) and anything over [maxSeconds]. */
+fun List<InfoItem>.toSongs(maxSeconds: Long = MAX_SECONDS): List<Song> = filterIsInstance<StreamInfoItem>().mapNotNull { item ->
+    if (item.duration !in 1..maxSeconds) return@mapNotNull null
     val id = YoutubeStreamLinkHandlerFactory.getInstance().getId(item.url)
     Song(id, item.name, item.uploaderName.orEmpty(), item.duration, item.thumbnails.maxByOrNull { it.height }?.url)
 }
