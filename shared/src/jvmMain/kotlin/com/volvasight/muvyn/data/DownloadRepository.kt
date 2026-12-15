@@ -94,7 +94,7 @@ class DownloadRepository(
                 for (f in orphanSongFiles(songsDir, keep)) {
                     // a save that started (or finished) meanwhile owns its files, whatever the list above said
                     val id = f.name.substringBeforeLast('.')
-                    if (id in jobs) continue
+                    if (jobs.containsKey(id)) continue
                     val row = songs.get(id)
                     if (row != null && listOfNotNull(row.filePath, row.thumbPath).any { File(it).name == f.name }) continue
                     f.delete()
