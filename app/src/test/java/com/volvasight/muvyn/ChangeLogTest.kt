@@ -1,7 +1,10 @@
 package com.volvasight.muvyn
 
+import com.volvasight.muvyn.data.LogEntry
+import com.volvasight.muvyn.data.logFromJson
 import com.volvasight.muvyn.data.parseReleases
 import com.volvasight.muvyn.data.plainNotes
+import com.volvasight.muvyn.data.toJson
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,4 +32,22 @@ class ChangeLogTest {
     }
 
     @Test fun emptyNotesStayEmpty() = assertEquals("", plainNotes("  \n "))
+
+    @Test fun entriesKeepTheirReleasePage() {
+        val json = """[
+            {"tag_name":"v0.1.8","body":"x","html_url":"https://github.com/volvasight/muvyn/releases/tag/v0.1.8","assets":[{"name":"muvyn.apk"}]},
+            {"tag_name":"v0.1.7","body":"y","assets":[{"name":"muvyn.apk"}]}]"""
+        val list = parseReleases(json)
+        assertEquals("https://github.com/volvasight/muvyn/releases/tag/v0.1.8", list[0].pageUrl)
+        // no link from GitHub: the page is built from the version
+        assertEquals("https://github.com/volvasight/muvyn/releases/tag/v0.1.7", list[1].pageUrl)
+        // and the kept list round-trips it
+        assertEquals(list, logFromJson(list.toJson()))
+    }
+
+    @Test fun aKeptListFromAnOlderAppStillOpens() {
+        val old = """[{"v":"0.1.6","n":"Fixes","d":"2026-12-15T08:00:00Z"}]"""
+        assertEquals(listOf(LogEntry("0.1.6", "Fixes", "2026-12-15T08:00:00Z")), logFromJson(old))
+        assertEquals("https://github.com/volvasight/muvyn/releases/tag/v0.1.6", logFromJson(old)[0].pageUrl)
+    }
 }

@@ -25,8 +25,14 @@ data class Release(val version: String, val notes: String, val apkUrl: String, v
     val headline: String get() = notes.lineSequence().map { it.trim().trimStart('#', '-', '*', ' ') }.firstOrNull { it.isNotEmpty() }.orEmpty()
 }
 
-/** One line of the change log: a version, its notes as written, and the date it came out (GitHub's ISO text, may be empty). */
-data class LogEntry(val version: String, val notes: String, val date: String)
+/**
+ * One line of the change log: a version, its notes as written, the date it came out (GitHub's ISO text, may be
+ * empty) and the release page on GitHub (empty in a list kept by an older app, see [pageUrl]).
+ */
+data class LogEntry(val version: String, val notes: String, val date: String, val url: String = "") {
+    /** Where tapping the entry goes; built from the version when GitHub's own link wasn't kept. */
+    val pageUrl: String get() = url.ifBlank { "https://github.com/volvasight/muvyn/releases/tag/v$version" }
+}
 
 /**
  * Every published phone release, newest first as GitHub sends them. The desktop app has its own releases in the same
@@ -36,7 +42,7 @@ fun parseReleases(json: String): List<LogEntry> {
     val a = org.json.JSONArray(json)
     return (0 until a.length()).map { a.getJSONObject(it) }
         .filter { !it.optBoolean("draft") && it.optString("tag_name").isNotEmpty() && it.hasApk() }
-        .map { LogEntry(tagVersion(it.optString("tag_name")), it.optString("body"), it.optString("published_at")) }
+        .map { LogEntry(tagVersion(it.optString("tag_name")), it.optString("body"), it.optString("published_at"), it.optString("html_url")) }
 }
 
 private fun JSONObject.hasApk(): Boolean {
@@ -47,10 +53,13 @@ private fun JSONObject.hasApk(): Boolean {
 /** "v1.0.0" and "android-v1.0.1" both give the bare number. */
 fun tagVersion(tag: String) = tag.removePrefix("android-").removePrefix("v")
 
-private fun List<LogEntry>.toJson() = org.json.JSONArray(map { org.json.JSONObject().put("v", it.version).put("n", it.notes).put("d", it.date) }).toString()
-private fun logFromJson(json: String): List<LogEntry> = runCatching {
+internal fun List<LogEntry>.toJson() =
+    org.json.JSONArray(map { org.json.JSONObject().put("v", it.version).put("n", it.notes).put("d", it.date).put("u", it.url) }).toString()
+
+/** The kept list; one saved before the release page was kept has no "u" and falls back in [LogEntry.pageUrl]. */
+internal fun logFromJson(json: String): List<LogEntry> = runCatching {
     val a = org.json.JSONArray(json)
-    (0 until a.length()).map { a.getJSONObject(it).let { o -> LogEntry(o.getString("v"), o.optString("n"), o.optString("d")) } }
+    (0 until a.length()).map { a.getJSONObject(it).let { o -> LogEntry(o.getString("v"), o.optString("n"), o.optString("d"), o.optString("u")) } }
 }.getOrDefault(emptyList())
 
 /** Release notes as people read them: no #, **, backticks or link addresses; list dashes become bullets. */

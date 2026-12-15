@@ -3,6 +3,7 @@ package com.volvasight.muvyn.ui.settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -393,6 +394,7 @@ fun ChangeLogSettings(updates: com.volvasight.muvyn.data.Updates, onBack: () -> 
     val failed by updates.logFailed.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(Unit) { updates.loadLog() }
     val scheme = MaterialTheme.colorScheme
+    val links = androidx.compose.ui.platform.LocalUriHandler.current
     Page("Change log", onBack, bottomInset) {
         if (failed) Text(
             if (log.isEmpty()) "Couldn't load the change log. Try again when you're online." else "Couldn't load, showing the last list.",
@@ -401,19 +403,51 @@ fun ChangeLogSettings(updates: com.volvasight.muvyn.data.Updates, onBack: () -> 
         log.forEach { e ->
             val mine = e.version == BuildConfig.VERSION_NAME
             Group("") {
-                androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                // the whole card opens that release on GitHub; the notes themselves can still be
+                // selected and copied, and a plain address in them opens on its own
+                androidx.compose.foundation.layout.Column(
+                    Modifier.fillMaxWidth()
+                        .clickable(role = Role.Button, onClickLabel = "Open the ${e.version} release page") { links.openUri(e.pageUrl) }
+                        .padding(16.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                ) {
                     androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                         Text("Version ${e.version}", style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
                         if (mine) Text("You have this", style = MaterialTheme.typography.labelMedium, color = scheme.primary)
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        Chevron()
                     }
                     logDate(e.date)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant) }
                     val notes = com.volvasight.muvyn.data.plainNotes(e.notes)
-                    if (notes.isNotEmpty()) Text(notes, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
+                    if (notes.isNotEmpty()) androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(linkedNotes(notes, scheme.primary), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
+                    }
                 }
             }
         }
     }
 }
+
+/** Release notes with any plain web address in them tappable, in the accent colour. */
+private fun linkedNotes(notes: String, linkColor: androidx.compose.ui.graphics.Color) =
+    androidx.compose.ui.text.buildAnnotatedString {
+        var at = 0
+        for (m in Regex("https?://\\S+").findAll(notes)) {
+            // a full stop or closing bracket right after an address belongs to the sentence, not the address
+            val url = m.value.trimEnd('.', ',', ')', ']', '!')
+            append(notes.substring(at, m.range.first))
+            withLink(
+                androidx.compose.ui.text.LinkAnnotation.Url(
+                    url,
+                    androidx.compose.ui.text.TextLinkStyles(
+                        androidx.compose.ui.text.SpanStyle(color = linkColor, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
+                    ),
+                ),
+            ) { append(url) }
+            at = m.range.first + url.length
+        }
+        append(notes.substring(at))
+    }
 
 /** "14 Nov 2026" from GitHub's "2026-11-14T09:12:00Z"; null when there is no date. */
 private fun logDate(iso: String): String? = runCatching {

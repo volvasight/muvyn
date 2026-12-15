@@ -12,7 +12,8 @@ spike/
 *.jks
 *.keystore
 keystore.properties
-/docs/
+/docs/*
+!/docs/release-notes/
 /design/
 /PRODUCT.md
 .kotlin/

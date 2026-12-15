@@ -47,4 +47,15 @@ jobs:
           sha256sum MUVYN.apk > SHA256SUMS.txt
           tag="${GITHUB_REF_NAME}"
           case "$tag" in v*) ;; *) tag="v0.1.0" ;; esac
-          gh release create "$tag" MUVYN.apk SHA256SUMS.txt --title "MUVYN $tag" --notes "MUVYN $tag — Move with Music. Android APK, signed release build." || gh release upload "$tag" MUVYN.apk SHA256SUMS.txt --clobber
+          # real notes live in docs/release-notes/<tag>.md (they are the app's change log);
+          # without a file for this tag the release gets the plain one-liner
+          notes_file="docs/release-notes/$tag.md"
+          if [ -f "$notes_file" ]; then
+            notes_args=(--notes-file "$notes_file")
+          else
+            notes_args=(--notes "MUVYN $tag — Move with Music. Android APK, signed release build.")
+          fi
+          gh release create "$tag" MUVYN.apk SHA256SUMS.txt --title "MUVYN $tag" "${notes_args[@]}" || {
+            gh release upload "$tag" MUVYN.apk SHA256SUMS.txt --clobber
+            gh release edit "$tag" "${notes_args[@]}"
+          }
