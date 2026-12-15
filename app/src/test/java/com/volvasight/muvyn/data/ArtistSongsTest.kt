@@ -49,9 +49,10 @@ class ArtistSongsTest {
     @Test fun aSongWithoutAChannelFallsBackToTheName() = runBlocking {
         val s = Source()
         val song = Song("aaaaaaaaaaa", "t", "KALA", 200, null)
-        assertEquals("url/KALA", s.artistPageFor(song)?.link?.url)
+        val page = s.artistPageFor(song)
+        assertEquals("url/KALA", page?.link?.url)
         // found by name only: a guess, never to be stored as the song's artistUrl
-        assertEquals(false, s.artistPageFor(song)?.fromOwnChannel)
+        assertEquals(false, page?.fromOwnChannel)
         assertEquals(1, s.lookups.get())
     }
 
@@ -72,8 +73,9 @@ class ArtistSongsTest {
             }
         }
         val song = Song("g9XtGlfPCvw", "Beautifully Unfinished", "KALA MUSIC", 200, null)
-        assertEquals("https://www.youtube.com/@KALA-dark", s.artistPageFor(song)?.link?.url)
-        assertTrue(s.artistPageFor(song)!!.fromOwnChannel)
+        val page = s.artistPageFor(song)
+        assertEquals("https://www.youtube.com/@KALA-dark", page?.link?.url)
+        assertTrue(page!!.fromOwnChannel)
         assertEquals(1, s.asked)
     }
 

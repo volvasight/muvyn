@@ -62,7 +62,7 @@ class AddOnUrlPolicyTest {
     @Test fun aRedirectToAnotherHostIsNotFollowed() = runBlocking {
         val other = MockWebServer().apply { enqueue(MockResponse().setBody("""{"tracks":[]}""")); start() }
         val server = MockWebServer().apply {
-            enqueue(MockResponse().setResponseCode(302).setHeader("Location", "http://localhost:${other.port}/search"))
+            enqueue(MockResponse().setResponseCode(302).setHeader("Location", "http://127.0.0.1:${other.port}/search"))
             start()
         }
         try {
