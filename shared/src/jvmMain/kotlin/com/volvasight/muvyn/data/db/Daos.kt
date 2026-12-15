@@ -11,13 +11,14 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 abstract class SongDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) protected abstract suspend fun insertIgnore(e: SongEntity)
-    @Query("UPDATE songs SET title = :title, artist = :artist, durationSec = :durationSec, thumbnailUrl = :thumbnailUrl WHERE id = :id")
-    protected abstract suspend fun updateMeta(id: String, title: String, artist: String, durationSec: Long, thumbnailUrl: String?)
+    // a refresh that knows no channel keeps the one already stored
+    @Query("UPDATE songs SET title = :title, artist = :artist, durationSec = :durationSec, thumbnailUrl = :thumbnailUrl, artistUrl = COALESCE(:artistUrl, artistUrl) WHERE id = :id")
+    protected abstract suspend fun updateMeta(id: String, title: String, artist: String, durationSec: Long, thumbnailUrl: String?, artistUrl: String?)
 
     /** Insert or refresh metadata. Never touches the saved columns. */
     @Transaction open suspend fun upsert(e: SongEntity) {
         insertIgnore(e)
-        updateMeta(e.id, e.title, e.artist, e.durationSec, e.thumbnailUrl)
+        updateMeta(e.id, e.title, e.artist, e.durationSec, e.thumbnailUrl, e.artistUrl)
     }
 
     @Query("SELECT * FROM songs WHERE filePath IS NOT NULL ORDER BY savedAt DESC") abstract fun observeSaved(): Flow<List<SongEntity>>

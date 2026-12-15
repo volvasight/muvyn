@@ -12,6 +12,9 @@ data class Song(
     val suggested: Boolean = false,
     /** Set only for a live radio station: the stream to play. Such a song has no length and is never counted as a listen. */
     val streamUrl: String? = null,
+    /** The artist's own channel page, when the listing that found this song carried it. Clicking the artist opens
+     *  this channel, never a same-named artist found by searching the name. Null for older or shared songs. */
+    val artistUrl: String? = null,
 ) {
     val url get() = "https://www.youtube.com/watch?v=$id"
 }

@@ -57,8 +57,11 @@ class DesktopDbTest {
 /** An older desktop file is upgraded by the steps, the way the phone's older files are. */
 class DesktopUpgradeTest {
     /** The playlist name columns came with version 9. */
-    private fun dropNameColumns(c: androidx.sqlite.SQLiteConnection) =
+    private fun dropNameColumns(c: androidx.sqlite.SQLiteConnection) {
         listOf("nameStyle", "nameLogo", "logoTint", "nameShow").forEach { col -> c.prepare("ALTER TABLE playlists DROP COLUMN $col").use { it.step() } }
+        // the artist channel column came with version 10
+        c.prepare("ALTER TABLE songs DROP COLUMN artistUrl").use { it.step() }
+    }
 
     @Test fun aFileAtVersionEightGetsTheNameColumns() = runBlocking {
         val file = java.io.File.createTempFile("music", ".db").also { it.deleteOnExit() }

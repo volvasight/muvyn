@@ -84,3 +84,11 @@ class ArtistSongs(
 /** The artist page whose name is [name], or the first result when none matches exactly. */
 suspend fun MusicSource.lookupArtist(name: String): PageLink? =
     searchPages(name, SearchType.ARTISTS).let { r -> r.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: r.firstOrNull() }
+
+/**
+ * The page for [song]'s artist. The song's own channel wins: a name search can land on a different artist who
+ * shares the name. Searching by name is only the fallback for songs that carry no channel (older, shared, local).
+ */
+suspend fun MusicSource.artistPageFor(song: Song): PageLink? =
+    song.artistUrl?.takeIf { it.isNotBlank() }?.let { PageLink(SearchType.ARTISTS, it, song.artist.removeSuffix(" - Topic"), "", null) }
+        ?: lookupArtist(song.artist)

@@ -90,9 +90,12 @@ class NewPipeSource : MusicSource {
      */
     override suspend fun page(link: PageLink): PageContent = withContext(Dispatchers.IO) {
         if (link.type == SearchType.ARTISTS) {
-            val songs = find(link.name, SearchType.SONGS).from(link.url).toSongs()
-            val albums = find(link.name, SearchType.ALBUMS).from(link.url).mapNotNull { linkOf(it, SearchType.ALBUMS) }
-            return@withContext PageContent(link.name, "", "Artist", link.thumbnailUrl, songs, albums)
+            val name = link.name.removeSuffix(" - Topic")
+            var songs = find(name, SearchType.SONGS).from(link.url).toSongs()
+            // a plain channel (not a "- Topic" one) puts out videos, not Music songs: its uploads are the page
+            if (songs.isEmpty()) songs = find(name, SearchType.VIDEOS).from(link.url).toSongs(MAX_VIDEO_SECONDS)
+            val albums = find(name, SearchType.ALBUMS).from(link.url).mapNotNull { linkOf(it, SearchType.ALBUMS) }
+            return@withContext PageContent(name, "", "Artist", link.thumbnailUrl, songs, albums)
         }
         val info = PlaylistInfo.getInfo(YouTube, link.url)
         val items = info.relatedItems.toMutableList()
@@ -194,7 +197,8 @@ private const val MAX_VIDEO_SECONDS = 3600L
 fun List<InfoItem>.toSongs(maxSeconds: Long = MAX_SECONDS): List<Song> = filterIsInstance<StreamInfoItem>().mapNotNull { item ->
     if (item.duration !in 1..maxSeconds) return@mapNotNull null
     val id = YoutubeStreamLinkHandlerFactory.getInstance().getId(item.url)
-    Song(id, item.name, item.uploaderName.orEmpty(), item.duration, item.thumbnails.maxByOrNull { it.height }?.url)
+    Song(id, item.name, item.uploaderName.orEmpty(), item.duration, item.thumbnails.maxByOrNull { it.height }?.url,
+        artistUrl = item.uploaderUrl?.takeIf { it.isNotBlank() })
 }
 
 private fun filterOf(type: SearchType) = when (type) {
@@ -217,7 +221,14 @@ fun linkOf(item: InfoItem, type: SearchType): PageLink? {
 
 /** Only what the channel at [channelUrl] put out: an artist's own songs and albums in a search for their name. */
 fun List<InfoItem>.from(channelUrl: String) = filter {
-    (it as? StreamInfoItem)?.uploaderUrl == channelUrl || (it as? PlaylistInfoItem)?.uploaderUrl == channelUrl
+    channelKey((it as? StreamInfoItem)?.uploaderUrl ?: (it as? PlaylistInfoItem)?.uploaderUrl) == channelKey(channelUrl)
+}
+
+/** The same channel can be spelled www/music.youtube.com, /channel/UC… or /@handle; compare the part that names it. */
+fun channelKey(url: String?): String? = url?.let {
+    Regex("channel/([A-Za-z0-9_-]+)").find(it)?.groupValues?.get(1)
+        ?: Regex("@([A-Za-z0-9_.-]+)").find(it)?.groupValues?.get(1)?.lowercase()
+        ?: it.trimEnd('/')
 }
 
 /** YouTube names an album page "Album – Kid A" (or Single, EP): the kind and the bare name. */

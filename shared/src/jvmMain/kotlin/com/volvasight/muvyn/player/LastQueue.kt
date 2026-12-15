@@ -14,6 +14,7 @@ data class LastQueue(
         .put("songs", JSONArray(songs.map {
             JSONObject().put("id", it.id).put("title", it.title).put("artist", it.artist).put("durationSec", it.durationSec)
                 .put("thumbnailUrl", it.thumbnailUrl ?: JSONObject.NULL).put("localThumbPath", it.localThumbPath ?: JSONObject.NULL).put("streamUrl", it.streamUrl ?: JSONObject.NULL)
+                    .put("artistUrl", it.artistUrl ?: JSONObject.NULL)
         }))
         .toString()
 
@@ -24,7 +25,8 @@ data class LastQueue(
             val a = o.getJSONArray("songs")
             val songs = (0 until a.length()).map { a.getJSONObject(it) }.map {
                 Song(it.getString("id"), it.getString("title"), it.getString("artist"), it.getLong("durationSec"),
-                    it.optStringOrNull("thumbnailUrl"), it.optStringOrNull("localThumbPath"), streamUrl = it.optStringOrNull("streamUrl"))
+                    it.optStringOrNull("thumbnailUrl"), it.optStringOrNull("localThumbPath"), streamUrl = it.optStringOrNull("streamUrl"),
+                    artistUrl = it.optStringOrNull("artistUrl"))
             }
             if (songs.isEmpty()) return null
             LastQueue(songs, o.getInt("index").coerceIn(songs.indices), o.getLong("positionMs").coerceAtLeast(0),

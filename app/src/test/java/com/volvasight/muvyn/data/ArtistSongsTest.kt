@@ -36,6 +36,23 @@ class ArtistSongsTest {
 
     private fun artists(n: Int) = (1..n).map { PickedArtist("A$it", "url/A$it", null) }
 
+    @Test fun clickingTheArtistOpensTheSongsOwnChannelNotASameNamedOne() = runBlocking {
+        val s = Source()
+        val song = Song("g9XtGlfPCvw", "t", "KALA", 200, null, artistUrl = "https://www.youtube.com/@KALA-dark")
+        assertEquals(
+            PageLink(SearchType.ARTISTS, "https://www.youtube.com/@KALA-dark", "KALA", "", null),
+            s.artistPageFor(song),
+        )
+        assertEquals(0, s.lookups.get())
+    }
+
+    @Test fun aSongWithoutAChannelFallsBackToTheName() = runBlocking {
+        val s = Source()
+        val song = Song("aaaaaaaaaaa", "t", "KALA", 200, null)
+        assertEquals("url/KALA", s.artistPageFor(song)?.url)
+        assertEquals(1, s.lookups.get())
+    }
+
     @Test fun neverMoreThanTwoRequestsAtOnceAndOnlyTheFirstSixArtists() = runBlocking {
         val s = Source()
         val got = ArtistSongs(s).load(artists(10))

@@ -120,7 +120,7 @@ import com.volvasight.muvyn.ui.saved.SavedScreen
 import com.volvasight.muvyn.data.source.isLocal
 import com.volvasight.muvyn.data.source.isRadio
 import com.volvasight.muvyn.data.source.toStation
-import com.volvasight.muvyn.data.lookupArtist
+import com.volvasight.muvyn.data.artistPageFor
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -574,9 +574,9 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     note = note, onNote = { player.current?.let { editNote = it to note.orEmpty() } },
                     onOutput = { showOutput = true }, onMove = c.player::move,
                     onOpenArtist = { song ->
-                        // the song carries no artist link, so look the page up by name (as Home does), then open it
+                        // the song's own channel if it carries one; by name only for songs without
                         scope.launch {
-                            val link = runCatching { c.source.lookupArtist(song.artist) }.getOrNull()
+                            val link = runCatching { c.source.artistPageFor(song) }.getOrNull()
                             if (link != null) { showPlayer = false; nav.navigate(Routes.page(link)) }
                             else snackbar.showSnackbar("Couldn't open ${song.artist}. Check your connection, then try again.")
                         }

@@ -19,12 +19,14 @@ data class SongEntity(
     val savedAt: Long?,
     val filePath: String?,
     val thumbPath: String?,
+    /** The artist's channel page, so clicking the artist opens the right one; null when never known. */
+    val artistUrl: String? = null,
 ) {
     val isSaved get() = filePath != null
-    fun toSong() = Song(id, title, artist, durationSec, thumbnailUrl, thumbPath)
+    fun toSong() = Song(id, title, artist, durationSec, thumbnailUrl, thumbPath, artistUrl = artistUrl)
 }
 
-fun Song.toEntity() = SongEntity(id, title, artist, durationSec, thumbnailUrl, null, null, null)
+fun Song.toEntity() = SongEntity(id, title, artist, durationSec, thumbnailUrl, null, null, null, artistUrl)
 
 @Entity(tableName = "playlists")
 data class PlaylistEntity(

@@ -78,6 +78,7 @@ fun BackupFile.encode(): String = JSONObject()
     .put("songs", JSONArray(songs.map {
         JSONObject().put("id", it.id).put("title", it.title).put("artist", it.artist).put("durationSec", it.durationSec)
             .put("thumbnailUrl", it.thumbnailUrl ?: JSONObject.NULL).put("savedAt", it.savedAt ?: JSONObject.NULL)
+            .put("artistUrl", it.artistUrl ?: JSONObject.NULL)
     }))
     .put("playlists", JSONArray(playlists.mapIndexed { i, p ->
         JSONObject().put("name", p.name).put("createdAt", p.createdAt).put("order", p.order ?: JSONObject.NULL)
@@ -146,7 +147,7 @@ fun decodeBackup(text: String, files: Map<String, ByteString> = emptyMap()): Bac
             val id = it.getString("id")
             // the id becomes a file name when the song is downloaded again
             if (id.isBlank() || '/' in id) throw BackupError(NOT_A_BACKUP)
-            SongEntity(id, it.optString("title"), it.optString("artist"), it.optLong("durationSec"), it.optStringOrNull("thumbnailUrl"), if (it.isNull("savedAt")) null else it.getLong("savedAt"), null, null)
+            SongEntity(id, it.optString("title"), it.optString("artist"), it.optLong("durationSec"), it.optStringOrNull("thumbnailUrl"), if (it.isNull("savedAt")) null else it.getLong("savedAt"), null, null, it.optStringOrNull("artistUrl"))
         },
         o.list("playlists") { p ->
             BackupPlaylist(

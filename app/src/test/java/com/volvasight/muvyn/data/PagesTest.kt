@@ -59,6 +59,18 @@ class PagesTest {
         assertEquals(listOf("Creep", "Kid A"), listOf(own, cover, tribute, kidA).from(artistUrl).map { it.name })
     }
 
+    @Test fun songsCarryTheirArtistsChannel() {
+        val item = StreamInfoItem(0, "https://www.youtube.com/watch?v=g9XtGlfPCvw", "t", StreamType.VIDEO_STREAM)
+            .apply { duration = 200; uploaderName = "KALA"; uploaderUrl = "https://www.youtube.com/@KALA-dark" }
+        assertEquals("https://www.youtube.com/@KALA-dark", listOf(item).toSongs().single().artistUrl)
+    }
+
+    @Test fun theSameChannelSpelledTwoWaysStillMatches() {
+        val own = StreamInfoItem(0, "https://music.youtube.com/watch?v=abc", "Creep", StreamType.VIDEO_STREAM)
+            .apply { uploaderUrl = "https://music.youtube.com/channel/UCr_iyUANcn9OX_yy9piYoLw" }
+        assertEquals(listOf("Creep"), listOf(own).from(artistUrl).map { it.name })
+    }
+
     @Test fun albumPageTitleSplitsIntoKindAndName() {
         assertEquals("Album" to "Kid A", albumKind("Album – Kid A"))
         assertEquals("Single" to "Creep", albumKind("Single – Creep"))
