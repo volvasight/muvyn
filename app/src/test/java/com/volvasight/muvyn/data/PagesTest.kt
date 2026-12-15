@@ -42,9 +42,9 @@ class PagesTest {
     @Test fun videosKeepUpToAnHourSongsStayAtTwentyMinutes() {
         fun video(id: String, sec: Long) = StreamInfoItem(0, "https://www.youtube.com/watch?v=$id", "V $id", StreamType.VIDEO_STREAM)
             .apply { duration = sec; uploaderName = "Artist" }
-        val items = listOf(video("short", 200), video("long", 2_700), video("hour", 3_600), video("over", 3_601), video("live", -1))
-        assertEquals(listOf("short"), items.toSongs().map { it.id })
-        assertEquals(listOf("short", "long", "hour"), items.toSongs(3_600).map { it.id })
+        val items = listOf(video("aaaaaaaaaaa", 200), video("bbbbbbbbbbb", 2_700), video("ccccccccccc", 3_600), video("ddddddddddd", 3_601), video("eeeeeeeeeee", -1))
+        assertEquals(listOf("aaaaaaaaaaa"), items.toSongs().map { it.id })
+        assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"), items.toSongs(3_600).map { it.id })
     }
 
     @Test fun songsAreNotPageLinks() {
