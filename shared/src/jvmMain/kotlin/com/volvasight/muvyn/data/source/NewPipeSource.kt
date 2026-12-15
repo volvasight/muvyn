@@ -136,7 +136,7 @@ class NewPipeSource : MusicSource {
         val items = page.relatedItems.toMutableList()
         var next: Page? = page.nextPage
         // one more page when the first is thin, so a small channel still shows more than a handful
-        if (items.size < 10 && Page.isValid(next)) {
+        if (items.size < 10 && next != null && Page.isValid(next)) {
             val more = ChannelTabInfo.getMoreItems(YouTube, tab, next)
             items += more.items; next = more.nextPage
         }
