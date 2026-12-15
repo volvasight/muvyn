@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import android.content.Context
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionError
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionCommands
@@ -79,6 +80,7 @@ internal fun controllerTier(
 }
 
 /** All a third party gets: play, pause, skip and seek, and enough reading to show the song. No queue, no custom commands. */
+@OptIn(UnstableApi::class)
 private fun transportCommands(): Player.Commands = Player.Commands.Builder()
     .add(Player.COMMAND_PLAY_PAUSE)
     .add(Player.COMMAND_PREPARE)
@@ -384,7 +386,7 @@ class PlaybackService : MediaSessionService() {
 
                 override fun onCustomCommand(s: MediaSession, controller: MediaSession.ControllerInfo, command: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
                     if (tierOf(s, controller) != ControllerTier.OWN) {
-                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED))
+                        return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
                     }
                     when (command.customAction) {
                         SMART_SHUFFLE -> {
