@@ -66,7 +66,7 @@ class NewPipeSource : MusicSource {
                 started = true
             }
             while (pagesFetched <= page && Page.isValid(next)) {
-                val more = extractor.getMoreItems(next)
+                val more = extractor.getPage(next)
                 items += more.items
                 next = more.nextPage
                 pagesFetched++
