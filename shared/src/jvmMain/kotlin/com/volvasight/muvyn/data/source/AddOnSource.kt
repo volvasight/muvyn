@@ -186,11 +186,13 @@ internal fun OkHttpClient.guardedForAddOn(base: HttpUrl): OkHttpClient {
     val resolve = dns
     return newBuilder()
         .followSslRedirects(false)
-        .dns(Dns { host ->
-            val addresses = resolve.lookup(host)
-            if (isPrivateOrLocalHost(base.host) || isPrivateOrLocalHost(host)) addresses
-            else addresses.filterNot { isPrivateOrLocalHost(it.hostAddress.orEmpty()) }
-                .ifEmpty { throw UnknownHostException("$host resolves only to a private address") }
+        .dns(object : Dns {
+            override fun lookup(hostname: String): List<java.net.InetAddress> {
+                val addresses = resolve.lookup(hostname)
+                if (isPrivateOrLocalHost(base.host) || isPrivateOrLocalHost(hostname)) return addresses
+                return addresses.filterNot { isPrivateOrLocalHost(it.hostAddress.orEmpty()) }
+                    .ifEmpty { throw UnknownHostException("$hostname resolves only to a private address") }
+            }
         })
         .addNetworkInterceptor { chain ->
             val url = chain.request().url
