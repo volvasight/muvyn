@@ -233,7 +233,7 @@ body { background: #0c0d10; }
           <p class="t-lead muted dlh__lead">Gratis, tanpa akun. Untuk HP Android.</p>
           <div class="dlh__main">
             <div id="main-dl">
-              <a class="btn btn--primary" href="https://github.com/volvasight/muvyn/releases/latest">Unduh</a>
+              <a class="btn btn--primary" href="https://github.com/volvasight/muvyn/releases/latest/download/MUVYN.apk">Unduh</a>
               <span class="dlh__meta">Memuat versi terbaru…</span>
             </div>
           </div>
@@ -339,8 +339,9 @@ body { background: #0c0d10; }
       main.innerHTML = `<a class="btn btn--primary" href="${f.url}" >${icon(f.os)}${L('Unduh untuk', 'Download for')} ${OS[f.os].name}</a>
         <span class="dlh__meta">${L('Versi', 'Version')} ${g.v} · ${size(f.size)} · ${date(g.date)}</span>`;
     } else {
-      main.innerHTML = `<a class="btn btn--primary" href="#files">${L('Pilih sistemmu', 'Pick your system')}</a>
-        <span class="dlh__meta">${L('Versi', 'Version')} ${g.v} · ${date(g.date)}</span>`;
+      const f = g.files.find(f => !f.beta) || g.files[0];
+      main.innerHTML = `<a class="btn btn--primary" href="${f.url}">${icon(f.os)}${L('Unduh untuk', 'Download for')} ${OS[f.os].name}</a>
+        <span class="dlh__meta">${L('Versi', 'Version')} ${g.v} · ${size(f.size)} · ${date(g.date)}</span>`;
     }
     const note = g.notes.find(n => !n.beta) || g.notes[0];
     const body = (note.body || '').replace(/\r/g, '');

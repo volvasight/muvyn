@@ -6,6 +6,8 @@ on:
     paths:
       - 'site/**'
       - '.github/workflows/pages.yml'
+  release:
+    types: [published, edited, deleted]
   workflow_dispatch:
 
 permissions:
