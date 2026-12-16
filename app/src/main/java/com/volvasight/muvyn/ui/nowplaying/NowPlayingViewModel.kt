@@ -161,8 +161,8 @@ class NowPlayingViewModel(
     private var chordJob: Job? = null
     /** The song the current [chords] state (or the lookup in flight) belongs to. */
     private var chordForId: String? = null
-    /** The last sheet found, by song id, so turning the toggle off and on again doesn't ask the sites twice. */
-    private var chordCache: Pair<String, ChordSheet>? = null
+    /** Sheets found this session, by song id, so toggling off/on or returning to a song doesn't ask twice. */
+    private val chordCache = mutableMapOf<String, ChordSheet>()
 
     init {
         // While the toggle is on, each new song is looked up as it starts: turning it on was the listener's
@@ -199,7 +199,7 @@ class NowPlayingViewModel(
         if (song.isRadio) { _chords.value = ChordUi.NotFound; return }
         // A file on this phone IS looked up, unlike lyrics: the toggle is an explicit ask for this song's
         // chords, the same reasoning as checkSources. Nothing is sent before the toggle is turned on.
-        val cached = chordCache?.takeIf { it.first == song.id }?.second
+        val cached = chordCache[song.id]
         if (cached != null && !force) { _chords.value = ChordUi.Ready(cached); return }
         val find = chordFinder
         if (find == null) { _chords.value = ChordUi.NotFound; return }
@@ -213,8 +213,8 @@ class NowPlayingViewModel(
             if (!chordsOn || player.state.value.current?.id != song.id) return@launch
             _chords.value = when {
                 failed -> ChordUi.Failed
-                sheet != null -> { chordCache = song.id to sheet; ChordUi.Ready(sheet) }
-                else -> { if (chordCache?.first == song.id) chordCache = null; ChordUi.NotFound }
+                sheet != null -> { chordCache[song.id] = sheet; ChordUi.Ready(sheet) }
+                else -> { chordCache.remove(song.id); ChordUi.NotFound }
             }
         }
     }
