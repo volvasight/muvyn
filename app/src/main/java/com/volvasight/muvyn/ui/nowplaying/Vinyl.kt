@@ -229,33 +229,36 @@ fun vinylGapDp(baseDp: Float, minDp: Float, layout: VinylBodyLayout): Float =
  * touching the record's bottom edge (and under the poster's taller hero) while empty space sits
  * under the tools row. Here the block moves down until its top is [VINYL_BODY_GAP_DP] clear of
  * the disc — the same top in Cover, Vinyl and Poster, whatever each block measures, the poster's
- * taller lyric preview absorbed by its gaps tightening a little more. The top itself never
- * depends on the measure — figuring it from the room the block leaves is what let the poster's
- * taller preview (and a navigation inset inside the measure) pull its title up above the other
- * layouts' and under the hero's curved edge. Instead the gaps tighten by however much the block
- * overruns the screen's bottom from that top, and only on a very short screen, where even fully
- * tightened gaps cannot keep the tools row on screen, does the title give up some of its place.
- * Working from the un-tightened body height keeps the answer stable frame to frame: re-measuring
- * with the returned reclaim gives the same layout back.
+ * taller lyric preview absorbed by its gaps tightening a little more. The top itself is figured
+ * from the tallest block any layout measures — this layout's body plus [previewExtraDp], the
+ * poster's taller lyric preview where this layout hasn't got it — never from this layout's
+ * measure alone: figuring it from the room this block leaves is what let the poster's taller
+ * preview pull its title up above the other layouts' on a short screen (the window a phone
+ * actually hands the page, system bars already taken out of it, is shorter than the display).
+ * Where even fully tightened gaps cannot hold the desired top and the tools row both, the title
+ * gives up the same amount in every layout, so switching never moves the block and the hero,
+ * capped at the title's top, never runs over the words. The gaps tighten by however much this
+ * block overruns the screen's bottom from that top. Working from the un-tightened body height
+ * keeps the answer stable frame to frame: re-measuring with the returned reclaim gives the
+ * same layout back.
  */
-fun vinylBodyLayout(widthDp: Float, heightDp: Float, bodyDp: Float, currentReclaimDp: Float): VinylBodyLayout {
+fun vinylBodyLayout(widthDp: Float, heightDp: Float, bodyDp: Float, currentReclaimDp: Float, previewExtraDp: Float = 0f): VinylBodyLayout {
     if (widthDp <= 0f || heightDp <= 0f) return VinylBodyLayout(0f, 0f)
     val geo = vinylGeometry(widthDp, heightDp)
     val discBottom = geo.center.y + geo.radius
     val desiredTop = discBottom + VINYL_BODY_GAP_DP
-    // not measured yet: the block already sits at its place, the gaps settle once it measures
-    if (bodyDp <= 0f) return VinylBodyLayout(0f, 0f, desiredTop)
-    // the body as it measures with no tightening, so the current gaps don't feed back into the answer
-    val body0 = bodyDp + currentReclaimDp.coerceIn(0f, VINYL_BODY_MAX_RECLAIM_DP)
-    // the tools row's bottom from the desired top: the block less its 20 dp bottom padding,
-    // kept 6 dp above the screen's bottom edge (a nav inset inside the measure cancels out)
-    val overrun = desiredTop + body0 - 20f - (heightDp - 6f)
+    // the body as it measures with no tightening, so the current gaps don't feed back into the
+    // answer; not measured yet, the poster's block as it usually measures stands in, so the
+    // first frame already sits where the measured ones will
+    val body0 = if (bodyDp <= 0f) 390f - previewExtraDp
+        else bodyDp + currentReclaimDp.coerceIn(0f, VINYL_BODY_MAX_RECLAIM_DP)
+    // the lowest top at which the tallest layout's tools row — the block less its 20 dp bottom
+    // padding, gaps fully tightened — still ends 6 dp above the screen's bottom edge
+    val titleTop = minOf(desiredTop, heightDp - (body0 + previewExtraDp) + 14f + VINYL_BODY_MAX_RECLAIM_DP)
+    // the tools row's bottom from that top, kept 6 dp above the screen's bottom edge
+    // (a nav inset inside the measure cancels out)
+    val overrun = titleTop + body0 - 20f - (heightDp - 6f)
     val reclaim = overrun.coerceIn(0f, VINYL_BODY_MAX_RECLAIM_DP)
-    // a very short screen cannot hold the shared top and the tools row both: the title settles
-    // as low as fully tightened gaps allow, rather than pushing the controls off the bottom
-    val titleTop = if (heightDp < 850f) {
-        minOf(desiredTop, heightDp - body0 + 14f + VINYL_BODY_MAX_RECLAIM_DP)
-    } else desiredTop
     // how far down that is from where the cover height alone puts the block, for the record
     val shown0 = minOf((heightDp - body0 - 16f).coerceAtLeast(0f), widthDp + 88f)
     val shift = (titleTop - (shown0 + 16f)).coerceAtLeast(0f)

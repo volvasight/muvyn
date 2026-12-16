@@ -159,8 +159,10 @@ class SavedTest {
         // the file is still downloading (about 600 ms), but the list already shows it
         assertEquals(listOf("abc"), vm.saved.await { it.isNotEmpty() }.map { it.id })
         assertEquals(true, downloads.state("abc").value is com.volvasight.muvyn.data.DownloadState.Downloading)
-        // let the download finish and write to the database before tearDown closes it
+        // let the download finish and write to the database before tearDown closes it: the
+        // Saved state is set after that write, so nothing is still running into the next test
         vm.saved.await { l -> l.firstOrNull()?.filePath != null }
+        downloads.state("abc").await { it == com.volvasight.muvyn.data.DownloadState.Saved }
         server.shutdown()
     }
 

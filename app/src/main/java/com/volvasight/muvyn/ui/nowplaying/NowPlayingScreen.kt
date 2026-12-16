@@ -312,7 +312,9 @@ fun NowPlayingContent(
                 // kept outside snapshot state: it must stay paired with the body measure it was figured
                 // from, and writing it must not itself recompose (the body re-measure does that)
                 val bodyReclaim = remember { floatArrayOf(0f) }
-                val bodyLayout = vinylBodyLayout(maxWidth.value, maxHeight.value, body.value, bodyReclaim[0])
+                // the poster's lyric preview is 24 dp taller than the other layouts' peek: the
+                // shared top is figured from that tallest block, so it is the same in all three
+                val bodyLayout = vinylBodyLayout(maxWidth.value, maxHeight.value, body.value, bodyReclaim[0], previewExtraDp = if (poster) 0f else 24f)
                 SideEffect { bodyReclaim[0] = bodyLayout.reclaimDp }
                 val shownUntightened = minOf((maxHeight - (body + bodyReclaim[0].dp) - 16.dp).coerceAtLeast(0.dp), maxWidth + 88.dp)
                 val titleTopDp = bodyLayout.titleTopDp
