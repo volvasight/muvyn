@@ -31,17 +31,19 @@ class SettingsTest {
         val a = com.volvasight.muvyn.data.source.AddOn("a", "https://a.example", "Box A")
         val b = com.volvasight.muvyn.data.source.AddOn("b", "https://b.example", "Box B", wifiOnly = true)
         Settings(prefs).apply {
-            assertEquals(listOf("monochrome"), losslessOrder.value)
+            assertEquals(listOf("hifi", "monochrome"), losslessOrder.value)
             addAddOn(a); addAddOn(b)
-            assertEquals(listOf("monochrome", "addon-a", "addon-b"), losslessOrder.value)
+            assertEquals(listOf("hifi", "monochrome", "addon-a", "addon-b"), losslessOrder.value)
             moveLossless("addon-b", 0)
             removeAddOn("a")
             setAddOn(b.copy(on = false))
         }
         val again = Settings(prefs)
-        assertEquals(listOf("addon-b", "monochrome"), again.losslessOrder.value)
+        assertEquals(listOf("addon-b", "hifi", "monochrome"), again.losslessOrder.value)
         assertEquals(listOf(b.copy(on = false)), again.addOns.value)
         assertEquals(mapOf("a" to "Box A", "b" to "Box B"), again.addOnNames.value)
+        assertTrue(again.losslessOn()) // the built-in sources are on until turned off
+        again.setHifi(false); again.setMonochrome(false)
         assertFalse(again.losslessOn())
     }
 
@@ -195,5 +197,33 @@ class SettingsTest {
         assertEquals("low", r.get(song, low = true).url)
         assertEquals("high", r.get(song).url)
         assertEquals(listOf(false, true), asked)
+    }
+
+    @Test fun losslessIsOnForAFreshInstallAndAStoredOffIsRespected() {
+        val fresh = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("lossless-fresh", 0)
+        Settings(fresh).apply {
+            assertTrue(hifi.value); assertTrue(monochrome.value); assertTrue(losslessOn())
+            assertEquals(listOf("hifi", "monochrome"), losslessOrder.value)
+        }
+        // someone who turned it off keeps it off; nobody is forced back on
+        val chosen = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("lossless-chosen", 0)
+        Settings(chosen).apply { setHifi(false); setMonochrome(false) }
+        Settings(chosen).apply {
+            assertFalse(hifi.value); assertFalse(monochrome.value); assertFalse(losslessOn())
+        }
+        // an order kept from before HiFi existed keeps its places, with HiFi at the end
+        val old = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("lossless-old-order", 0)
+        old.edit().putString(Settings.LOSSLESS_ORDER, "[\"monochrome\"]").apply()
+        assertEquals(listOf("monochrome", "hifi"), Settings(old).losslessOrder.value)
+    }
+
+    @Test fun theNameFromOnboardingIsKeptAndReadBack() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("user-name", 0)
+        Settings(prefs).setName("abah")
+        assertEquals("abah", Settings(prefs).name.value)
+        // a name saved by an older version, never shown in the greeting, is still there to show
+        val old = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("user-name-old", 0)
+        old.edit().putString(Settings.NAME, "abah").apply()
+        assertEquals("abah", Settings(old).name.value)
     }
 }

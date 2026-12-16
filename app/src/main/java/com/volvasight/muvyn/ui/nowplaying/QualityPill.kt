@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.volvasight.muvyn.player.isLosslessBadge
 import com.volvasight.muvyn.ui.Icons
 
 /**
@@ -35,7 +36,7 @@ import com.volvasight.muvyn.ui.Icons
  */
 @Composable
 fun QualityPill(text: String, modifier: Modifier = Modifier) {
-    val lossless = text.contains("Lossless")
+    val lossless = isLosslessBadge(text)
     val ink = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
     // a quiet grey that a brighter band sweeps over: white on the dark theme, black on the light one
     val base = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)

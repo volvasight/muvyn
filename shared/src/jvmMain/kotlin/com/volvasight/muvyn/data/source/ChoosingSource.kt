@@ -13,7 +13,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** How good a source's sound is: lossless (Monochrome or an add-on), then JioSaavn's 320 kbps, then YouTube. 0 for a song not kept anywhere. */
 fun qualityRank(origin: String?): Int = when {
-    origin == "monochrome" || isAddOnOrigin(origin) -> 3
+    origin == "hifi" || origin == "monochrome" || isAddOnOrigin(origin) -> 3
     origin == "saavn" -> 2
     origin == "youtube" -> 1
     else -> 0

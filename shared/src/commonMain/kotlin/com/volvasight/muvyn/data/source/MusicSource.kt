@@ -3,14 +3,18 @@ package com.volvasight.muvyn.data.source
 data class ResolvedStream(
     val url: String, val mimeType: String, val bitrateKbps: Int, val expiresAtMs: Long,
     val fromSaavn: Boolean = false, val fromMonochrome: Boolean = false,
+    /** From the built-in HiFi source (a public hifi-api instance). */
+    val fromHifi: Boolean = false,
     /** The key of the add-on the file is from, or null. */
     val addOn: String? = null,
+    /** Bits per sample and samples per second when the source says them (a lossless copy); 0 when it doesn't. */
+    val bitDepth: Int = 0, val sampleRateHz: Int = 0,
     /** The uploader channel of the exact video resolved, when the source knows it; fills a song that carried none. */
     val artistUrl: String? = null,
     val artistName: String? = null,
 ) {
     /** Which service the file is from; the song cache keeps one origin per song. */
-    val origin get() = when { addOn != null -> "addon-$addOn"; fromSaavn -> "saavn"; fromMonochrome -> "monochrome"; else -> "youtube" }
+    val origin get() = when { addOn != null -> "addon-$addOn"; fromSaavn -> "saavn"; fromHifi -> "hifi"; fromMonochrome -> "monochrome"; else -> "youtube" }
     /** The link is a DASH playlist, not a file: the phone plays it as DASH, and a save joins its parts into one FLAC file. */
     val isDash get() = mimeType == DASH_MIME
 }

@@ -10,7 +10,7 @@ fun isAddOnOrigin(origin: String?): Boolean = origin?.startsWith("addon-") == tr
 fun originName(origin: String?, local: String, saved: String, addOnLabel: (String) -> String? = { null }): String =
     if (isAddOnOrigin(origin)) addOnLabel(origin!!.removePrefix("addon-")) ?: "Removed add-on"
     else when (origin) {
-        "monochrome" -> "Monochrome"; "saavn" -> "JioSaavn"; "youtube" -> "YouTube"
+        "hifi" -> "HiFi"; "monochrome" -> "Monochrome"; "saavn" -> "JioSaavn"; "youtube" -> "YouTube"
         "local" -> local; "saved" -> saved; else -> "Not known yet"
     }
 

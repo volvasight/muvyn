@@ -17,13 +17,15 @@ class AddOnsTest {
     private fun order() = addOns.inOrder().map { it.origin }
 
     @Test fun orderFollowsSettings() {
-        assertEquals(listOf("monochrome", "addon-a", "addon-b"), order())
+        assertEquals(listOf("hifi", "monochrome", "addon-a", "addon-b"), order())
         settings.moveLossless("addon-b", 0)
-        assertEquals(listOf("addon-b", "monochrome", "addon-a"), order())
+        assertEquals(listOf("addon-b", "hifi", "monochrome", "addon-a"), order())
     }
 
     @Test fun onlyWhatMayBeAskedNow() {
         settings.setMonochrome(false)
+        assertEquals(listOf("hifi", "addon-a", "addon-b"), order())
+        settings.setHifi(false)
         assertEquals(listOf("addon-a", "addon-b"), order())
         metered = true
         assertEquals(listOf("addon-a"), order())
@@ -54,8 +56,9 @@ class AddOnsTest {
     }
 
     @Test fun summaryAndStatusInPlainWords() {
-        assertEquals("FLAC from Monochrome · On", losslessSummary(true, emptyList()))
-        assertEquals("FLAC from Monochrome and 2 add-ons · 3 on", losslessSummary(true, settings.addOns.value))
+        assertEquals("FLAC from HiFi and Monochrome · 2 on", losslessSummary(true, true, emptyList()))
+        assertEquals("FLAC from HiFi and Monochrome · Off", losslessSummary(false, false, emptyList()))
+        assertEquals("FLAC from HiFi, Monochrome and 2 add-ons · 4 on", losslessSummary(true, true, settings.addOns.value))
         val a = settings.addOns.value.first()
         assertEquals("Not answering · tries again in 8 min", addOnStatusText(a, AddOnStatus.NotAnswering(8 * 60_000L), false, 1L).first)
         assertEquals("Waiting for Wi-Fi", addOnStatusText(a.copy(wifiOnly = true), AddOnStatus.Working, true, 0L).first)

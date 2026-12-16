@@ -243,7 +243,7 @@ class BackupTest {
         app.edit().clear().commit()
         backups.restore(b)
         val again = Settings(app)
-        assertEquals(listOf("addon-box", "monochrome"), again.losslessOrder.value)
+        assertEquals(listOf("addon-box", "hifi", "monochrome"), again.losslessOrder.value)
         assertEquals("Box", again.addOns.value.single().name)
         assertFalse(again.addOns.value.single().on) // imported switched off, whatever the backup said
         assertEquals(mapOf("box" to "Box"), again.addOnNames.value)

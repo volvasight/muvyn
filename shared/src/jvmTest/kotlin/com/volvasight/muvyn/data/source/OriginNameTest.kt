@@ -8,6 +8,7 @@ class OriginNameTest {
     @Test fun addOnCopiesRankWithLossless() {
         assertEquals(3, qualityRank("addon-hifi-box"))
         assertEquals(3, qualityRank("monochrome"))
+        assertEquals(3, qualityRank("hifi"))
         assertEquals(2, qualityRank("saavn"))
         assertEquals(0, qualityRank("addon"))
     }
@@ -15,6 +16,7 @@ class OriginNameTest {
     @Test fun namesInPlainWords() {
         fun name(o: String?, label: (String) -> String? = { null }) = originName(o, "A file on this phone", "Saved on this phone", label)
         assertEquals("Monochrome", name("monochrome"))
+        assertEquals("HiFi", name("hifi"))
         assertEquals("Removed add-on", name("addon-gone"))
         assertEquals("A file on this phone", name("local"))
         assertEquals("Saved on this phone", name("saved"))

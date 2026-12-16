@@ -9,8 +9,9 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The lossless sources the listener set up, ready for [ChoosingSource]: Monochrome and the add-ons, in the listener's
- * order. One [AddOnSource] per add-on, so its status and what it found last while the app is open.
+ * The lossless sources ready for [ChoosingSource]: the built-in HiFi and Monochrome, and the add-ons the listener
+ * set up, in the listener's order. One [AddOnSource] per add-on, so its status and what it found last while the
+ * app is open.
  */
 class AddOns(
     private val client: OkHttpClient,
@@ -20,6 +21,8 @@ class AddOns(
     val metered: () -> Boolean,
     private val log: (String) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
+    /** The built-in HiFi source; left out where there is none, and its row then never asks. */
+    private val hifi: suspend (Song) -> ResolvedStream? = { null },
 ) {
     private val sources = ConcurrentHashMap<String, AddOnSource>()
 
@@ -32,8 +35,11 @@ class AddOns(
         val installed = settings.addOns.value.associateBy { it.origin }
         sources.keys.retainAll(installed.values.map { it.key }.toSet())
         return settings.losslessOrder.value.mapNotNull { o ->
-            if (o == Settings.MONOCHROME) Lossless(o, monochrome).takeIf { settings.monochrome.value }
-            else installed[o]?.takeIf { it.on && !(it.wifiOnly && metered()) }?.let(::source)?.takeUnless { it.skipped() }?.let { s -> Lossless(o, s::find) }
+            when (o) {
+                Settings.HIFI -> Lossless(o, hifi).takeIf { settings.hifi.value }
+                Settings.MONOCHROME -> Lossless(o, monochrome).takeIf { settings.monochrome.value }
+                else -> installed[o]?.takeIf { it.on && !(it.wifiOnly && metered()) }?.let(::source)?.takeUnless { it.skipped() }?.let { s -> Lossless(o, s::find) }
+            }
         }
     }
 
@@ -62,11 +68,12 @@ fun addOnStatusText(a: AddOn, s: AddOnStatus, metered: Boolean, now: Long): Pair
     else -> "Not asked yet" to StatusTone.PLAIN
 }
 
-/** "FLAC from Monochrome and 3 add-ons · 3 on", or "FLAC from Monochrome · On" without add-ons. */
-fun losslessSummary(monochrome: Boolean, addOns: List<AddOn>): String {
-    if (addOns.isEmpty()) return "FLAC from Monochrome · ${if (monochrome) "On" else "Off"}"
-    val on = addOns.count { it.on } + if (monochrome) 1 else 0
-    return "FLAC from Monochrome and ${addOns.size} add-on${if (addOns.size == 1) "" else "s"} · $on on"
+/** "FLAC from HiFi, Monochrome and 3 add-ons · 3 on", or "FLAC from HiFi and Monochrome · 2 on" without add-ons. */
+fun losslessSummary(hifi: Boolean, monochrome: Boolean, addOns: List<AddOn>): String {
+    val builtIn = listOf("HiFi" to hifi, "Monochrome" to monochrome)
+    val on = addOns.count { it.on } + builtIn.count { it.second }
+    if (addOns.isEmpty()) return "FLAC from HiFi and Monochrome · ${if (on == 0) "Off" else "$on on"}"
+    return "FLAC from HiFi, Monochrome and ${addOns.size} add-on${if (addOns.size == 1) "" else "s"} · $on on"
 }
 
 /** "hifi.example.net", or "192.168.1.20:8080" when the port isn't the usual one. */

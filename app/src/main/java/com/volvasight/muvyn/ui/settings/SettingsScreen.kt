@@ -49,6 +49,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, o
     val fade by s.fadeSeconds.collectAsStateWithLifecycle()
     val eqOn by s.eqOn.collectAsStateWithLifecycle()
     val eqPreset by s.eqPreset.collectAsStateWithLifecycle()
+    val hifi by s.hifi.collectAsStateWithLifecycle()
     val monochrome by s.monochrome.collectAsStateWithLifecycle()
     val addOns by s.addOns.collectAsStateWithLifecycle()
     val theme by s.theme.collectAsStateWithLifecycle()
@@ -62,7 +63,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, o
     val sound = listOfNotNull(
         if (fade > 0) "Crossfade $fade s" else null,
         if (eqOn) "Equalizer: ${eqPreset ?: "Custom"}" else null,
-    ).joinToString(", ").ifEmpty { if (monochrome || addOns.any { it.on }) "Lossless on" else "Default" }
+    ).joinToString(", ").ifEmpty { if (hifi || monochrome || addOns.any { it.on }) "Lossless on" else "Default" }
     val sources = com.volvasight.muvyn.data.Lyrics.SOURCES
     val checked = updates?.lastChecked?.collectAsStateWithLifecycle()?.value ?: 0L
 

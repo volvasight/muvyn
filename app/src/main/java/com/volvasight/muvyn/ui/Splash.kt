@@ -176,7 +176,7 @@ private class Plan(
  * after that the touch watcher has returned and does nothing. [page]: which page is showing, asked once, 0.36 s in.
  */
 @Composable
-fun SplashHost(start: SplashStart?, page: () -> SplashPage?, content: @Composable BoxScope.() -> Unit) {
+fun SplashHost(start: SplashStart?, page: () -> SplashPage?, name: String = "", content: @Composable BoxScope.() -> Unit) {
     var done by rememberSaveable { mutableStateOf(false) }
     val on = start != null && !done
     Box(
@@ -189,12 +189,12 @@ fun SplashHost(start: SplashStart?, page: () -> SplashPage?, content: @Composabl
         },
     ) {
         content()
-        if (on) SplashOverlay(start!!, page) { done = true }
+        if (on) SplashOverlay(start!!, page, name) { done = true }
     }
 }
 
 @Composable
-private fun SplashOverlay(start: SplashStart, page: () -> SplashPage?, onDone: () -> Unit) {
+private fun SplashOverlay(start: SplashStart, page: () -> SplashPage?, name: String, onDone: () -> Unit) {
     val clock = remember { Animatable(0f) }
     var plan by remember { mutableStateOf<Plan?>(null) }
     val scheme = MaterialTheme.colorScheme
@@ -216,7 +216,7 @@ private fun SplashOverlay(start: SplashStart, page: () -> SplashPage?, onDone: (
                     SplashPage.HOME -> Plan(
                         at, listOf(scheme.onBackground, grey, grey, grey, scheme.primary.copy(alpha = .18f).compositeOver(scheme.background)),
                         listOf(null, 22f, null, 14f, null), scheme.background,
-                        greeting = measure(greetingText(LocalTime.now().hour, scheme.primary), type.displaySmall.copy(color = scheme.onBackground), rects.getValue("greeting").width),
+                        greeting = measure(greetingText(LocalTime.now().hour, scheme.primary, name), type.displaySmall.copy(color = scheme.onBackground), rects.getValue("greeting").width),
                     )
                     SplashPage.WELCOME -> {
                         val w = rects.getValue("welcome").width - 40 * density

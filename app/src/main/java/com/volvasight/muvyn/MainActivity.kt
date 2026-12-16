@@ -437,7 +437,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     }
     val recapYear = if (recapCard) null else com.volvasight.muvyn.data.muvynwrapped.recapButtonYear(today, recapShown)
     CompositionLocalProvider(LocalImageClient provides c.imageClient) {
-        com.volvasight.muvyn.ui.SplashHost(splash, { splashPage }) {
+        com.volvasight.muvyn.ui.SplashHost(splash, { splashPage }, recapName) {
             // under the first-launch screens the app is not drawn, so touches and screen readers can't reach it
             if (!covered) Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
@@ -459,7 +459,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                             val homePlaylists by plVm.playlists.collectAsStateWithLifecycle()
                             val homePlaylistsRead by plVm.playlistsRead.collectAsStateWithLifecycle()
                             val homeListensRead by listeningRow.anyRead.collectAsStateWithLifecycle()
-                            HomeScreen(home, openMenu, inset, recapYear = recapYear, onRecap = { nav.navigate(Routes.MUVYN_WRAPPED) { launchSingleTop = true } }, onForYouMore = { menu = MenuTarget(it, forYou = true) }, player = player, onToggle = c.player::toggle, onPause = c.player::pause, onOpenPlayer = { showPlayer = true }, playlists = homePlaylists, libraryRead = homePlaylistsRead && homeListensRead, covers = plCovers, onOpenPlaylist = { nav.navigate(Routes.playlist(it)) }, onPlayPlaylist = plVm::playAll, onSearch = { home.onQueryChanged(""); goTo(Routes.SEARCH) }, onImport = {
+                            HomeScreen(home, openMenu, inset, name = recapName, recapYear = recapYear, onRecap = { nav.navigate(Routes.MUVYN_WRAPPED) { launchSingleTop = true } }, onForYouMore = { menu = MenuTarget(it, forYou = true) }, player = player, onToggle = c.player::toggle, onPause = c.player::pause, onOpenPlayer = { showPlayer = true }, playlists = homePlaylists, libraryRead = homePlaylistsRead && homeListensRead, covers = plCovers, onOpenPlaylist = { nav.navigate(Routes.playlist(it)) }, onPlayPlaylist = plVm::playAll, onSearch = { home.onQueryChanged(""); goTo(Routes.SEARCH) }, onImport = {
                                 // not restored: a playlist left open on that tab would hide the sheet, which lives on the tab's first page
                                 importVm.open()
                                 nav.navigate(Routes.PLAYLISTS) { popUpTo(Routes.LISTEN) { saveState = true }; launchSingleTop = true }

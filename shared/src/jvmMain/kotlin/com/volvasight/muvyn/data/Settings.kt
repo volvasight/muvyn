@@ -280,8 +280,15 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
     fun setKeepScreenOn(on: Boolean) { _keepScreenOn.value = on; prefs.edit().putBoolean(KEEP_SCREEN_ON, on).apply() }
     fun setTheme(mode: ThemeMode) { _theme.value = mode; prefs.edit().putString(THEME, mode.name).apply() }
 
-    private val _monochrome = MutableStateFlow(prefs.getBoolean(MONOCHROME, false))
-    /** Songs play as lossless FLAC from Monochrome when it surely has the same one. Off until chosen. */
+    // lossless is on until chosen otherwise: a fresh install starts with it, and a stored "off" (someone who
+    // turned it off) is always respected — only the absence of a choice means on
+    private val _hifi = MutableStateFlow(prefs.getBoolean(HIFI, true))
+    /** Songs play as lossless FLAC from a public hifi-api instance when one surely has the same one. On until turned off. */
+    val hifi: StateFlow<Boolean> = _hifi
+    fun setHifi(on: Boolean) { _hifi.value = on; prefs.edit().putBoolean(HIFI, on).apply() }
+
+    private val _monochrome = MutableStateFlow(prefs.getBoolean(MONOCHROME, true))
+    /** Songs play as lossless FLAC from Monochrome when it surely has the same one. On until turned off. */
     val monochrome: StateFlow<Boolean> = _monochrome
     fun setMonochrome(on: Boolean) { _monochrome.value = on; prefs.edit().putBoolean(MONOCHROME, on).apply() }
 
@@ -297,11 +304,11 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
     /** Each add-on's name by key, kept after it is removed so songs saved from it can still say where they came from. */
     val addOnNames: StateFlow<Map<String, String>> = _addOnNames
     private val _losslessOrder = MutableStateFlow(fullOrder(readOrder()))
-    /** Monochrome's and the add-ons' origins, in the order they win; Monochrome first until moved. */
+    /** HiFi's, Monochrome's and the add-ons' origins, in the order they win; HiFi first on a fresh install, and a kept order keeps its places with anything new at the end. */
     val losslessOrder: StateFlow<List<String>> = _losslessOrder
 
-    /** Monochrome on, or any add-on on: lossless may be asked for. */
-    fun losslessOn(): Boolean = _monochrome.value || _addOns.value.any { it.on }
+    /** HiFi or Monochrome on, or any add-on on: lossless may be asked for. */
+    fun losslessOn(): Boolean = _hifi.value || _monochrome.value || _addOns.value.any { it.on }
 
     /** A new add-on goes to the bottom of the list. */
     fun addAddOn(a: AddOn) = saveAddOns(_addOns.value.filter { it.key != a.key } + a)
@@ -329,7 +336,7 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
     }
     /** [order] without removed add-ons, with anything missing at the end. */
     private fun fullOrder(order: List<String>): List<String> {
-        val all = listOf(MONOCHROME) + _addOns.value.map { it.origin }
+        val all = listOf(HIFI, MONOCHROME) + _addOns.value.map { it.origin }
         return (order.filter { it in all } + all).distinct()
     }
     // a value that doesn't read is treated as none, so a bad backup can't stop the app opening; each entry is
@@ -405,7 +412,7 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
     fun markFirstLaunchSeen() { _firstLaunchSeen.value = true; prefs.edit().putBoolean(FIRST_LAUNCH_SEEN, true).apply() }
 
     private val _name = MutableStateFlow(cleanName(prefs.getString(NAME, "").orEmpty()))
-    /** What to call the listener (a name or nickname); empty when none was given. Only the Muvyn Wrapped listener card uses it. */
+    /** What to call the listener (a name or nickname), as typed on the first-launch name page; empty when none was given. Home's greeting and the Muvyn Wrapped listener card use it. */
     val name: StateFlow<String> = _name
     /** Saves [raw] as the name, cleaned and cut to [NAME_MAX] characters ([cleanName]); empty removes it. */
     fun setName(raw: String) { val n = cleanName(raw); _name.value = n; prefs.edit().putString(NAME, n).apply() }
@@ -448,6 +455,8 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
         const val CACHE_MB = "cache_mb"
         const val JIOSAAVN = "jiosaavn"
         const val MONOCHROME = "monochrome"
+        /** The built-in HiFi source; also its origin in the lossless order and the song cache. */
+        const val HIFI = "hifi"
         /** The add-ons (a JSON list), their names by key including removed ones (a JSON object), and the lossless order (a JSON list of origins). */
         const val ADD_ONS = "add_ons"
         const val ADD_ON_NAMES = "add_on_names"

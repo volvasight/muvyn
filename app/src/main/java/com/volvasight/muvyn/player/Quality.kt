@@ -5,11 +5,13 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 
 /**
- * The playing song's real sound, as a short label for Now playing: "Opus 160 kbps", "Lossless" or "Hi-Res Lossless".
- * Only what the file really is, never "Hi-Res" on a YouTube song. [knownKbps] is YouTube's own figure, used
- * when the file doesn't carry its bitrate (Opus in WebM doesn't). Null when the format is unknown.
+ * The playing song's real sound, as a short label for Now playing: "Opus 160 kbps", "FLAC 16-bit · 44.1 kHz" or
+ * "Hi-Res FLAC 24-bit · 96 kHz". Only what the file really is, never a FLAC badge on a YouTube or 320 kbps song:
+ * the badge is read from the playing file's own format, so a lossless source that fell back shows the lossy
+ * label of what actually plays. [knownKbps] is YouTube's own figure, used when the file doesn't carry its
+ * bitrate (Opus in WebM doesn't). Null when the format is unknown.
  */
-fun qualityLabel(f: Format?, knownKbps: Int? = null): String? {
+fun qualityLabel(f: Format?, knownKbps: Int? = null, knownBitDepth: Int = 0, knownSampleRateHz: Int = 0): String? {
     val mime = f?.sampleMimeType ?: return null
     val name = when (mime) {
         MimeTypes.AUDIO_OPUS -> "Opus"
@@ -22,23 +24,30 @@ fun qualityLabel(f: Format?, knownKbps: Int? = null): String? {
         else -> return null
     }
     if (mime == MimeTypes.AUDIO_FLAC || mime == MimeTypes.AUDIO_ALAC || mime == MimeTypes.AUDIO_RAW) {
+        // a DASH FLAC track may carry no bit depth of its own; the source's figure fills only what is missing,
+        // and only here, where the playing file already proved itself FLAC/ALAC/WAV
         val bits = when (f.pcmEncoding) {
             C.ENCODING_PCM_8BIT -> 8
             C.ENCODING_PCM_16BIT -> 16
             C.ENCODING_PCM_24BIT -> 24
             C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 32
-            else -> null
+            else -> knownBitDepth.takeIf { it > 0 }
         }
-        // FLAC and ALAC get a plain name; "Hi-Res" only when the file really is above CD quality
-        if (mime != MimeTypes.AUDIO_RAW) return if ((bits ?: 16) > 16 || f.sampleRate > 48_000) "Hi-Res Lossless" else "Lossless"
-        val tail = listOfNotNull(bits?.let { "$it-bit" }, khz(f.sampleRate)).joinToString(" · ")
-        return if (tail.isEmpty()) name else "$name $tail"
+        val rate = f.sampleRate.takeIf { it > 0 } ?: knownSampleRateHz
+        val tail = listOfNotNull(bits?.let { "$it-bit" }, khz(rate)).joinToString(" · ")
+        // "Hi-Res" only when the file really is above CD quality; the bits and rate shown are the file's own
+        val head = if (mime != MimeTypes.AUDIO_RAW && ((bits ?: 16) > 16 || rate > 48_000)) "Hi-Res $name" else name
+        return if (tail.isEmpty()) head else "$head $tail"
     }
     val kbps = (f.averageBitrate.takeIf { it > 0 } ?: f.bitrate.takeIf { it > 0 })?.let { (it + 500) / 1000 } ?: knownKbps?.takeIf { it > 0 }
         // no lossy file is this big: the figure belongs to another copy of the song (a lossless one)
         ?.takeIf { it <= MAX_LOSSY_KBPS }
     return if (kbps != null) "$name $kbps kbps" else name
 }
+
+/** Whether a [qualityLabel] is the lossless badge (FLAC/ALAC, hi-res or not), never a lossy label like "Opus 160 kbps" or "AAC 320 kbps". */
+fun isLosslessBadge(label: String): Boolean =
+    label.startsWith("FLAC") || label.startsWith("Hi-Res FLAC") || label.startsWith("ALAC") || label.startsWith("Hi-Res ALAC")
 
 private fun khz(hz: Int): String? = when {
     hz <= 0 -> null

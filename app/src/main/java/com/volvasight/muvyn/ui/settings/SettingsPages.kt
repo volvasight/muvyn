@@ -71,6 +71,7 @@ fun SoundSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, on
     val skipSilence by s.skipSilence.collectAsStateWithLifecycle()
     val smartTrim by s.smartTrim.collectAsStateWithLifecycle()
     val jioSaavn by s.jioSaavn.collectAsStateWithLifecycle()
+    val hifi by s.hifi.collectAsStateWithLifecycle()
     val monochrome by s.monochrome.collectAsStateWithLifecycle()
     val addOns by s.addOns.collectAsStateWithLifecycle()
     val fade by s.fadeSeconds.collectAsStateWithLifecycle()
@@ -83,7 +84,7 @@ fun SoundSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, on
     Page("Sound & playback", onBack, bottomInset) {
         Group("Quality") {
             SwitchItem("Data saver", "Lower quality on mobile data. Wi-Fi stays high.", dataSaver, s::setDataSaver)
-            Item("Lossless", com.volvasight.muvyn.data.source.losslessSummary(monochrome, addOns), onClick = onOpenLossless) { Chevron() }
+            Item("Lossless", com.volvasight.muvyn.data.source.losslessSummary(hifi, monochrome, addOns), onClick = onOpenLossless) { Chevron() }
             SwitchItem("JioSaavn 320 kbps", "Unofficial, may not work outside India.", jioSaavn, vm::setJioSaavn)
             Item("Save quality", "Songs you save to the phone", below = true) {
                 Segments(listOf("High", "Low"), if (saveLow) 1 else 0, Modifier.fillMaxWidth(), fill = true) { s.setSaveLow(it == 1) }

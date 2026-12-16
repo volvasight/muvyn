@@ -73,13 +73,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-/** Monochrome and the add-ons in one ordered list: the higher one with the song plays. */
+/** HiFi, Monochrome and the add-ons in one ordered list: the higher one with the song plays. */
 @Composable
 fun LosslessSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
     val addOns = vm.addOns ?: return
     val s = vm.settings
     val order by s.losslessOrder.collectAsStateWithLifecycle()
     val list by s.addOns.collectAsStateWithLifecycle()
+    val hifi by s.hifi.collectAsStateWithLifecycle()
     val monochrome by s.monochrome.collectAsStateWithLifecycle()
     // "tries again in N min" counts down while the page is open
     val now by produceState(System.currentTimeMillis()) { while (true) { delay(20_000); value = System.currentTimeMillis() } }
@@ -88,7 +89,11 @@ fun LosslessSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp)
     var dragging by remember { mutableStateOf<String?>(null) }
     var dragY by remember { mutableFloatStateOf(0f) }
     val scheme = MaterialTheme.colorScheme
-    fun nameOf(origin: String) = if (origin == Settings.MONOCHROME) "Monochrome" else list.firstOrNull { it.origin == origin }?.name ?: origin
+    fun nameOf(origin: String) = when (origin) {
+        Settings.HIFI -> "HiFi"
+        Settings.MONOCHROME -> "Monochrome"
+        else -> list.firstOrNull { it.origin == origin }?.name ?: origin
+    }
 
     Page("Lossless", onBack, bottomInset) {
         Text("FLAC, 5–10× the data. Unofficial: any source here can stop working.", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
@@ -102,10 +107,12 @@ fun LosslessSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp)
                 key(origin) {
                     val a = list.firstOrNull { it.origin == origin }
                     val status by (if (a != null) addOns.status(a.key) else remember { MutableStateFlow<AddOnStatus>(AddOnStatus.Unknown) }).collectAsStateWithLifecycle()
+                    val builtInOn = if (origin == Settings.HIFI) hifi else monochrome
                     val (text, tone) = when {
                         a != null -> addOnStatusText(a, status, addOns.metered(), now)
-                        monochrome -> "Unofficial, can stop working any day." to StatusTone.PLAIN
-                        else -> "Off" to StatusTone.IDLE
+                        !builtInOn -> "Off" to StatusTone.IDLE
+                        origin == Settings.HIFI -> "Several public servers, all asked at once. Unofficial, can stop working any day." to StatusTone.PLAIN
+                        else -> "Unofficial, can stop working any day." to StatusTone.PLAIN
                     }
                     var rowPx by remember { mutableIntStateOf(1) }
                     val lifted = dragging == origin
@@ -143,8 +150,14 @@ fun LosslessSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp)
                             if (a != null) Text(addOnHost(a.base) + if (a.wifiOnly) " · Only on Wi-Fi" else "", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             StatusLine(text, tone)
                         }
-                        val on = a?.on ?: monochrome
-                        Switch(on, { v -> if (a != null) vm.setAddOn(a.copy(on = v)) else vm.setMonochrome(v) }, colors = switchColors())
+                        val on = a?.on ?: builtInOn
+                        Switch(on, { v ->
+                            when {
+                                a != null -> vm.setAddOn(a.copy(on = v))
+                                origin == Settings.HIFI -> vm.setHifi(v)
+                                else -> vm.setMonochrome(v)
+                            }
+                        }, colors = switchColors())
                     }
                     HorizontalDivider(color = scheme.outlineVariant)
                 }
@@ -157,7 +170,7 @@ fun LosslessSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp)
                 Text("Add an add-on", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = scheme.primary)
             }
         }
-        Text("Add-ons get the song's title, artist and length, nothing else.", Modifier.padding(start = 22.dp, end = 22.dp, top = 12.dp),
+        Text("HiFi servers and add-ons get the song's title, artist and length, nothing else.", Modifier.padding(start = 22.dp, end = 22.dp, top = 12.dp),
             style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
     }
 

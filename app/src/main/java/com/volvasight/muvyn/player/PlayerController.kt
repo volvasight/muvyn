@@ -29,6 +29,8 @@ class PlayerController(
     private val recentlyPlayed: suspend () -> Set<String> = { emptySet() },
     private val saveTrim: (String, Trim?) -> Unit = { _, _ -> },
     private val knownKbps: (String, Long) -> Int? = { _, _ -> null },
+    /** The lossless copy's bit depth and sample rate when the source said them, for the badge; null when unknown. */
+    private val knownLossless: (String) -> Pair<Int, Int>? = { null },
 ) : MusicPlayer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(PlayerUiState())
@@ -147,7 +149,7 @@ class PlayerController(
             order = playOrder(c),
             from = from,
             quality = qualityToShow(
-                c.playbackState == Player.STATE_READY, c.currentMediaItem?.let { qualityLabel(audioFormat(c), knownKbps(it.mediaId, wholeMs)) },
+                c.playbackState == Player.STATE_READY, c.currentMediaItem?.let { val known = knownLossless(it.mediaId); qualityLabel(audioFormat(c), knownKbps(it.mediaId, wholeMs), known?.first ?: 0, known?.second ?: 0) },
                 _state.value.quality, _state.value.current?.id == c.currentMediaItem?.mediaId,
             ),
         )

@@ -108,6 +108,8 @@ fun HomeScreen(
     onOpenPlaylist: (Long) -> Unit = {}, onPlayPlaylist: (PlaylistWithCounts) -> Unit = {},
     onSearch: () -> Unit = {}, onImport: () -> Unit = {}, onMood: (Mood) -> Unit = {},
     onForYouMore: (Song) -> Unit = onMore,
+    /** The name typed on the first-launch name page, for the greeting; empty when none was given. */
+    name: String = "",
 ) {
     val recent by vm.recentOrNull.collectAsStateWithLifecycle()
     val forYou by vm.forYou.collectAsStateWithLifecycle()
@@ -126,7 +128,7 @@ fun HomeScreen(
         artists = artists, onOpenArtist = onOpenArtist, onPickArtists = onPickArtists,
         player = player, onToggle = onToggle, onPause = onPause, onOpenPlayer = onOpenPlayer, playlists = playlists, covers = covers,
         onOpenPlaylist = onOpenPlaylist, onPlayPlaylist = onPlayPlaylist, onSearch = onSearch, onImport = onImport, onMood = onMood,
-        forYou = forYou, onForYouMore = onForYouMore, onForYouTouched = vm::forYouTouched,
+        forYou = forYou, onForYouMore = onForYouMore, onForYouTouched = vm::forYouTouched, name = name,
     )
 }
 
@@ -150,6 +152,8 @@ fun HomeContent(
     onSearch: () -> Unit = {}, onImport: () -> Unit = {}, onMood: (Mood) -> Unit = {},
     /** Mixes of the songs most played at a time of day, already picked for the hour. */
     timeMixes: List<TimeMix> = emptyList(),
+    /** The name typed on the first-launch name page, for the greeting; empty when none was given. */
+    name: String = "",
     /** For you: null while it's read for the first time, empty when there is none. */
     forYou: List<Song>? = emptyList(), onForYouMore: (Song) -> Unit = onMore, onForYouTouched: () -> Unit = {},
 ) {
@@ -170,7 +174,7 @@ fun HomeContent(
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomInset + 20.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Greeting(Modifier.weight(1f).splashTarget("greeting"))
+                Greeting(name, Modifier.weight(1f).splashTarget("greeting"))
                 recapYear?.let { com.volvasight.muvyn.ui.muvynwrapped.RecapYearButton(it, onRecap) }
                 Box(
                     Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface).clickable(onClickLabel = "Settings", onClick = onOpenSettings),
@@ -306,15 +310,28 @@ private fun LazyListScope.mostPlayedShape() {
 /** Past this many songs in the history, Home has enough of your own to show. */
 private const val MOODS_UNTIL_PLAYED = 5
 
-/** "Good evening." for [hour], the full stop in [accent]; the splash writes the same words. */
-fun greetingText(hour: Int, accent: Color) = buildAnnotatedString {
+/**
+ * "Good night Abah." for [hour] and the [name] the listener typed on the first-launch name page (never a fixed
+ * name): only the name wears [accent], the listener's chosen accent colour, and the rest of the greeting stays
+ * in the ordinary text colour. With no name it is "Good night." with the full stop in [accent], as before.
+ * The splash writes the same words.
+ */
+fun greetingText(hour: Int, accent: Color, name: String = "") = buildAnnotatedString {
     val part = hourKind(hour).lowercase()
-    append("Good $part"); withStyle(SpanStyle(color = accent)) { append(".") }
+    val shown = com.volvasight.muvyn.data.cleanName(name)
+        .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+    append("Good $part")
+    if (shown.isEmpty()) withStyle(SpanStyle(color = accent)) { append(".") }
+    else {
+        append(" ")
+        withStyle(SpanStyle(color = accent)) { append(shown) }
+        append(".")
+    }
 }
 
 @Composable
-private fun Greeting(modifier: Modifier = Modifier) {
-    Text(greetingText(LocalTime.now().hour, MaterialTheme.colorScheme.primary), modifier, style = MaterialTheme.typography.displaySmall)
+private fun Greeting(name: String, modifier: Modifier = Modifier) {
+    Text(greetingText(LocalTime.now().hour, MaterialTheme.colorScheme.primary, name), modifier, style = MaterialTheme.typography.displaySmall)
 }
 
 /** [ACTIVE] is playing, or loading with the intent to play: either way the button must be able to stop it. */

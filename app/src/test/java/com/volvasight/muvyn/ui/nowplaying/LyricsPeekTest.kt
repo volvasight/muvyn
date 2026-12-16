@@ -132,7 +132,7 @@ class LyricsPeekTest {
     @Test @Config(qualifiers = "w360dp-h640dp", fontScale = 1.3f)
     fun everythingFitsOnAShortPhoneWithLargeText() {
         compose.mainClock.autoAdvance = false
-        val state = PlayerUiState(current = testSong, isPlaying = true, durationMs = 200_000, queue = listOf(testSong), quality = "Lossless")
+        val state = PlayerUiState(current = testSong, isPlaying = true, durationMs = 200_000, queue = listOf(testSong), quality = "FLAC 16-bit · 44.1 kHz")
         compose.setContent { MusicTheme { NowPlayingContent(state, SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {}, lyrics = longSong, note = "A note") } }
         repeat(3) { compose.mainClock.advanceTimeByFrame() }
         val screen = compose.onRoot().getUnclippedBoundsInRoot().bottom

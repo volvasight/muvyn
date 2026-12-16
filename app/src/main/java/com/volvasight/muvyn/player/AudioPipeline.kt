@@ -44,7 +44,7 @@ private const val DASH = "—"
 fun pipelineGroups(i: PipelineInput): List<PipelineGroup> {
     val r = i.readings
     val input = PipelineGroup("Input", false, listOf(
-        PipelineRow(PipelineIcon.Source, "Source", sourceName(i.origin, i.addOnLabel), note = "Where the song comes from: YouTube, Monochrome, one of your add-ons, JioSaavn, or a file on this phone."),
+        PipelineRow(PipelineIcon.Source, "Source", sourceName(i.origin, i.addOnLabel), note = "Where the song comes from: YouTube, HiFi, Monochrome, one of your add-ons, JioSaavn, or a file on this phone."),
         PipelineRow(PipelineIcon.File, codecName(r.mime), formatDetail(r, i.bitrateKbps), note = "The file as it arrives, before anything touches it."),
         PipelineRow(PipelineIcon.Decoder, "Decoder", decoderDetail(r), note = "The part of Android that turns the file into raw sound."),
     ))

@@ -55,10 +55,11 @@ class AppContainer(private val context: Context) {
     val playbackSession = com.volvasight.muvyn.data.source.PlaybackSession(
         client, context.getSharedPreferences("lossless_session", Context.MODE_PRIVATE).asPrefs(), losslessCheck::token,
     )
-    /** Monochrome and the listener's add-ons, in their order. Lazy: settings are made further down. */
+    /** HiFi, Monochrome and the listener's add-ons, in their order. Lazy: settings are made further down. */
     val addOns by lazy {
         com.volvasight.muvyn.data.source.AddOns(
             client, settings, com.volvasight.muvyn.data.source.MonochromeSource(client, log = { android.util.Log.i("lossless", it) }, session = playbackSession)::find,
+            hifi = com.volvasight.muvyn.data.source.HifiSource(client, log = { android.util.Log.i("hifi", it) })::find,
             metered = { connectivity.isActiveNetworkMetered }, log = { android.util.Log.i("addons", it) },
         )
     }
@@ -84,7 +85,7 @@ class AppContainer(private val context: Context) {
     }
     init { choosing.onBetter = { song, stream -> upgrader.offer(song, stream) } }
     // "Play the whole song" means whole: the smart trim is turned off for that song too
-    val player by lazy { PlayerController(context.applicationContext, recentlyPlayed = ::recentlyPlayed, knownKbps = ::streamKbps, saveTrim = { id, t -> trims[id] = t; if (t == null) smartTrims.turnOff(id) }) }
+    val player by lazy { PlayerController(context.applicationContext, recentlyPlayed = ::recentlyPlayed, knownKbps = ::streamKbps, knownLossless = ::streamLossless, saveTrim = { id, t -> trims[id] = t; if (t == null) smartTrims.turnOff(id) }) }
     /**
      * The playing song's bitrate for the quality label: YouTube's figure when it was looked up this run, otherwise
      * worked out from the saved file's or the cached song's size over its whole length ([wholeMs]).
@@ -97,6 +98,16 @@ class AppContainer(private val context: Context) {
         val bytes = listOf("webm", "m4a", "flac").map { java.io.File(songs, "$id.$it") }.firstOrNull { it.exists() }?.length()
             ?: androidx.media3.datasource.cache.ContentMetadata.getContentLength(songCache.getContentMetadata(id)).takeIf { it > 0 }
         return bytes?.let { (it * 8 / wholeMs).toInt() } // bits per millisecond is kbps
+    }
+
+    /**
+     * The playing song's lossless bit depth and sample rate for the badge, when the source that resolved it said
+     * them and that copy is the one playing (the cached origin matches, or nothing is cached, as with DASH).
+     */
+    fun streamLossless(id: String): Pair<Int, Int>? {
+        val known = resolver.known(id)?.takeIf { it.bitDepth > 0 || it.sampleRateHz > 0 } ?: return null
+        val cached = songOrigin(id)
+        return if (cached == null || cached == known.origin) known.bitDepth to known.sampleRateHz else null
     }
 
     /** The service the playing song's cached copy came from; null when it isn't in the cache (a file on the phone). */
@@ -142,7 +153,7 @@ class AppContainer(private val context: Context) {
     init {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
             var before: Int? = null
-            kotlinx.coroutines.flow.combine(settings.monochrome, settings.jioSaavn, settings.addOns) { _, _, _ -> choosing.bestRank() }.distinctUntilChanged().collect { now ->
+            kotlinx.coroutines.flow.combine(settings.hifi, settings.monochrome, settings.jioSaavn, settings.addOns) { _, _, _, _ -> choosing.bestRank() }.distinctUntilChanged().collect { now ->
                 val was = before
                 if (was != null) { resolver.clear(); if (now > was) upgrader.forgetBelow(now) }
                 before = now
