@@ -176,16 +176,15 @@ class VinylTest {
     }
 
     @Test fun aShortScreenTightensTheGapsInsteadOfPushingControlsOff() {
-        // the same phone with a 24 dp navigation inset in the measure (390): no slack, so after the
-        // bottom padding the inner gaps tighten — button sizes never change — and the title still
-        // lands 20 dp clear with the tools row 6 dp above the bottom
+        // the same phone with a 24 dp navigation inset in the measure (390): the inner gaps
+        // tighten by the overrun — button sizes never change — and the title still lands 20 dp
+        // clear with the tools row 6 dp above the bottom
         val layout = vinylBodyLayout(411f, 891f, 390f, 0f)
         assertEquals(18.75f, layout.reclaimDp, .01f)
         assertTrue(layout.gapFraction in 0f..1f)
-        assertEquals(10f - 6f * layout.gapFraction, vinylGapDp(10f, 4f, layout), .01f)
-        assertEquals(16f - 8f * layout.gapFraction, vinylGapDp(16f, 8f, layout), .01f)
-        val shownAfter = minOf(891f - (390f - layout.reclaimDp) - 16f, 411f + 88f)
-        val titleTop = shownAfter + 16f + layout.shiftDp
+        assertEquals(10f - 8f * layout.gapFraction, vinylGapDp(10f, 2f, layout), .01f)
+        assertEquals(16f - 12f * layout.gapFraction, vinylGapDp(16f, 4f, layout), .01f)
+        val titleTop = layout.titleTopDp
         assertEquals(geo.center.y + geo.radius + VINYL_BODY_GAP_DP, titleTop, .01f)
         assertTrue(titleTop + (390f - layout.reclaimDp) - 20f <= 891f - 6f)
         // re-measuring with the tightened gaps gives the same layout back, no oscillation
@@ -193,12 +192,12 @@ class VinylTest {
     }
 
     @Test fun aVeryShortScreenGivesUpTheGapBeforeTheControls() {
-        // 360x800: even with the gaps fully tightened and the padding given up, the title only just
-        // clears the disc — but the tools row stays on screen
+        // 360x800: even with the gaps fully tightened the shared top would push the tools row
+        // off the bottom, so the title gives up a little of its place — controls stay on screen
         val layout = vinylBodyLayout(360f, 800f, 390f, 0f)
         assertEquals(VINYL_BODY_MAX_RECLAIM_DP, layout.reclaimDp, .01f)
-        assertEquals(VINYL_BODY_PAD_RECLAIM_DP, layout.shiftDp, .01f)
-        val titleTop = 410f + layout.reclaimDp + layout.shiftDp
+        val titleTop = layout.titleTopDp
+        assertEquals(462f, titleTop, .01f)
         assertTrue(titleTop + (390f - layout.reclaimDp) - 20f <= 800f - 6f)
         assertEquals(layout, vinylBodyLayout(360f, 800f, 390f - layout.reclaimDp, layout.reclaimDp))
     }
@@ -221,6 +220,15 @@ class VinylTest {
         assertTrue(poster.reclaimDp > cover.reclaimDp)
         assertTrue(coverTop + 366f - 20f <= 891f - 6f)
         assertTrue(posterTop + (390f - poster.reclaimDp) - 20f <= 891f - 6f)
+        // with a 24 dp navigation inset inside both measures (390 / 414) the top still does not
+        // move: the poster's gaps tighten fully to absorb its preview plus the inset, and the
+        // tools row stays above the inset — this is the measure the phone actually reports
+        val (coverNavTop, _) = titleTop(390f)
+        val (posterNavTop, posterNav) = titleTop(414f)
+        assertEquals(coverTop, coverNavTop, .01f)
+        assertEquals(coverTop, posterNavTop, .01f)
+        assertEquals(VINYL_BODY_MAX_RECLAIM_DP, posterNav.reclaimDp, .01f)
+        assertTrue(posterNavTop + (414f - posterNav.reclaimDp) - 20f - 24f <= 891f - 24f)
         // a tall phone (412x960) too: the title clears the disc by the same 20 dp in both
         // measures, where the poster's 61% hero would otherwise run over it
         val tallGeo = vinylGeometry(412f, 960f)

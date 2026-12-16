@@ -357,14 +357,14 @@ fun NowPlayingContent(
                 ) {
                     TitleRow(song, save, note, onSave, onMore, onNote, Modifier.padding(horizontal = 12.dp), starred, onStar, onOpenArtist)
                     if (live) {
-                        LiveBar(state.onAir, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(18f, 12f, bodyLayout).dp))
-                        LiveControls(state, onToggle, Modifier.padding(top = vinylGapDp(16f, 8f, bodyLayout).dp))
+                        LiveBar(state.onAir, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(18f, 6f, bodyLayout).dp))
+                        LiveControls(state, onToggle, Modifier.padding(top = vinylGapDp(16f, 4f, bodyLayout).dp))
                     } else {
-                        LyricsPeek(lyrics, sung, { onMode(NowPlayingMode.Lyrics) }, onRetryLyrics, Modifier.padding(start = 12.dp, end = 12.dp, top = vinylGapDp(10f, 4f, bodyLayout).dp), big = poster)
-                        ProgressBar(state, position, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(8f, 4f, bodyLayout).dp), onSeek, onTrim, onQuality)
-                        Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, Modifier.padding(top = vinylGapDp(16f, 8f, bodyLayout).dp))
+                        LyricsPeek(lyrics, sung, { onMode(NowPlayingMode.Lyrics) }, onRetryLyrics, Modifier.padding(start = 12.dp, end = 12.dp, top = vinylGapDp(10f, 2f, bodyLayout).dp), big = poster)
+                        ProgressBar(state, position, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(8f, 2f, bodyLayout).dp), onSeek, onTrim, onQuality)
+                        Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, Modifier.padding(top = vinylGapDp(16f, 4f, bodyLayout).dp))
                     }
-                    Tools(m, output, onMode, onOutput, Modifier.padding(top = vinylGapDp(16f, 8f, bodyLayout).dp), live)
+                    Tools(m, output, onMode, onOutput, Modifier.padding(top = vinylGapDp(16f, 4f, bodyLayout).dp), live)
                 }
             } else ModeView(
                 m, state, lyrics, onRetryLyrics, position, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onSeek, onTrim, onQuality,

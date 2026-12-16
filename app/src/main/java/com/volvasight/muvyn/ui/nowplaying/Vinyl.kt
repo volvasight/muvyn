@@ -197,11 +197,12 @@ fun advanceVinylSpin(spin: VinylSpin, playing: Boolean, dtMs: Float, reducedMoti
 /** Clear air wanted between the record's bottom edge and the title under it, dp. */
 const val VINYL_BODY_GAP_DP = 20f
 
-/** Bottom padding under the tools row that may be given up to the shift: 20 dp down to 6, above the nav inset. */
-const val VINYL_BODY_PAD_RECLAIM_DP = 14f
-
-/** Most the gaps inside the block may tighten on a short screen (peek/progress/controls/tools tops), dp in all. */
-const val VINYL_BODY_MAX_RECLAIM_DP = 26f
+/**
+ * Most the gaps inside the block may tighten on a short screen (peek/progress/controls/tools tops),
+ * dp in all. It has to cover the poster's taller lyric preview (24 dp) on top of a navigation inset
+ * already inside the block's measure, or the poster's title creeps up above the other layouts'.
+ */
+const val VINYL_BODY_MAX_RECLAIM_DP = 38f
 
 /**
  * Where the block under the artwork (title, artist, lyric peek, seekbar, times, transport, tools)
@@ -228,12 +229,14 @@ fun vinylGapDp(baseDp: Float, minDp: Float, layout: VinylBodyLayout): Float =
  * touching the record's bottom edge (and under the poster's taller hero) while empty space sits
  * under the tools row. Here the block moves down until its top is [VINYL_BODY_GAP_DP] clear of
  * the disc — the same top in Cover, Vinyl and Poster, whatever each block measures, the poster's
- * taller lyric preview absorbed by its gaps tightening a little more — taking the room first
- * from the slack under it, then from its bottom padding, and only then by tightening its inner
- * gaps, never pushing the tools row off the screen or into the navigation inset. On a screen too
- * short for all of that the gaps and padding give up first and the title settles as low as the
- * controls staying on screen allows. Working from the un-tightened body height keeps the answer
- * stable frame to frame: re-measuring with the returned reclaim gives the same layout back.
+ * taller lyric preview absorbed by its gaps tightening a little more. The top itself never
+ * depends on the measure — figuring it from the room the block leaves is what let the poster's
+ * taller preview (and a navigation inset inside the measure) pull its title up above the other
+ * layouts' and under the hero's curved edge. Instead the gaps tighten by however much the block
+ * overruns the screen's bottom from that top, and only on a very short screen, where even fully
+ * tightened gaps cannot keep the tools row on screen, does the title give up some of its place.
+ * Working from the un-tightened body height keeps the answer stable frame to frame: re-measuring
+ * with the returned reclaim gives the same layout back.
  */
 fun vinylBodyLayout(widthDp: Float, heightDp: Float, bodyDp: Float, currentReclaimDp: Float): VinylBodyLayout {
     if (widthDp <= 0f || heightDp <= 0f) return VinylBodyLayout(0f, 0f)
@@ -244,21 +247,19 @@ fun vinylBodyLayout(widthDp: Float, heightDp: Float, bodyDp: Float, currentRecla
     if (bodyDp <= 0f) return VinylBodyLayout(0f, 0f, desiredTop)
     // the body as it measures with no tightening, so the current gaps don't feed back into the answer
     val body0 = bodyDp + currentReclaimDp.coerceIn(0f, VINYL_BODY_MAX_RECLAIM_DP)
-    val room0 = (heightDp - body0 - 16f).coerceAtLeast(0f)
-    val shown0 = minOf(room0, widthDp + 88f)
-    val slack0 = room0 - shown0
-    val move = desiredTop - (shown0 + 16f)
-    if (move <= 0f) return VinylBodyLayout(0f, 0f, shown0 + 16f)
-    // slack and bottom padding first; tightening the gaps only for what is still missing. Each
-    // tightened dp moves the title down a dp too (the shown height or the slack grows by it), so the
-    // shift left over after tightening is whatever the shown height did not already provide.
-    val fromSlackAndPad = minOf(move, slack0 + VINYL_BODY_PAD_RECLAIM_DP)
-    val reclaim = minOf(move - fromSlackAndPad, VINYL_BODY_MAX_RECLAIM_DP).coerceAtLeast(0f)
-    val room = (heightDp - (body0 - reclaim) - 16f).coerceAtLeast(0f)
-    val shown = minOf(room, widthDp + 88f)
-    val slack = room - shown
-    val shift = minOf(move - (shown - shown0), slack + VINYL_BODY_PAD_RECLAIM_DP).coerceAtLeast(0f)
-    return VinylBodyLayout(shift, reclaim, shown + 16f + shift)
+    // the tools row's bottom from the desired top: the block less its 20 dp bottom padding,
+    // kept 6 dp above the screen's bottom edge (a nav inset inside the measure cancels out)
+    val overrun = desiredTop + body0 - 20f - (heightDp - 6f)
+    val reclaim = overrun.coerceIn(0f, VINYL_BODY_MAX_RECLAIM_DP)
+    // a very short screen cannot hold the shared top and the tools row both: the title settles
+    // as low as fully tightened gaps allow, rather than pushing the controls off the bottom
+    val titleTop = if (heightDp < 850f) {
+        minOf(desiredTop, heightDp - body0 + 14f + VINYL_BODY_MAX_RECLAIM_DP)
+    } else desiredTop
+    // how far down that is from where the cover height alone puts the block, for the record
+    val shown0 = minOf((heightDp - body0 - 16f).coerceAtLeast(0f), widthDp + 88f)
+    val shift = (titleTop - (shown0 + 16f)).coerceAtLeast(0f)
+    return VinylBodyLayout(shift, reclaim, titleTop)
 }
 
 /** The spin, kept by Now playing so opening lyrics or the queue and coming back does not restart the turn. */
