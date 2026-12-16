@@ -520,4 +520,147 @@ class ChordsTest {
         assertTrue(mapped[1].isEmpty())
         assertEquals(listOf("G"), chordsOf(mapped[2]))
     }
+
+    @Test fun columnsPutEachChordOverItsFirstWordAndJoinBackIntoTheLine() {
+        val columns = chordColumns(
+            listOf(
+                ChordSegment("G", ""), // an intro chord, no word under it
+                ChordSegment("C", "Konco mesra "),
+                ChordSegment("Am", " sing tak lalekake"),
+            )
+        )
+        assertEquals("Konco mesra  sing tak lalekake", columns.joinToString("") { it.text })
+        assertEquals(
+            listOf("G" to "", "C" to "Konco ", null to "mesra ", null to " ", "Am" to "sing ", null to "tak ", null to "lalekake"),
+            columns.map { it.chord to it.text },
+        )
+        // offsets are where each column's word stands in the line, so a chord knows its word's moment
+        assertEquals(listOf(0, 0, 6, 12, 13, 18, 22), columns.map { it.offset })
+    }
+
+    @Test fun aChordInsideAWordKeepsItsPlaceAndALongLineSplitsIntoWords() {
+        val columns = chordColumns(listOf(ChordSegment("C", "hel"), ChordSegment("G", "lo beautiful world again")))
+        assertEquals(
+            listOf("C" to "hel", "G" to "lo ", null to "beautiful ", null to "world ", null to "again"),
+            columns.map { it.chord to it.text },
+        )
+        assertEquals("hello beautiful world again", columns.joinToString("") { it.text })
+        // a line with no chords is just its words, and no column claims a chord
+        val plain = chordColumns(listOf(ChordSegment(null, "just some words")))
+        assertEquals(listOf("just ", "some ", "words"), plain.map { it.text })
+        assertTrue(plain.all { it.chord == null })
+    }
+
+    @Test fun activeChordFollowsWordTimes() {
+        val line = LyricLine(
+            10_000, "When the night falls",
+            listOf(
+                LyricWord(10_000, 10_500, "When "), LyricWord(10_500, 11_000, "the "),
+                LyricWord(11_000, 12_000, "night "), LyricWord(12_000, 13_000, "falls"),
+            ),
+        )
+        val lines = listOf(line, LyricLine(14_000, "second line"))
+        val timeline = chordTimeline(
+            lines,
+            listOf(listOf(ChordSegment("Am", "When the "), ChordSegment("G", "night falls")), emptyList()),
+        )
+        assertEquals(listOf(10_000L, 11_000L), timeline.map { it.startMs })
+        // before the first chord nothing sounds; each chord sounds from its word until the next
+        assertEquals(-1, activeChordMoment(timeline, 9_999))
+        assertEquals(0, activeChordMoment(timeline, 10_000))
+        assertEquals(0, activeChordMoment(timeline, 10_999))
+        assertEquals(1, activeChordMoment(timeline, 11_000))
+        assertEquals(1, activeChordMoment(timeline, 60_000)) // after the last, it is still the sounding one
+        assertEquals(CHORDS_AHEAD, lineChordState(timeline, 0, 9_000))
+        assertEquals(0, lineChordState(timeline, 0, 10_200)) // Am's column
+        assertEquals(2, lineChordState(timeline, 0, 11_200)) // G's column, after When/the
+        assertEquals(CHORDS_AHEAD, lineChordState(timeline, 1, 11_200)) // the next line's chords are still to come
+        // once a later line's chord sounds, this line's chords are all past
+        val later = chordTimeline(
+            lines,
+            listOf(
+                listOf(ChordSegment("Am", "When the night falls")),
+                listOf(ChordSegment("F", "second line")),
+            ),
+        )
+        assertEquals(CHORDS_PAST, lineChordState(later, 0, 14_500))
+    }
+
+    @Test fun activeChordWithoutWordTimesIsProportionalAndIntroChordsSpread() {
+        val lines = listOf(LyricLine(20_000, "siji loro telu papat"), LyricLine(24_000, "lima enem"))
+        val timeline = chordTimeline(
+            lines,
+            listOf(
+                listOf(ChordSegment("C", ""), ChordSegment("G", ""), ChordSegment("Am", "siji loro "), ChordSegment("F", "telu papat")),
+                emptyList(),
+            ),
+        )
+        // the two intro chords spread over the seconds before the line; Am starts with it, F half-way along
+        assertEquals(listOf(16_000L, 18_000L, 20_000L, 22_000L), timeline.map { it.startMs })
+        assertEquals(1, activeChordMoment(timeline, 19_000))
+        assertEquals(3, activeChordMoment(timeline, 22_500))
+        // a chord inside a word starts inside the word's share of the line
+        val inside = chordTimeline(
+            listOf(LyricLine(0, "hello world"), LyricLine(11_000, "again")),
+            listOf(listOf(ChordSegment("C", "hel"), ChordSegment("G", "lo world")), emptyList()),
+        )
+        assertEquals(listOf(0L, 3_000L), inside.map { it.startMs })
+    }
+
+    @Test fun easyVersionCaposAHardKeyIntoOpenShapes() {
+        // Bb F Gm Eb, all barres: capo 3 plays G D Em C and still sounds in Bb
+        val easy = easyChordVersion(listOf("Bb", "F", "Gm", "Eb", "Bb", "F"))
+        assertEquals(3, easy.capo)
+        assertEquals(-3, easy.shapeShift)
+        assertTrue(easy.easier)
+        assertEquals(
+            listOf("G", "D", "Em", "C"),
+            listOf("Bb", "F", "Gm", "Eb").map { transposeChord(it, easy.shapeShift) },
+        )
+        // shape plus capo sounds the sheet's chord again
+        assertEquals("Bb", transposeChord(transposeChord("Bb", easy.shapeShift), easy.capo))
+        assertTrue(chordDifficulty("C") < chordDifficulty("F"))
+        assertTrue(chordDifficulty("Am") < chordDifficulty("Bb"))
+        assertTrue(chordDifficulty("G") < chordDifficulty("Eb"))
+        assertTrue(chordDifficulty("C") < chordDifficulty("Cdim"))
+        assertTrue(chordDifficulty("G") < chordDifficulty("G/B"))
+    }
+
+    @Test fun easyVersionLeavesAnAlreadyEasySongAlone() {
+        val easy = easyChordVersion(listOf("C", "G", "Am", "Em"))
+        assertEquals(0, easy.capo)
+        assertEquals(0, easy.shapeShift)
+        assertFalse(easy.easier)
+        val alsoEasy = easyChordVersion(listOf("G", "D", "Em", "C"))
+        assertEquals(0, alsoEasy.capo)
+        assertFalse(alsoEasy.easier)
+        // nothing to play is not easier either
+        assertFalse(easyChordVersion(emptyList()).easier)
+        assertFalse(easyChordVersion(listOf("N.C.")).easier)
+    }
+
+    @Test fun diagramsForCommonChordsAndHonestNulls() {
+        assertEquals(listOf(-1, 3, 2, 0, 1, 0), chordDiagram("C")!!.frets)
+        assertEquals(listOf(-1, 0, 2, 2, 1, 0), chordDiagram("Am")!!.frets)
+        val f = chordDiagram("F")!!
+        assertEquals(listOf(1, 3, 3, 2, 1, 1), f.frets)
+        assertEquals(1, f.barreFret)
+        assertEquals(1, f.baseFret)
+        assertEquals(listOf(-1, 2, 0, 0, 0, 3), chordDiagram("G/B")!!.frets)
+        assertEquals(listOf(0, 3, 2, 0, 1, 0), chordDiagram("C/E")!!.frets)
+        // movable shapes: Bb is the A shape at the first fret, F#m the E shape at the second
+        assertEquals(listOf(-1, 1, 3, 3, 3, 1), chordDiagram("Bb")!!.frets)
+        assertEquals(listOf(2, 4, 4, 2, 2, 2), chordDiagram("F#m")!!.frets)
+        assertEquals(2, chordDiagram("F#m")!!.baseFret)
+        // the suffixes sheets write most
+        for (chord in listOf("G7", "Cmaj7", "Dm7", "Dsus2", "Asus4", "Cadd9", "Cdim", "Caug", "Ebmaj7", "Bbm7", "F#sus4", "Ebadd9")) {
+            assertTrue(chord, chordDiagram(chord) != null)
+        }
+        assertEquals(listOf(-1, 5, 3, 3, 3, -1), chordDiagram("Bb/D")!!.frets)
+        // unknown or unplayable honestly has no diagram
+        assertNull(chordDiagram("C13"))
+        assertNull(chordDiagram("F#m7b5"))
+        assertNull(chordDiagram("N.C."))
+        assertNull(chordDiagram("Hello"))
+    }
 }

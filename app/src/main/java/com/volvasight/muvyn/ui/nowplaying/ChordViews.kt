@@ -3,6 +3,7 @@ package com.volvasight.muvyn.ui.nowplaying
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,33 +19,54 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.volvasight.muvyn.data.CHORDS_AHEAD
+import com.volvasight.muvyn.data.CHORDS_PAST
+import com.volvasight.muvyn.data.ChordColumn
+import com.volvasight.muvyn.data.ChordDiagram
 import com.volvasight.muvyn.data.ChordLine
 import com.volvasight.muvyn.data.ChordLineKind
 import com.volvasight.muvyn.data.ChordSheet
+import com.volvasight.muvyn.data.EasyChordVersion
+import com.volvasight.muvyn.data.chordColumns
+import com.volvasight.muvyn.data.chordDiagram
 import com.volvasight.muvyn.data.transposeChord
 
 /** Opens [url] in the browser; quietly does nothing when no app can, rather than crashing the player. */
@@ -85,60 +107,114 @@ private fun searchChordsOnWeb(context: Context, title: String, artist: String) {
 /**
  * Over the progress bar while the Chord switch is on, in place of the lyrics timing row: the switch itself (so it
  * can always be turned back off) and, once a sheet is found, transposing by semitones and where the sheet came
- * from, opening it in the browser. Until then a short status stands there instead — the synced lyrics above keep
- * showing either way — with try again and a web search when the lookup found nothing.
+ * from, opening it in the browser. Under that, the version pill — "Versi mudah · Capo 2 · Kunci dasar: D" — and
+ * the Mudah/Asli choice: the easy version plays shapes shifted down by the capo, so shape plus capo still sounds
+ * the song's own key, which is what "Kunci dasar" names (the manual transpose moves that sounding key along).
+ * Until a sheet is found a short status stands there instead — the synced lyrics above keep showing either way —
+ * with try again and a web search when the lookup found nothing.
  */
 @Composable
 internal fun ChordControlsRow(
     chords: ChordUi, transpose: Int, onTranspose: (Int) -> Unit, onToggle: (Boolean) -> Unit,
     title: String = "", artist: String = "", onRetry: () -> Unit = {}, modifier: Modifier = Modifier,
+    easy: EasyChordVersion? = null, easySelected: Boolean = false, onEasySelected: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val sheet = (chords as? ChordUi.Ready)?.sheet
-    Row(modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        ChordToggle(on = true, onToggle = onToggle)
-        if (sheet == null) {
-            Text(
-                when (chords) {
-                    ChordUi.NotFound -> "No chords found"
-                    ChordUi.Failed -> "Couldn't load chords"
-                    // Loading, and the brief Off while the screen tells the view model the toggle is on
-                    else -> "Looking for chords…"
-                },
-                Modifier.weight(1f).padding(start = 12.dp),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = Faint,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            if (chords == ChordUi.NotFound || chords == ChordUi.Failed) {
-                TextButton(onRetry, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Try again", color = LocalContentColor.current, maxLines = 1) }
-                TextButton({ searchChordsOnWeb(context, title, artist) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Search the web", color = LocalContentColor.current, maxLines = 1) }
-            }
-        } else {
-            ChordStepButton("−", "Transpose down") { onTranspose(transpose - 1) }
-            Text(
-                keyLabel(sheet, transpose),
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-                color = if (transpose == 0) Faint else LocalContentColor.current, maxLines = 1,
-            )
-            ChordStepButton("+", "Transpose up") { onTranspose(transpose + 1) }
-            Spacer(Modifier.weight(1f))
-            // where the sheet came from; tapping opens the page it was read from
-            Box(
-                Modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(12.dp))
-                    .clickable(role = Role.Button, enabled = sheet.sourceUrl.isNotBlank()) { openInBrowser(context, sheet.sourceUrl) }
-                    .semantics { contentDescription = "Open chords on ${sheet.sourceName}" }
-                    .padding(horizontal = 8.dp),
-                Alignment.CenterEnd,
-            ) {
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            ChordToggle(on = true, onToggle = onToggle)
+            if (sheet == null) {
                 Text(
-                    "Chord: ${sheet.sourceName}",
+                    when (chords) {
+                        ChordUi.NotFound -> "No chords found"
+                        ChordUi.Failed -> "Couldn't load chords"
+                        // Loading, and the brief Off while the screen tells the view model the toggle is on
+                        else -> "Looking for chords…"
+                    },
+                    Modifier.weight(1f).padding(start = 12.dp),
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = Faint,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
+                if (chords == ChordUi.NotFound || chords == ChordUi.Failed) {
+                    TextButton(onRetry, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Try again", color = LocalContentColor.current, maxLines = 1) }
+                    TextButton({ searchChordsOnWeb(context, title, artist) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Search the web", color = LocalContentColor.current, maxLines = 1) }
+                }
+            } else {
+                ChordStepButton("−", "Transpose down") { onTranspose(transpose - 1) }
+                Text(
+                    keyLabel(sheet, transpose),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                    color = if (transpose == 0) Faint else LocalContentColor.current, maxLines = 1,
+                )
+                ChordStepButton("+", "Transpose up") { onTranspose(transpose + 1) }
+                Spacer(Modifier.weight(1f))
+                // where the sheet came from; tapping opens the page it was read from
+                Box(
+                    Modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button, enabled = sheet.sourceUrl.isNotBlank()) { openInBrowser(context, sheet.sourceUrl) }
+                        .semantics { contentDescription = "Open chords on ${sheet.sourceName}" }
+                        .padding(horizontal = 8.dp),
+                    Alignment.CenterEnd,
+                ) {
+                    Text(
+                        "Chord: ${sheet.sourceName}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = Faint,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        if (sheet != null && easy != null) Row(
+            Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // the version in words: which shapes are shown, the capo they need, and the key that sounds
+            Box(
+                Modifier.clip(RoundedCornerShape(50)).background(Dim).padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    versionPill(sheet, transpose, easy, easySelected),
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Row(Modifier.clip(RoundedCornerShape(50)).border(1.dp, Faint.copy(alpha = .45f), RoundedCornerShape(50))) {
+                VersionChoice("Mudah", easySelected) { onEasySelected(true) }
+                VersionChoice("Asli", !easySelected) { onEasySelected(false) }
             }
         }
     }
+}
+
+@Composable
+private fun VersionChoice(label: String, chosen: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(50)).then(if (chosen) Modifier.background(Dim) else Modifier)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Versi $label"; selected = chosen }
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+            color = if (chosen) LocalContentColor.current else Faint, maxLines = 1,
+        )
+    }
+}
+
+/**
+ * The version pill's words. "Kunci dasar" is the key that sounds — the sheet's own key moved only by the manual
+ * transpose, because the easy version's capo cancels its shape shift — and it is left out when the sheet never
+ * named a key, rather than guessed.
+ */
+private fun versionPill(sheet: ChordSheet, transpose: Int, easy: EasyChordVersion, easySelected: Boolean): String {
+    val parts = mutableListOf(if (easySelected) "Versi mudah" else "Versi asli")
+    if (easySelected && easy.capo > 0) parts += "Capo ${easy.capo}"
+    soundingKey(sheet, transpose)?.let { parts += "Kunci dasar: $it" }
+    return parts.joinToString(" · ")
 }
 
 @Composable
@@ -153,14 +229,18 @@ private fun ChordStepButton(text: String, label: String, onClick: () -> Unit) {
 /** A plain chord name ("Am", "C#m7", "Bbsus4") that [transposeChord] can safely shift; anything else is shown as written. */
 private val SimpleChord = Regex("^[A-G](#|b)?(m|maj|min|dim|aug)?(6|7|9|11|13)?(sus[24])?$")
 
-/** The key between the transpose buttons: the sheet's own key, shifted along, or just the shift when it names none. */
-private fun keyLabel(sheet: ChordSheet, transpose: Int): String {
+/** The key that sounds: the sheet's own key shifted by the manual transpose, or null when the sheet names none. */
+private fun soundingKey(sheet: ChordSheet, transpose: Int): String? {
     val tonality = sheet.tonality?.trim().orEmpty()
-    if (tonality.isEmpty()) return if (transpose == 0) "0" else "%+d".format(transpose)
+    if (tonality.isEmpty()) return null
     if (transpose == 0) return tonality
     return if (SimpleChord.matches(tonality)) transposeChord(tonality, transpose)
     else "$tonality (%+d)".format(transpose)
 }
+
+/** The key between the transpose buttons: the sounding key, or just the shift when the sheet names no key. */
+private fun keyLabel(sheet: ChordSheet, transpose: Int): String =
+    soundingKey(sheet, transpose) ?: if (transpose == 0) "0" else "%+d".format(transpose)
 
 /**
  * The chord sheet on its own, scrolled by hand — only while there are no lyrics to put the chords over; with
@@ -170,13 +250,14 @@ private fun keyLabel(sheet: ChordSheet, transpose: Int): String {
 @Composable
 internal fun ChordSheetView(chords: ChordUi, transpose: Int, title: String, artist: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    var diagramChord by remember { mutableStateOf<String?>(null) }
     when (chords) {
         is ChordUi.Ready -> LazyColumn(
             modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            itemsIndexed(chords.sheet.lines) { _, line -> ChordLineView(line, transpose) }
+            itemsIndexed(chords.sheet.lines) { _, line -> ChordLineView(line, transpose) { diagramChord = it } }
         }
         ChordUi.NotFound, ChordUi.Failed -> Column(modifier.fillMaxWidth().padding(24.dp)) {
             Text(
@@ -193,6 +274,7 @@ internal fun ChordSheetView(chords: ChordUi, transpose: Int, title: String, arti
             Text("Looking for chords…", style = MaterialTheme.typography.titleMedium, color = Faint)
         }
     }
+    diagramChord?.let { chord -> ChordDiagramDialog(chord) { diagramChord = null } }
 }
 
 /**
@@ -222,7 +304,7 @@ internal fun ChordUnpairedView(sheet: ChordSheet, modifier: Modifier = Modifier)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChordLineView(line: ChordLine, transpose: Int) {
+private fun ChordLineView(line: ChordLine, transpose: Int, onChordTap: (String) -> Unit) {
     val textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 23.sp)
     when (line.kind) {
         ChordLineKind.BLANK -> Spacer(Modifier.height(10.dp))
@@ -239,25 +321,14 @@ private fun ChordLineView(line: ChordLine, transpose: Int) {
             style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
             color = MaterialTheme.colorScheme.primary,
         )
-        ChordLineKind.PLAIN -> Text(line.segments.joinToString("") { it.text }, style = textStyle)
-        ChordLineKind.LYRIC -> {
+        ChordLineKind.PLAIN, ChordLineKind.LYRIC -> {
             if (line.segments.none { it.chord != null }) {
                 Text(line.segments.joinToString("") { it.text }, style = textStyle)
             } else {
-                // each segment is a little column, its chord over the words it starts on, wrapping as a row
+                // each word is a little column, its chord over the word it starts on, wrapping as a row
                 // so the chords stay over their words on a narrow phone instead of in a fixed-width grid
-                FlowRow(Modifier.fillMaxWidth()) {
-                    line.segments.forEach { segment ->
-                        val chordOnly = segment.text.isEmpty()
-                        Column(if (chordOnly) Modifier.padding(end = 8.dp) else Modifier) {
-                            Text(
-                                segment.chord?.let { if (transpose == 0) it else transposeChord(it, transpose) } ?: " ",
-                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary, maxLines = 1,
-                            )
-                            Text(keepEdgeSpaces(segment.text), style = textStyle)
-                        }
-                    }
+                ChordColumnsView(chordColumns(line.segments), transpose, CHORDS_AHEAD, onChordTap, Modifier.fillMaxWidth()) { column ->
+                    Text(keepEdgeSpaces(column.text), style = textStyle)
                 }
             }
         }
@@ -269,11 +340,163 @@ private fun ChordLineView(line: ChordLine, transpose: Int) {
  * trimmed when laid out, which would run "When the " and the next segment's "night" together. Non-breaking
  * spaces at the edges hold the gap; spaces inside still wrap.
  */
-private fun keepEdgeSpaces(text: String): String {
+internal fun keepEdgeSpaces(text: String): String {
     if (text.isEmpty()) return "\u00A0" // a chord on its own still needs the words' line under it, so rows line up
     val lead = text.takeWhile { it == ' ' }.length
     val trail = text.length - text.trimEnd(' ').length
     if (lead == 0 && trail == 0) return text
     if (lead == text.length) return "\u00A0".repeat(text.length)
     return "\u00A0".repeat(lead) + text.substring(lead, text.length - trail) + "\u00A0".repeat(trail)
+}
+
+/**
+ * A lyric line as columns that flow and wrap like words: each column is its chord (when one starts there) over
+ * its word, so the chord sits exactly over the word it changes on, wherever the line wraps. [chordState] says
+ * how the line's chords stand against the song (see [com.volvasight.muvyn.data.lineChordState]): the sounding
+ * chord is circled, chords already played are dimmer than the ones still to come. Tapping a chord asks for its
+ * fingering diagram, by the name shown — transposed and capo-shifted along with the line. The words themselves
+ * are drawn by [pieceText], so the synced page keeps its own lighting and the plain page its plain text.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ChordColumnsView(
+    columns: List<ChordColumn>, transpose: Int, chordState: Int, onChordTap: (String) -> Unit,
+    modifier: Modifier = Modifier, pieceText: @Composable (ChordColumn) -> Unit,
+) {
+    FlowRow(modifier) {
+        columns.forEachIndexed { index, column ->
+            // a chord with no word under it (an intro chord) still gets its column, with room before the words
+            Column(if (column.text.isEmpty()) Modifier.padding(end = 8.dp) else Modifier) {
+                ChordLabel(
+                    chord = column.chord, transpose = transpose,
+                    active = chordState == index,
+                    past = chordState == CHORDS_PAST || (chordState >= 0 && index < chordState),
+                    onTap = onChordTap,
+                )
+                pieceText(column)
+            }
+        }
+    }
+}
+
+/** One column's chord, in the accent colour; a column with no chord keeps the same height, so the words line up. */
+@Composable
+private fun ChordLabel(chord: String?, transpose: Int, active: Boolean, past: Boolean, onTap: (String) -> Unit) {
+    val style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
+    if (chord == null) {
+        Text(" ", Modifier.padding(vertical = 2.dp), style = style, maxLines = 1)
+        return
+    }
+    val shown = if (transpose == 0) chord else transposeChord(chord, transpose)
+    val accent = MaterialTheme.colorScheme.primary
+    Text(
+        shown,
+        Modifier
+            // the sounding chord is circled; the ring is drawn around the text, so nothing moves when it arrives
+            .then(if (active) Modifier.drawBehind {
+                drawRoundRect(
+                    color = accent,
+                    topLeft = Offset(-6.dp.toPx(), -1.dp.toPx()),
+                    size = Size(size.width + 12.dp.toPx(), size.height + 2.dp.toPx()),
+                    cornerRadius = CornerRadius(size.height / 2 + 2.dp.toPx()),
+                    style = Stroke(width = 1.5.dp.toPx()),
+                )
+            } else Modifier)
+            .clickable(role = Role.Button) { onTap(shown) }
+            .semantics { contentDescription = "Diagram chord $shown" }
+            .padding(vertical = 2.dp),
+        style = style,
+        color = accent.copy(alpha = if (past) .38f else if (active) 1f else .88f),
+        maxLines = 1,
+    )
+}
+
+/** A tapped chord's fingering, or an honest "no diagram" for a chord the local table does not know. */
+@Composable
+internal fun ChordDiagramDialog(chord: String, onDismiss: () -> Unit) {
+    val diagram = remember(chord) { chordDiagram(chord) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(chord) },
+        text = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (diagram == null) Text("Tidak ada diagram untuk chord ini.", color = Faint)
+                else ChordDiagramView(chord, diagram)
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text("Tutup", color = LocalContentColor.current) } },
+    )
+}
+
+/** Six strings, the fret rows, a dot where a finger presses, a bar where one finger holds several strings. */
+@Composable
+private fun ChordDiagramView(chord: String, diagram: ChordDiagram) {
+    val cellW = 28.dp
+    val cellH = 32.dp
+    val line = Faint
+    val accent = MaterialTheme.colorScheme.primary
+    val fretLabel = if (diagram.baseFret > 1) "${diagram.baseFret}fr" else ""
+    Row(
+        Modifier.semantics {
+            contentDescription = "Diagram gitar $chord: " +
+                diagram.frets.joinToString("") { if (it < 0) "x" else it.toString() } +
+                if (diagram.baseFret > 1) ", mulai fret ${diagram.baseFret}" else ""
+        },
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(fretLabel, Modifier.width(34.dp).padding(top = 22.dp), style = MaterialTheme.typography.bodySmall, color = Faint)
+        Column {
+            // open and muted strings, over their string
+            Row {
+                diagram.frets.forEach { fret ->
+                    Box(Modifier.width(cellW), Alignment.Center) {
+                        Text(
+                            when (fret) { -1 -> "×"; 0 -> "○"; else -> " " },
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp), color = Faint,
+                        )
+                    }
+                }
+            }
+            Box(Modifier.size(cellW * 6, cellH * diagram.rows)) {
+                Canvas(Modifier.fillMaxSize()) {
+                    for (string in 0..5) {
+                        val x = (cellW / 2 + cellW * string).toPx()
+                        drawLine(line, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.5.dp.toPx())
+                    }
+                    for (row in 0..diagram.rows) {
+                        val y = (cellH * row).toPx()
+                        // the nut, when the diagram starts at the first fret, is the thick line
+                        val nut = row == 0 && diagram.baseFret == 1
+                        drawLine(line, Offset((cellW / 2).toPx(), y), Offset(size.width - (cellW / 2).toPx(), y),
+                            strokeWidth = if (nut) 4.dp.toPx() else 1.5.dp.toPx())
+                    }
+                }
+                diagram.barreFret?.let { barre ->
+                    val held = diagram.frets.indices.filter { diagram.frets[it] == barre }
+                    Box(
+                        Modifier.offset(
+                            x = cellW / 2 + cellW * held.first() - 9.dp,
+                            y = cellH * (barre - diagram.baseFret) + cellH / 2 - 9.dp,
+                        ).size(cellW * (held.last() - held.first()) + 18.dp, 18.dp)
+                            .clip(RoundedCornerShape(50)).background(accent),
+                    )
+                }
+                diagram.frets.forEachIndexed { string, fret ->
+                    if (fret > 0 && fret != diagram.barreFret) Box(
+                        Modifier.offset(
+                            x = cellW / 2 + cellW * string - 9.dp,
+                            y = cellH * (fret - diagram.baseFret) + cellH / 2 - 9.dp,
+                        ).size(18.dp).clip(CircleShape).background(accent),
+                    )
+                }
+            }
+            Row {
+                listOf("E", "A", "D", "G", "B", "e").forEach { name ->
+                    Box(Modifier.width(cellW), Alignment.Center) {
+                        Text(name, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = Faint)
+                    }
+                }
+            }
+        }
+    }
 }

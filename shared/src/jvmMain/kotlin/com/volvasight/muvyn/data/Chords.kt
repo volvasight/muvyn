@@ -33,11 +33,11 @@ data class ChordSheet(val sourceName: String, val sourceUrl: String, val tonalit
 // A chord as sheets write it: root, accidental, suffix (m, maj7, sus4, add9, 7b5, (maj7)…), an optional /9, and an
 // optional slash bass. The suffix is a run of small pieces, so an ordinary word ("Aku", "Dan", "Cinta") never matches:
 // after the root letter every piece must be a known suffix piece, and a word's letters are not.
-private val CHORD = Regex(
+internal val CHORD = Regex(
     """^([A-G])([#b]?)((?:(?i:maj|min|dim|aug|sus|add)|m|M(?=\d)|ø|°|\+|-|[0-9]{1,2}|[b#](?:5|9|11|13)|\((?:[b#]?\d{1,2}|(?i:maj|min)\d{1,2})\))*)(/9)?(?:/([A-G])([#b]?))?$"""
 )
-private val NOTE_VALUE = mapOf('C' to 0, 'D' to 2, 'E' to 4, 'F' to 5, 'G' to 7, 'A' to 9, 'B' to 11)
-private val SHARP_NAMES = listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+internal val NOTE_VALUE = mapOf('C' to 0, 'D' to 2, 'E' to 4, 'F' to 5, 'G' to 7, 'A' to 9, 'B' to 11)
+internal val SHARP_NAMES = listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
 /**
  * [chord] moved by [semitones] (any count, wrapped to an octave): root and slash bass move, the suffix stays as

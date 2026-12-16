@@ -486,6 +486,16 @@ private fun ModeView(
         )
     }
     val unpaired = chordsOn && ready != null && sheet != null && chordLines == null
+    // the easier capo version of this sheet, and whether it is showing: by default it is, when it really is
+    // easier; the listener's Mudah/Asli choice (-1 not made yet, 0 asli, 1 mudah) is kept for this song only.
+    // The shapes shown shift down by the capo and along by the manual transpose; shape plus capo sounds the
+    // song's key moved only by that transpose.
+    val easy = remember(sheet) {
+        sheet?.let { com.volvasight.muvyn.data.easyChordVersion(it.lines.flatMap { line -> line.segments.mapNotNull { segment -> segment.chord } }) }
+    }
+    var easyChoice by androidx.compose.runtime.saveable.rememberSaveable(song.id) { androidx.compose.runtime.mutableIntStateOf(-1) }
+    val easySelected = easyChoice == 1 || (easyChoice == -1 && easy?.easier == true)
+    val shownTranspose = transpose + if (easySelected) -(easy?.capo ?: 0) else 0
     Column(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         var pulled by remember { mutableStateOf(0f) }
@@ -525,9 +535,9 @@ private fun ModeView(
                 else if (ready != null) LyricsLines(
                     state, position, ready, onSeek, speed = speed, shift = shift, translate = translate,
                     onReading = { if (!it) hider.hidden = false },
-                    chordLines = if (chordsOn) chordLines else null, chordTranspose = transpose,
+                    chordLines = if (chordsOn) chordLines else null, chordTranspose = shownTranspose,
                 )
-                else if (chordsOn) androidx.compose.runtime.key(song.id) { ChordSheetView(chords, transpose, song.title, song.artist, onRetryChords) }
+                else if (chordsOn) androidx.compose.runtime.key(song.id) { ChordSheetView(chords, shownTranspose, song.title, song.artist, onRetryChords) }
                 else Column(Modifier.fillMaxWidth().padding(24.dp)) {
                     Text(
                         when (lyrics) { LyricsUi.Loading -> "Looking for lyrics…"; LyricsUi.Failed -> "Couldn't load lyrics. Check your connection."; else -> "No lyrics for this song." },
@@ -563,7 +573,7 @@ private fun ModeView(
         androidx.compose.animation.AnimatedVisibility(!hider.hidden || (mode == NowPlayingMode.Lyrics && chordsOn)) {
             Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = if (mode == NowPlayingMode.Lyrics) 24.dp else 20.dp)) {
                 if (mode == NowPlayingMode.Lyrics) {
-                    if (chordsOn) ChordControlsRow(chords, transpose, { transpose = it.coerceIn(-11, 11) }, onChordsToggle, song.title, song.artist, onRetryChords, Modifier.padding(start = 12.dp))
+                    if (chordsOn) ChordControlsRow(chords, transpose, { transpose = it.coerceIn(-11, 11) }, onChordsToggle, song.title, song.artist, onRetryChords, Modifier.padding(start = 12.dp), easy = easy, easySelected = easySelected, onEasySelected = { easyChoice = if (it) 1 else 0 })
                     else Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         // the timing row keeps its place; the Chord toggle sits after it, at the same spot
                         // whether or not lyrics have loaded, so it never jumps under a finger

@@ -16,6 +16,7 @@ import com.volvasight.muvyn.data.ChordLineKind
 import com.volvasight.muvyn.data.ChordSegment
 import com.volvasight.muvyn.data.ChordSheet
 import com.volvasight.muvyn.data.DownloadRepository
+import com.volvasight.muvyn.data.EasyChordVersion
 import com.volvasight.muvyn.data.FakeMusicSource
 import com.volvasight.muvyn.data.LyricLine
 import com.volvasight.muvyn.data.Lyrics
@@ -183,9 +184,11 @@ class ChordSheetViewTest {
         compose.onNodeWithText("[Intro]").assertIsDisplayed()
         compose.onNodeWithText("Am").assertIsDisplayed()
         compose.onNodeWithText("G").assertIsDisplayed()
-        // the words keep the space between segments, held as a non-breaking space at the segment's edge
-        compose.onNodeWithText("When the\u00A0").assertIsDisplayed()
-        compose.onNodeWithText("night falls").assertIsDisplayed()
+        // each word is its own column under its chord, its trailing space held as a non-breaking space
+        compose.onNodeWithText("When\u00A0").assertIsDisplayed()
+        compose.onNodeWithText("the\u00A0").assertIsDisplayed()
+        compose.onNodeWithText("night\u00A0").assertIsDisplayed()
+        compose.onNodeWithText("falls").assertIsDisplayed()
         compose.onNodeWithText("a plain line").assertIsDisplayed()
     }
 
@@ -208,8 +211,8 @@ class ChordSheetViewTest {
         assertEquals(true, toggled)
     }
 
-    // with lyrics, the chords ride over the synced lines instead of replacing them: one small row per line that
-    // has chords, spaced by the words, transposed along; a line without chords gets no row
+    // with lyrics, the chords ride over the synced lines instead of replacing them: each chord over the word it
+    // changes on, transposed along; a line without chords stays the plain synced line
     @Test fun chordsRideOverTheSyncedLinesTransposed() {
         compose.setContent {
             MusicTheme {
@@ -225,9 +228,11 @@ class ChordSheetViewTest {
                 )
             }
         }
-        compose.onNodeWithText("When the night falls").assertIsDisplayed()
-        // Am and G up two semitones, the second chord over "night", nine characters in
-        compose.onNodeWithText("Bm       A").assertIsDisplayed()
+        compose.onNodeWithText("When\u00A0").assertIsDisplayed()
+        compose.onNodeWithText("night\u00A0").assertIsDisplayed()
+        // Am and G up two semitones, each over its own word
+        compose.onNodeWithText("Bm").assertIsDisplayed()
+        compose.onNodeWithText("A").assertIsDisplayed()
         compose.onNodeWithText("Am").assertDoesNotExist()
         compose.onNodeWithText("second line").assertIsDisplayed()
     }
@@ -247,10 +252,14 @@ class ChordSheetViewTest {
                 )
             }
         }
-        compose.onNodeWithText("C     F").assertIsDisplayed()
-        compose.onNodeWithText("plain words here").assertIsDisplayed()
-        compose.onNodeWithText("G Am").assertIsDisplayed()
-        compose.onNodeWithText("again now").assertIsDisplayed()
+        compose.onNodeWithText("C").assertIsDisplayed()
+        compose.onNodeWithText("F").assertIsDisplayed()
+        compose.onNodeWithText("plain\u00A0").assertIsDisplayed()
+        compose.onNodeWithText("words\u00A0").assertIsDisplayed()
+        compose.onNodeWithText("G").assertIsDisplayed()
+        compose.onNodeWithText("Am").assertIsDisplayed()
+        compose.onNodeWithText("again\u00A0").assertIsDisplayed()
+        compose.onNodeWithText("now").assertIsDisplayed()
     }
 
     // while the sheet is still being looked up, or none was found, the synced lyrics stay and the status (with
@@ -278,5 +287,39 @@ class ChordSheetViewTest {
         compose.setContent { MusicTheme { ChordUnpairedView(sheetFor("Title One")) } }
         compose.onNodeWithText("These chords couldn't be matched to the synced lyrics.").assertIsDisplayed()
         compose.onNodeWithText("Open on TestChords").assertIsDisplayed()
+    }
+
+    // the version pill names the easy shapes' capo and the key that sounds, and Mudah/Asli switches between them
+    @Test fun controlsRowShowsTheEasyVersionPillAndChoice() {
+        var easyChosen: Boolean? = null
+        val sheet = ChordSheet(
+            "TestChords", "https://example.com/song", "D",
+            listOf(ChordLine(ChordLineKind.LYRIC, listOf(ChordSegment("D", "words")))),
+        )
+        compose.setContent {
+            MusicTheme {
+                ChordControlsRow(
+                    ChordUi.Ready(sheet), transpose = 0, onTranspose = {}, onToggle = {},
+                    easy = EasyChordVersion(capo = 2, shapeShift = -2, score = 10, originalScore = 20, easier = true),
+                    easySelected = true, onEasySelected = { easyChosen = it },
+                )
+            }
+        }
+        compose.onNodeWithText("Versi mudah · Capo 2 · Kunci dasar: D").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Versi Asli").performClick()
+        assertEquals(false, easyChosen)
+    }
+
+    // tapping a chord opens its fingering diagram
+    @Test fun tappingAChordShowsItsDiagram() {
+        compose.setContent {
+            MusicTheme {
+                ChordSheetView(ChordUi.Ready(sheetFor("Title One")), transpose = 0, title = "Title One", artist = "Artist", onRetry = {})
+            }
+        }
+        compose.onNodeWithContentDescription("Diagram chord Am").performClick()
+        compose.onNodeWithContentDescription("Diagram gitar Am: x02210").assertIsDisplayed()
+        compose.onNodeWithText("Tutup").performClick()
+        compose.onNodeWithContentDescription("Diagram gitar Am: x02210").assertDoesNotExist()
     }
 }
