@@ -1,7 +1,7 @@
 // The vinyl deck's size — disc diameter, cover-label share and the label's turn rate — follows
 // Sonora's vinyl layout (https://github.com/kenzojulian111/Sanora-Music-Player, GPL-3.0), see
-// licenses/Sonora-NOTICE.txt. MUVYN mirrors the deck to the right and shortens the tonearm, with
-// the pivot moved in so the needle keeps the same grooves. The rendering below is MUVYN's own.
+// licenses/Sonora-NOTICE.txt. MUVYN mirrors the deck to the right and uses a much shorter
+// tonearm across the top of the record. The rendering below is MUVYN's own.
 package com.volvasight.muvyn.ui.nowplaying
 
 import android.util.LruCache
@@ -61,15 +61,16 @@ import kotlin.math.sin
  * with its centre at 83% of the width, so its right side runs off the screen and its left rim sits
  * near 22%. The cover is the label — 54% of the disc across — and turns at 15 degrees a second
  * while the disc itself, a cached bitmap texture of sweep-lit grooves, stands still. The tonearm
- * is shorter than Sonora's: it pivots at 15% across and 13% down the deck — up in the corner
- * where the old long arm's base sat — 56% of the deck long (was 71%), the swing shallower so the
- * needle still rides the same grooves — outer at rest, walking in over the song, never onto the
- * label. It lifts and swings to its rest angle when the song changes or playback pauses, settles
- * onto the groove to play, and walks 7.7 degrees
- * further across the record over the song.
+ * is much shorter than Sonora's: it pivots at 15% across and 13% down the deck — up in the
+ * corner — and reaches only to the upper grooves, around 10 to 11 o'clock, instead of down the
+ * record's left side: about 24% of the deck long upright (the 56% arm before it reached the
+ * middle-left). It lifts and swings out to its rest angle on the outer groove when the song
+ * changes or playback pauses, settles onto the groove to play, and eases 15 degrees back over
+ * the song, the needle walking in along the top of the record, always on the vinyl and never
+ * anywhere near the label.
  *
  * Everything is drawn here — no borrowed artwork — over the page's one full-screen background and
- * behind the header and every control, whose sizes and places are exactly the cover layout's.
+ * behind the header and every control, whose sizes and places are the one shared layout's.
  *
  * The pure geometry and spin maths sit above the composable so they are unit-tested directly.
  */
@@ -87,6 +88,7 @@ data class VinylGeometry(
     val armLength: Float,
     val armRest: Float,
     val armPlay: Float,
+    val armWalk: Float,
 )
 
 fun vinylGeometry(width: Float, height: Float): VinylGeometry {
@@ -98,20 +100,27 @@ fun vinylGeometry(width: Float, height: Float): VinylGeometry {
     val pane = if (wide) .52f * w else w
     val deck = if (wide) h else minOf(1.28f * w, .63f * h)
     val diameter = minOf(.997f * deck, (if (wide) 1.02f else 1.22f) * pane)
+    // centre at 83% across the pane and half the deck down: right side off screen, left rim
+    // near 22% of the width upright (the mirror of the old left-hand deck)
+    val center = VinylPoint((if (wide) .755f else .83f) * pane, deck / 2)
+    // the short arm's pivot, up in the left corner (13% down the deck)
+    val pivot = VinylPoint((if (wide) .14f else .15f) * pane, .13f * deck)
+    val radius = diameter / 2
     return VinylGeometry(
         deckHeight = deck,
-        // centre at 83% across the pane and half the deck down: right side off screen, left rim
-        // near 22% of the width upright (the mirror of the old left-hand deck)
-        center = VinylPoint((if (wide) .755f else .83f) * pane, deck / 2),
-        radius = diameter / 2,
+        center = center,
+        radius = radius,
         // the cover label is 54% of the disc across
         labelRadius = .27f * diameter,
-        // the short arm's pivot, up in the left corner at the old long arm's height (13% down
-        // the deck); the shallower swing below keeps a 56%-of-deck arm on the same grooves
-        pivot = VinylPoint((if (wide) .14f else .15f) * pane, .13f * deck),
-        armLength = (if (wide) .547f else .56f) * deck,
+        pivot = pivot,
+        // just long enough to reach the upper grooves from the corner: the pivot-to-centre
+        // distance less .855 of the radius, so the needle's innermost groove sits at .855R
+        // however the deck is proportioned — about 24% of the deck upright, 36% sideways,
+        // where the arm before it was 56% / 55% and reached the record's middle-left
+        armLength = (hypot(center.x - pivot.x, center.y - pivot.y) - .855f * radius).coerceAtLeast(1f),
         armRest = if (wide) VINYL_ARM_REST_WIDE else VINYL_ARM_REST,
         armPlay = if (wide) VINYL_ARM_PLAY_WIDE else VINYL_ARM_PLAY,
+        armWalk = if (wide) VINYL_ARM_WALK_WIDE else VINYL_ARM_WALK,
     )
 }
 
@@ -119,23 +128,30 @@ fun vinylGeometry(width: Float, height: Float): VinylGeometry {
 fun vinylProgress(positionMs: Long, durationMs: Long): Float =
     if (durationMs <= 0) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
 
-/** The tonearm's swing from straight down toward the record, degrees: 11.5 at rest on the outer groove, 19 settled to play, 7.7 more across the song. */
-const val VINYL_ARM_REST = 11.5f
-const val VINYL_ARM_PLAY = 19f
-const val VINYL_ARM_WALK = 7.7f
+/**
+ * The tonearm's swing from straight down toward the record, degrees. The short arm lies across
+ * the top of the disc, so the angles are wide: 82 at rest on the outer groove (about 10:40 on
+ * the record), 75 settled to play, easing 15 back across the song as the needle walks in along
+ * the upper grooves toward 10 o'clock — the swing shrinking, not growing, is what carries it
+ * inward from up there.
+ */
+const val VINYL_ARM_REST = 82f
+const val VINYL_ARM_PLAY = 75f
+const val VINYL_ARM_WALK = 15f
 
-/** Sideways the deck is shorter against its pane, so the same short arm swings further: 25 at rest, 33.5 to play. */
-const val VINYL_ARM_REST_WIDE = 25f
-const val VINYL_ARM_PLAY_WIDE = 33.5f
+/** Sideways the same short arm across the top: 80 at rest, 72 to play, easing 11 back across the song. */
+const val VINYL_ARM_REST_WIDE = 80f
+const val VINYL_ARM_PLAY_WIDE = 72f
+const val VINYL_ARM_WALK_WIDE = 11f
 
-/** The arm's swing while playing at [progress], needle down: settled, then walking in over the song. */
+/** The arm's swing while playing at [progress], needle down: settled, then easing back as the needle walks in. */
 fun vinylArmAngle(progress: Float, geometry: VinylGeometry): Float =
-    geometry.armPlay + VINYL_ARM_WALK * progress.coerceIn(0f, 1f)
+    geometry.armPlay - geometry.armWalk * progress.coerceIn(0f, 1f)
 
 /**
  * Where the needle touches for an arm swung [swingDeg] from straight down: one arm's length from
- * the pivot, pointing down and to the right across the record. At rest it sits on the outer
- * groove; playing, it walks in toward the label as the swing grows.
+ * the pivot, pointing right and a little down across the top of the record. At rest it sits on
+ * the outer groove; playing, it walks in along the upper grooves as the swing eases back.
  */
 fun vinylNeedle(swingDeg: Float, geometry: VinylGeometry): VinylPoint {
     val a = Math.toRadians((90f - swingDeg).toDouble())
@@ -188,13 +204,16 @@ const val VINYL_BODY_PAD_RECLAIM_DP = 14f
 const val VINYL_BODY_MAX_RECLAIM_DP = 26f
 
 /**
- * Where the block under the record (title, artist, lyric peek, seekbar, times, transport, tools) sits
- * in the vinyl layout: [shiftDp] further down than the cover layout puts it, and the gaps inside it
- * tightened by [reclaimDp] in all ([gapFraction] of the most they may tighten) when the screen is too
- * short for the shift alone. Button sizes never change; only the air between rows does, and only as
- * much as the record's bottom edge needs.
+ * Where the block under the artwork (title, artist, lyric peek, seekbar, times, transport, tools)
+ * sits in every layout — Cover, Vinyl and Poster share the one place, the vinyl's: its top at
+ * [titleTopDp], [shiftDp] further down than the cover height alone puts it, and the gaps inside
+ * it tightened by [reclaimDp] in all ([gapFraction] of the most they may tighten) when the
+ * screen is too short for the shift alone. The top is figured here, from the un-tightened body,
+ * so it holds still while a layout switch re-measures the block (the poster's taller preview
+ * arriving, its gaps not yet tightened). Button sizes never change; only the air between rows
+ * does, and only as much as the record's bottom edge needs.
  */
-data class VinylBodyLayout(val shiftDp: Float, val reclaimDp: Float) {
+data class VinylBodyLayout(val shiftDp: Float, val reclaimDp: Float, val titleTopDp: Float = 0f) {
     val gapFraction: Float get() = (reclaimDp / VINYL_BODY_MAX_RECLAIM_DP).coerceIn(0f, 1f)
 }
 
@@ -203,27 +222,33 @@ fun vinylGapDp(baseDp: Float, minDp: Float, layout: VinylBodyLayout): Float =
     baseDp - (baseDp - minDp) * layout.gapFraction
 
 /**
- * The vinyl block's placement on a [widthDp] x [heightDp] screen whose block measures [bodyDp] tall
- * with [currentReclaimDp] of gap-tightening already in that measure. The cover layout puts the block's
- * top at the shown cover height + 16, which on a tall phone leaves the title touching the record's
- * bottom edge while empty space sits under the tools row. Here the block moves down until its top is
- * [VINYL_BODY_GAP_DP] clear of the disc, taking the room first from the slack under it, then from its
- * bottom padding, and only then by tightening its inner gaps — never pushing the tools row off the
- * screen or into the navigation inset. Working from the un-tightened body height keeps the answer
+ * The shared block's placement on a [widthDp] x [heightDp] screen whose block measures [bodyDp]
+ * tall with [currentReclaimDp] of gap-tightening already in that measure. The cover height alone
+ * puts the block's top at the shown cover height + 16, which on a tall phone leaves the title
+ * touching the record's bottom edge (and under the poster's taller hero) while empty space sits
+ * under the tools row. Here the block moves down until its top is [VINYL_BODY_GAP_DP] clear of
+ * the disc — the same top in Cover, Vinyl and Poster, whatever each block measures, the poster's
+ * taller lyric preview absorbed by its gaps tightening a little more — taking the room first
+ * from the slack under it, then from its bottom padding, and only then by tightening its inner
+ * gaps, never pushing the tools row off the screen or into the navigation inset. On a screen too
+ * short for all of that the gaps and padding give up first and the title settles as low as the
+ * controls staying on screen allows. Working from the un-tightened body height keeps the answer
  * stable frame to frame: re-measuring with the returned reclaim gives the same layout back.
  */
 fun vinylBodyLayout(widthDp: Float, heightDp: Float, bodyDp: Float, currentReclaimDp: Float): VinylBodyLayout {
-    if (bodyDp <= 0f || widthDp <= 0f || heightDp <= 0f) return VinylBodyLayout(0f, 0f)
+    if (widthDp <= 0f || heightDp <= 0f) return VinylBodyLayout(0f, 0f)
     val geo = vinylGeometry(widthDp, heightDp)
     val discBottom = geo.center.y + geo.radius
     val desiredTop = discBottom + VINYL_BODY_GAP_DP
+    // not measured yet: the block already sits at its place, the gaps settle once it measures
+    if (bodyDp <= 0f) return VinylBodyLayout(0f, 0f, desiredTop)
     // the body as it measures with no tightening, so the current gaps don't feed back into the answer
     val body0 = bodyDp + currentReclaimDp.coerceIn(0f, VINYL_BODY_MAX_RECLAIM_DP)
     val room0 = (heightDp - body0 - 16f).coerceAtLeast(0f)
     val shown0 = minOf(room0, widthDp + 88f)
     val slack0 = room0 - shown0
     val move = desiredTop - (shown0 + 16f)
-    if (move <= 0f) return VinylBodyLayout(0f, 0f)
+    if (move <= 0f) return VinylBodyLayout(0f, 0f, shown0 + 16f)
     // slack and bottom padding first; tightening the gaps only for what is still missing. Each
     // tightened dp moves the title down a dp too (the shown height or the slack grows by it), so the
     // shift left over after tightening is whatever the shown height did not already provide.
@@ -233,7 +258,7 @@ fun vinylBodyLayout(widthDp: Float, heightDp: Float, bodyDp: Float, currentRecla
     val shown = minOf(room, widthDp + 88f)
     val slack = room - shown
     val shift = minOf(move - (shown - shown0), slack + VINYL_BODY_PAD_RECLAIM_DP).coerceAtLeast(0f)
-    return VinylBodyLayout(shift, reclaim)
+    return VinylBodyLayout(shift, reclaim, shown + 16f + shift)
 }
 
 /** The spin, kept by Now playing so opening lyrics or the queue and coming back does not restart the turn. */
@@ -374,6 +399,7 @@ fun VinylArt(
         androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
     val armRest = if (wide) VINYL_ARM_REST_WIDE else VINYL_ARM_REST
     val armPlay = if (wide) VINYL_ARM_PLAY_WIDE else VINYL_ARM_PLAY
+    val armWalk = if (wide) VINYL_ARM_WALK_WIDE else VINYL_ARM_WALK
     val arm = remember { Animatable(armRest) }
     val lift = remember { Animatable(1f) }
     var played by remember { mutableStateOf(false) }
@@ -383,7 +409,9 @@ fun VinylArt(
         previousId = song.id
         val target = when {
             playing -> armPlay
-            played -> armPlay - 2f
+            // paused, the needle lifts a touch back toward its rest angle — the wider swing,
+            // up the top of the record, for this short arm
+            played -> armPlay + 2f
             else -> armRest
         }
         if (reducedMotion) {
@@ -460,7 +488,7 @@ fun VinylArt(
 
             // the tonearm: polished metal tube on a cylinder base, casting its own shadow; the
             // needle walks in with the song while it is down, and the shadow grows as it lifts
-            val swing = arm.value + VINYL_ARM_WALK * progress * (1f - lift.value)
+            val swing = arm.value - armWalk * progress * (1f - lift.value)
             val needlePoint = vinylNeedle(swing, g)
             val needle = Offset(needlePoint.x, needlePoint.y)
             val pivot = Offset(g.pivot.x, g.pivot.y)

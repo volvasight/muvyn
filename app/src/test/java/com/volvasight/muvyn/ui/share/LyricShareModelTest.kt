@@ -136,6 +136,9 @@ class LyricShareModelTest {
                                 assertTrue(where, place.label.left >= 0 && place.label.top >= 0 &&
                                     place.label.right <= w && place.label.bottom <= h)
                                 assertTrue(where, place.armLength > 0f)
+                                // the much shorter arm, as in the player: under a third of the
+                                // disc's width, where the old one was well over half
+                                assertTrue(where, place.armLength < place.hero.width * .3f)
                                 // mirrored right like the player: disc centre right of the
                                 // frame's middle, tonearm pivot left of the disc
                                 assertTrue(where, place.hero.centerX > w / 2f)
@@ -145,8 +148,11 @@ class LyricShareModelTest {
                                     val nx = place.armPivotX + kotlin.math.cos(a) * place.armLength
                                     val ny = place.armPivotY + kotlin.math.sin(a) * place.armLength
                                     val groove = kotlin.math.hypot(nx - place.hero.centerX, ny - place.hero.centerY)
-                                    assertTrue(where, groove > place.label.width / 2 * 1.1f)
-                                    assertTrue(where, groove < place.hero.width / 2)
+                                    // on the upper grooves, about 10 to 11 o'clock: above and
+                                    // left of the centre, between label and rim, walking in
+                                    assertTrue(where, nx < place.hero.centerX && ny < place.hero.centerY)
+                                    assertTrue(where, groove > place.label.width / 2 * 1.4f)
+                                    assertTrue(where, groove in place.hero.width / 2 * .84f..place.hero.width / 2 * .91f)
                                 }
                             }
                             SharePlayerArt.Poster -> {
@@ -183,11 +189,13 @@ class LyricShareModelTest {
         assertEquals(1.035f, shareHeroZoom(5_000, 10_000), .001f)
         assertEquals(1.07f, shareHeroZoom(10_000, 10_000), .001f)
         assertEquals(1.07f, shareHeroZoom(99_000, 10_000), .001f)
-        // the needle settles at 19 degrees and walks 7.7 more across the song, clamped
-        assertEquals(19f, shareArmSwingDeg(0f), .001f)
-        assertEquals(22.85f, shareArmSwingDeg(.5f), .001f)
-        assertEquals(26.7f, shareArmSwingDeg(1f), .001f)
-        assertEquals(26.7f, shareArmSwingDeg(3f), .001f)
+        // the needle settles at 75 degrees across the top of the disc and eases 15 back
+        // across the song as it walks the upper grooves in, clamped at both ends
+        assertEquals(75f, shareArmSwingDeg(0f), .001f)
+        assertEquals(67.5f, shareArmSwingDeg(.5f), .001f)
+        assertEquals(60f, shareArmSwingDeg(1f), .001f)
+        assertEquals(60f, shareArmSwingDeg(3f), .001f)
+        assertEquals(75f, shareArmSwingDeg(-1f), .001f)
     }
 
     @Test fun fewerPickedLinesGetBiggerWords() {

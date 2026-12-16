@@ -129,8 +129,8 @@ fun shareLabelAngleDeg(elapsedMs: Long): Float = (elapsedMs.coerceAtLeast(0) * 1
 fun shareHeroZoom(elapsedMs: Long, durationMs: Long): Float =
     1f + .07f * (elapsedMs.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
 
-/** The tonearm's swing in a share at [progress] through the song: settled at 19 degrees, walking 7.7 more, as in the player. */
-fun shareArmSwingDeg(progress: Float): Float = 19f + 7.7f * progress.coerceIn(0f, 1f)
+/** The tonearm's swing in a share at [progress] through the song: settled at 75 degrees across the top of the disc, easing 15 back as the needle walks in, as in the player. */
+fun shareArmSwingDeg(progress: Float): Float = 75f - 15f * progress.coerceIn(0f, 1f)
 
 /**
  * Where everything sits in one shared lyric picture/video frame, in pixels: the watermark small at the
@@ -179,10 +179,10 @@ fun lyricShareLayout(width: Int, height: Int, lineCount: Int, art: SharePlayerAr
     val hero = when (art) {
         SharePlayerArt.Vinyl -> {
             // the player's deck scaled as one piece, mirrored right like the player — disc 1.22
-            // deck-widths, label 54% of it, the short tonearm pivoting .68 deck-widths left and
-            // .474 above the centre (up in the corner, as in the player), .717 long — sized so
-            // the whole composition fits the frame's
-            // width and the disc ends by 52% of its height, leaving the words their band below;
+            // deck-widths, label 54% of it, the much shorter tonearm pivoting .68 deck-widths
+            // left and .474 above the centre (up in the corner, as in the player), .307 long so
+            // its needle rides the upper grooves — sized so the whole composition fits the
+            // frame's width and the disc ends by 52% of its height, leaving the words their band below;
             // the composition (arm base left to disc right) is centred
             val deckW = minOf(.705f * w, (.52f * h - topMargin) / 1.27f).coerceAtLeast(1f)
             val disc = 1.22f * deckW
@@ -193,7 +193,7 @@ fun lyricShareLayout(width: Int, height: Int, lineCount: Int, art: SharePlayerAr
             label = ShareRect(centerX - labelSide / 2, centerY - labelSide / 2, centerX + labelSide / 2, centerY + labelSide / 2)
             pivotX = centerX - .68f * deckW
             pivotY = centerY - .474f * deckW
-            armLength = .717f * deckW
+            armLength = .307f * deckW
             discRect
         }
         SharePlayerArt.Poster -> {

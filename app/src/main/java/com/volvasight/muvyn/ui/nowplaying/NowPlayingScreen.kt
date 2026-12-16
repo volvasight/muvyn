@@ -299,23 +299,27 @@ fun NowPlayingContent(
                 val room = (maxHeight - body - 16.dp).coerceAtLeast(0.dp)
                 val side = room.coerceIn(maxWidth + 48.dp, maxWidth + 88.dp)
                 val shown = minOf(side, room)
-                // the poster's hero: 61% of the screen as in Sonora, giving way only so the controls
-                // below keep their size and place; the title row does not move for it
                 val poster = art == com.volvasight.muvyn.data.NowPlayingArt.Poster
-                // the vinyl block (title down to the tools row) sits lower than the cover layout puts it,
-                // clear of the record's bottom edge, using the empty space under the tools row; the deck
-                // keeps its size and place, so its area is figured from the un-tightened body even when
-                // a short screen tightens the block's inner gaps
                 val vinyl = art == com.volvasight.muvyn.data.NowPlayingArt.Vinyl
+                // the block (title down to the tools row) sits at the one place in every layout —
+                // the vinyl's, lower than the cover height alone puts it, clear of the record's
+                // bottom edge and of the poster's hero — using the empty space under the tools
+                // row; the artwork keeps its size and place, so its area is figured from the
+                // un-tightened body even when a short screen tightens the block's inner gaps.
+                // Each layout's own body measure goes in (the poster's lyric preview is taller),
+                // and the gaps absorb the difference, so the title row lands at the same top
+                // whichever layout is showing and switching never moves the controls.
                 // kept outside snapshot state: it must stay paired with the body measure it was figured
                 // from, and writing it must not itself recompose (the body re-measure does that)
-                val vinylReclaim = remember { floatArrayOf(0f) }
-                val bodyLayout = if (vinyl) vinylBodyLayout(maxWidth.value, maxHeight.value, body.value, vinylReclaim[0])
-                    else VinylBodyLayout(0f, 0f)
-                SideEffect { vinylReclaim[0] = bodyLayout.reclaimDp }
-                val shownUntightened = minOf((maxHeight - (body + vinylReclaim[0].dp) - 16.dp).coerceAtLeast(0.dp), maxWidth + 88.dp)
+                val bodyReclaim = remember { floatArrayOf(0f) }
+                val bodyLayout = vinylBodyLayout(maxWidth.value, maxHeight.value, body.value, bodyReclaim[0])
+                SideEffect { bodyReclaim[0] = bodyLayout.reclaimDp }
+                val shownUntightened = minOf((maxHeight - (body + bodyReclaim[0].dp) - 16.dp).coerceAtLeast(0.dp), maxWidth + 88.dp)
+                val titleTopDp = bodyLayout.titleTopDp
+                // the poster's hero: 61% of the screen as in Sonora, giving way so the controls
+                // below keep their size and place and never running over the title row
                 val hero = when {
-                    poster -> posterHeroDp(maxHeight.value, body.value + 16f).dp
+                    poster -> posterHeroDp(maxHeight.value, body.value + 16f, titleTopDp).dp
                     vinyl -> shownUntightened
                     else -> shown
                 }
@@ -336,18 +340,19 @@ fun NowPlayingContent(
                     videoAvailable = showVideo && art != com.volvasight.muvyn.data.NowPlayingArt.Vinyl,
                     videoMode = videoMode, onVideoMode = { videoMode = !videoMode },
                 )
-                // the one layout switch, bottom-left in every layout, anchored to the cover height
-                // the title row is placed from (shown) rather than the artwork box — the poster's
-                // hero runs taller than that, and anchoring there would land it on the title row
+                // the one layout switch, bottom-left in every layout, anchored to the title row's
+                // shared top rather than the artwork box — the poster's hero runs taller than the
+                // cover, and anchoring there would move it per layout or land it on the title row
+                val switchBounds = layoutSwitchBoundsDp(titleTopDp)
                 LayoutSwitch(
                     art, onArt,
                     Modifier.align(Alignment.TopStart).offset(
-                        x = LAYOUT_SWITCH_START_DP.dp,
-                        y = (shown - (LAYOUT_SWITCH_BOTTOM_DP + LAYOUT_SWITCH_SIZE_DP).dp).coerceAtLeast(0.dp),
+                        x = switchBounds.left.dp,
+                        y = switchBounds.top.coerceAtLeast(0f).dp,
                     ),
                 )
                 Column(
-                    Modifier.fillMaxWidth().offset(y = shown + 16.dp + bodyLayout.shiftDp.dp).onSizeChanged { body = with(density) { it.height.toDp() } }
+                    Modifier.fillMaxWidth().offset(y = titleTopDp.dp).onSizeChanged { body = with(density) { it.height.toDp() } }
                         .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 20.dp),
                 ) {
                     TitleRow(song, save, note, onSave, onMore, onNote, Modifier.padding(horizontal = 12.dp), starred, onStar, onOpenArtist)

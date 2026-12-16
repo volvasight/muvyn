@@ -31,11 +31,17 @@ class PosterVideoTest {
         assertTrue(videoNeedsSeek(20_000, 10_000))
     }
 
-    @Test fun posterHeroIs61PercentButNeverPushesControlsOff() {
-        assertEquals(891f * .61f, posterHeroDp(891f, 300f), .01f)
+    @Test fun posterHeroIs61PercentButNeverPushesControlsOffOrOverTheTitle() {
+        // 61% of the screen when the controls and the title row both leave room for it
+        assertEquals(891f * .61f, posterHeroDp(891f, 300f, 600f), .01f)
         // a taller body leaves only what is left of the screen for the hero
-        assertEquals(291f, posterHeroDp(891f, 300f + 300f), .01f)
-        assertEquals(0f, posterHeroDp(500f, 600f), .01f)
+        assertEquals(291f, posterHeroDp(891f, 300f + 300f, 600f), .01f)
+        assertEquals(0f, posterHeroDp(500f, 600f, 600f), .01f)
+        // a tall phone (412x960): 61% would be 585.6, running the hero's curved edge over the
+        // title row at the shared block top (about 535) — the hero gives way at the title, its
+        // curve ending clear above the words
+        assertEquals(535f, posterHeroDp(960f, 390f + 16f, 535f), .01f)
+        assertTrue(posterHeroDp(960f, 406f, 535f) - 26.4f < 535f - 20f)
     }
 
     @Test fun layoutSwitchCyclesCoverVinylPoster() {
@@ -53,31 +59,59 @@ class PosterVideoTest {
     }
 
     @Test fun layoutSwitchKeepsOneBottomLeftPlaceInEveryLayout() {
-        // a tall phone (412x960): the title row is placed from a 500 dp cover height in every
-        // layout, while the poster's hero runs to 554 — anchoring the switch to the artwork
-        // box would move it per layout (and, at the hero's bottom, land it on the title row).
-        // Anchored to the cover height it is the one bottom-left place for all three.
-        val bounds = layoutSwitchBoundsDp(shownDp = 500f)
+        // the title row sits at the one shared top in every layout — about 534 on a 411x891
+        // phone, 20 dp clear of the disc's bottom edge — while the artwork boxes differ (the
+        // poster's hero runs taller than the cover). Anchoring the switch to the title row
+        // keeps it in the one bottom-left place for Cover, Vinyl and Poster alike.
+        val bounds = layoutSwitchBoundsDp(titleTopDp = 534f)
         assertEquals(48f, bounds.right - bounds.left, .01f)
         assertEquals(48f, bounds.bottom - bounds.top, .01f)
         assertEquals(16f, bounds.left, .01f)
-        assertEquals(440f, bounds.top, .01f)
-        assertEquals(488f, bounds.bottom, .01f)
-        // 28 dp clear above the title row (top 516), whose ⋯ sits at its right end (left 340,
-        // top 520) — no shared edge with either, let alone an overlap
-        assertEquals(516f - 28f, bounds.bottom, .01f)
+        assertEquals(458f, bounds.top, .01f)
+        assertEquals(506f, bounds.bottom, .01f)
+        // 28 dp clear above the title row, whose ⋯ sits at its right end (left about 340,
+        // top about 538) — no shared edge with either, let alone an overlap
+        assertEquals(534f - 28f, bounds.bottom, .01f)
         assertTrue(bounds.right < 340f - 100f)
-        assertTrue(bounds.bottom < 520f - 20f)
-        // the Video pill keeps the hero's bottom-right (bottom 486, top about 458, left about
-        // 330): level with the switch, but on the opposite side of the screen
+        assertTrue(bounds.bottom < 538f - 20f)
+        // the Video pill keeps the hero's bottom-right (bottom about 466 at the capped hero,
+        // left about 330): level with the switch, but on the opposite side of the screen
         assertTrue(bounds.right < 330f - 100f)
-        // the poster's big lyric preview starts under the title row (top about 582)
-        assertTrue(bounds.bottom < 582f - 50f)
-        // a shorter phone (411x891, poster): the cover height the title is placed from is 485,
-        // the switch follows it and keeps the same 28 dp clear above the title (top 501)
-        val shorter = layoutSwitchBoundsDp(shownDp = 485f)
-        assertEquals(16f, shorter.left, .01f)
-        assertEquals(501f - 28f, shorter.bottom, .01f)
+        // the poster's big lyric preview starts under the title row, well below the switch
+        assertTrue(bounds.bottom < 534f + 56f - 50f)
+        // the same title top gives the same bounds whatever layout asks — the artwork's height
+        // never enters into it
+        assertEquals(bounds, layoutSwitchBoundsDp(titleTopDp = 534f))
+    }
+
+    @Test fun coverAndPosterShareTheBlockTopAndTheSwitchPlace() {
+        // switching layouts must not move the block: the title row (its ⋯ as the marker) and
+        // the layout switch land at the same place in Poster as in Cover — the vinyl's place,
+        // lower than either used to sit — and the poster's lyric preview shows under the title
+        // without overlapping it, the tools row still on screen
+        val artState = androidx.compose.runtime.mutableStateOf(NowPlayingArt.Cover)
+        compose.setContent {
+            MusicTheme {
+                NowPlayingContent(
+                    playing, SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                    art = artState.value, onArt = { artState.value = it }, videoStream = { null },
+                )
+            }
+        }
+        val coverMore = compose.onNodeWithContentDescription("More options").fetchSemanticsNode().boundsInRoot
+        val coverSwitch = compose.onNodeWithContentDescription("Vinyl").fetchSemanticsNode().boundsInRoot
+        compose.runOnIdle { artState.value = NowPlayingArt.Poster }
+        compose.waitForIdle()
+        val posterMore = compose.onNodeWithContentDescription("More options").fetchSemanticsNode().boundsInRoot
+        val posterSwitch = compose.onNodeWithContentDescription("Cover").fetchSemanticsNode().boundsInRoot
+        assertEquals(coverMore.top, posterMore.top, 2f)
+        assertEquals(coverSwitch.left, posterSwitch.left, 2f)
+        assertEquals(coverSwitch.top, posterSwitch.top, 2f)
+        assertTrue(posterSwitch.bottom < posterMore.top - 20f)
+        val peek = compose.onNodeWithContentDescription("Show all lyrics").assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(peek.top >= posterMore.bottom)
+        compose.onNodeWithContentDescription("Queue").assertIsDisplayed()
     }
 
     @Test fun posterLayoutSwitchIsBottomLeftWellClearOfTheMoreOptionsButton() {
