@@ -617,8 +617,9 @@ class ChordsTest {
             listOf("G", "D", "Em", "C"),
             listOf("Bb", "F", "Gm", "Eb").map { transposeChord(it, easy.shapeShift) },
         )
-        // shape plus capo sounds the sheet's chord again
-        assertEquals("Bb", transposeChord(transposeChord("Bb", easy.shapeShift), easy.capo))
+        // shape plus capo sounds the sheet's chord again: G up 3 is Bb, spelled A# by transposeChord's
+        // sharp-name convention (the pill still names the sounding key from the sheet's own tonality, "Bb")
+        assertEquals("A#", transposeChord(transposeChord("Bb", easy.shapeShift), easy.capo))
         assertTrue(chordDifficulty("C") < chordDifficulty("F"))
         assertTrue(chordDifficulty("Am") < chordDifficulty("Bb"))
         assertTrue(chordDifficulty("G") < chordDifficulty("Eb"))
