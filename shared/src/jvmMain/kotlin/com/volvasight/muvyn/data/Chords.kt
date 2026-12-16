@@ -20,9 +20,11 @@ enum class ChordLineKind { SECTION, LYRIC, PLAIN, BLANK }
 
 /**
  * A piece of a line: [chord] is the chord that starts over [text] (null for text with no chord over it). The texts of
- * a line join back into the lyric line, so a chord change in the middle of a word keeps the word whole.
+ * a line join back into the lyric line, so a chord change in the middle of a word keeps the word whole. [ownRow]
+ * marks a chord with no lyric under it — an intro, interlude or outro chord — which is drawn on a row of its own
+ * before or after the line instead of standing over its first word and pushing the words sideways.
  */
-data class ChordSegment(val chord: String?, val text: String)
+data class ChordSegment(val chord: String?, val text: String, val ownRow: Boolean = false)
 
 /** One line of a sheet. A BLANK line has no segments; a SECTION line's first segment is its label. */
 data class ChordLine(val kind: ChordLineKind, val segments: List<ChordSegment>)
@@ -54,9 +56,15 @@ fun transposeChord(chord: String, semitones: Int): String {
     return moved(m.groupValues[1], m.groupValues[2]) + m.groupValues[3] + m.groupValues[4] + bass
 }
 
+/**
+ * A chord-only chord waiting before a lyric line. [fromSection] says it belongs to a section — an intro or
+ * interlude progression, drawn on its own row — rather than to the line under it, over whose words it is spread.
+ */
+private class PendingChord(val chord: String, val fromSection: Boolean)
+
 /** A sheet lyric line ready to align: the chord-only chords waiting before it, its own segments, its matching tokens. */
 private class SheetLineForMapping(
-    val openers: List<ChordSegment>,
+    val openers: List<PendingChord>,
     val segments: List<ChordSegment>,
     val tokens: List<String>,
 )
@@ -144,22 +152,55 @@ private fun segmentsOverLyric(segments: List<ChordSegment>, lyric: String): List
         previous = target
         chord to target
     }
+    // Chords that all landed on the same spot carry no trustworthy word position — a sheet that writes its
+    // chords in a row over the line, or bunched at its start, says only which chords the line takes. Spread
+    // such a bunch evenly over the words from there to the line's end (the first stays where it was, the rest
+    // follow across the remaining words, more than one to a word when there are more chords than words)
+    // rather than piling them all over the first word. A bunch past the last word is an outro: it stays.
+    val spread = placed.toMutableList()
+    var groupStart = 0
+    while (groupStart < spread.size) {
+        var groupEnd = groupStart + 1
+        while (groupEnd < spread.size && spread[groupEnd].second == spread[groupStart].second) groupEnd++
+        val at = spread[groupStart].second
+        if (groupEnd - groupStart > 1 && at < lyric.length && lyricWords.isNotEmpty()) {
+            val firstWord = lyricWords.indexOfFirst { at < it.range.last + 1 }.takeIf { it >= 0 }
+                ?: lyricWords.lastIndex
+            val wordsLeft = lyricWords.size - firstWord
+            for (k in groupStart until groupEnd) {
+                val word = lyricWords[firstWord + (k - groupStart) * wordsLeft / (groupEnd - groupStart)]
+                spread[k] = spread[k].first to maxOf(at, word.range.first)
+            }
+        }
+        groupStart = groupEnd
+    }
     val out = mutableListOf<ChordSegment>()
-    if (placed.first().second > 0) out += ChordSegment(null, lyric.substring(0, placed.first().second))
-    placed.forEachIndexed { i, (chord, start) ->
-        val end = placed.getOrNull(i + 1)?.second ?: lyric.length
+    if (spread.first().second > 0) out += ChordSegment(null, lyric.substring(0, spread.first().second))
+    spread.forEachIndexed { i, (chord, start) ->
+        val end = spread.getOrNull(i + 1)?.second ?: lyric.length
         out += ChordSegment(chord, if (end > start) lyric.substring(start, end) else "")
     }
     return out
 }
 
-/** [openers] (chord-only segments with no text) in front of a line's [own] segments, the line's text kept whole. */
-private fun withOpeners(openers: List<ChordSegment>, own: List<ChordSegment>, lyric: String): List<ChordSegment> =
-    when {
-        openers.isEmpty() -> own
-        own.isEmpty() -> openers + ChordSegment(null, lyric)
-        else -> openers + own
+/**
+ * [openers] (chord-only chords waiting before a line) with the line's [own] segments, the line's text kept whole.
+ * Section chords — an intro or interlude progression — keep a row of their own in front of the line. A plain
+ * chord row over a line that carries no chords of its own belongs to that line: its chords are spread evenly
+ * over the line's words, since the row itself gave no word for each to stand on. A chord row before a line that
+ * already carries chords is a progression played before it, so it keeps its own row too.
+ */
+private fun withOpeners(openers: List<PendingChord>, own: List<ChordSegment>, lyric: String): List<ChordSegment> {
+    if (openers.isEmpty()) return own
+    val section = openers.filter { it.fromSection }.map { ChordSegment(it.chord, "", ownRow = true) }
+    val row = openers.filterNot { it.fromSection }
+    return when {
+        own.isEmpty() && row.isNotEmpty() ->
+            section + segmentsOverLyric(row.map { ChordSegment(it.chord, "") }, lyric)
+        own.isEmpty() -> section + ChordSegment(null, lyric)
+        else -> section + row.map { ChordSegment(it.chord, "", ownRow = true) } + own
     }
+}
 
 /**
  * [sheet]'s chords laid over the synced lyric lines: one entry per line of [lyricLines], in order, each the segments
@@ -181,21 +222,28 @@ private fun withOpeners(openers: List<ChordSegment>, own: List<ChordSegment>, ly
  */
 fun mapChordsToLyricLines(sheet: ChordSheet, lyricLines: List<String>): List<List<ChordSegment>>? {
     val sheetLines = mutableListOf<SheetLineForMapping>()
-    var pending = mutableListOf<ChordSegment>()
+    var pending = mutableListOf<PendingChord>()
+    // between a section label and the next lyric line, chord rows are that section's progression (an intro or
+    // interlude), not chords over the line that follows; a chord row elsewhere belongs to the line under it
+    var inSectionGap = false
     for (line in sheet.lines.take(MAX_MAPPING_LINES)) {
         when (line.kind) {
             ChordLineKind.BLANK -> Unit
             // a section contributes only its chords; its label is never drawn over the lyrics
-            ChordLineKind.SECTION ->
-                line.segments.mapNotNull { it.chord }.forEach { pending += ChordSegment(it, "") }
+            ChordLineKind.SECTION -> {
+                inSectionGap = true
+                line.segments.mapNotNull { it.chord }.forEach { pending += PendingChord(it, fromSection = true) }
+            }
             ChordLineKind.LYRIC, ChordLineKind.PLAIN -> {
                 val tokens = mappingTokens(line.segments.joinToString("") { it.text })
                 if (tokens.isEmpty()) {
                     // a row of chords with no lyric under it waits for the next matched line
-                    line.segments.mapNotNull { it.chord }.forEach { pending += ChordSegment(it, "") }
+                    line.segments.mapNotNull { it.chord }
+                        .forEach { pending += PendingChord(it, fromSection = inSectionGap) }
                 } else {
                     sheetLines += SheetLineForMapping(pending.toList(), line.segments, tokens)
                     pending = mutableListOf()
+                    inSectionGap = false
                 }
             }
         }
@@ -269,7 +317,7 @@ fun mapChordsToLyricLines(sheet: ChordSheet, lyricLines: List<String>): List<Lis
     val result = MutableList<List<ChordSegment>>(lyricLines.size) { emptyList() }
     // Opening chords of a sheet line the alignment skipped are not lost: they wait for the next matched line,
     // and whatever is still waiting at the end, with the sheet's trailing chords, closes the last matched line.
-    var carried = mutableListOf<ChordSegment>()
+    var carried = mutableListOf<PendingChord>()
     var lastMatched: Int? = null
     sheetLines.forEachIndexed { sheetIndex, entry ->
         val target = matchedSyncedBySheet[sheetIndex]
@@ -282,7 +330,8 @@ fun mapChordsToLyricLines(sheet: ChordSheet, lyricLines: List<String>): List<Lis
             lastMatched = target.index
         }
     }
-    val closing = carried + trailing
+    // whatever is left over is an outro progression: it closes the last matched line on a row of its own
+    val closing = (carried + trailing).map { ChordSegment(it.chord, "", ownRow = true) }
     if (closing.isNotEmpty()) {
         lastMatched?.let { index ->
             val current = result[index]
@@ -692,19 +741,89 @@ private fun sectionLine(label: String, rest: String): ChordLine {
 }
 
 /**
+ * A chord row on its own — "[ch]C[/ch]        [ch]F[/ch]" inside a [tab] block, or a plain "C        F" — as each
+ * chord with the column it stands in, counted in visible characters (non-breaking spaces are the padding such
+ * rows are aligned with). Null when the line carries words of its own: that is a lyric line, not a chord row.
+ */
+private fun ugChordRow(line: String): List<Pair<String, Int>>? {
+    val marks = Regex("""\[ch](.*?)\[/ch]""").findAll(line).toList()
+    if (marks.isNotEmpty()) {
+        val outside = line.replace(Regex("""\[ch].*?\[/ch]"""), "")
+        if (outside.isNotBlank()) return null // words beside the chords: an inline lyric line
+        return marks.map { mark ->
+            val before = line.substring(0, mark.range.first).replace(Regex("""\[/?ch]"""), "")
+            mark.groupValues[1].trim() to before.length
+        }
+    }
+    if (!isChordLine(line)) return null
+    val tokens = tokensOf(line.replace('\u00A0', ' '))
+    if (tokens.any { !isChordToken(it.second) }) return null // a repeat mark or the like: a progression, not a row over a lyric
+    return tokens.map { (column, token) -> bareToken(token) to column }
+}
+
+/**
+ * A chord row joined to the lyric line under it by column, each chord over the lyric text from its column to the
+ * next chord's. The row's own indent is padding the author added, so columns count from the first chord: the
+ * first chord stands over the line's first word, and the spacing between chords is what carries their places.
+ */
+private fun chordRowOverLyric(row: List<Pair<String, Int>>, lyric: String): List<ChordSegment> {
+    val text = lyric.replace('\u00A0', ' ').trim()
+    // a row whose chords span no more than the first word was never aligned to the lyric — it only names the
+    // line's chords, so they arrive with no word position and the mapping spreads them over the line instead
+    val firstWord = text.indexOf(' ').takeIf { it > 0 } ?: text.length
+    if (row.size > 1 && row.last().second - row.first().second <= firstWord) {
+        return row.map { ChordSegment(it.first, "") } + ChordSegment(null, text)
+    }
+    val indent = row.first().second
+    val segments = mutableListOf<ChordSegment>()
+    row.forEachIndexed { i, (chord, column) ->
+        val start = (column - indent).coerceIn(0, text.length)
+        val end = row.getOrNull(i + 1)?.let { (it.second - indent).coerceIn(start, text.length) } ?: text.length
+        segments += ChordSegment(chord, if (end > start) text.substring(start, end) else "")
+    }
+    return segments
+}
+
+/**
  * An Ultimate Guitar wiki sheet read into lines: [ch] chords over their text, [Intro]-style labels as sections,
- * [tab] blocks unwrapped (a row of chords inside one is a chord row, anything else plain text), other tags dropped.
+ * [tab] blocks unwrapped, other tags dropped. Inside a [tab] block a sheet often writes a chord row over its
+ * lyric line, aligned by column with non-breaking spaces; the two are joined here, so each chord keeps the word
+ * it stands over instead of arriving at the mapping as a row of chords with no words under them.
  */
 internal fun parseUgSheet(content: String): List<ChordLine> {
-    val lines = content.replace("\r\n", "\n").replace('\r', '\n').lines().map { raw ->
-        val line = raw.replace("[tab]", "").replace("[/tab]", "").trimEnd()
+    val raw = content.replace("\r\n", "\n").replace('\r', '\n').lines()
+        .map { it.replace("[tab]", "").replace("[/tab]", "").trimEnd() }
+    val lines = mutableListOf<ChordLine>()
+    var i = 0
+    while (i < raw.size) {
+        val line = raw[i]
         val section = bracketSection(line)
+        val row = if (section == null && line.isNotBlank()) ugChordRow(line) else null
+        val under = raw.getOrNull(i + 1)
+        val lyricUnder = under != null && under.isNotBlank() && bracketSection(under) == null &&
+            "[ch]" !in under && ugChordRow(under) == null
         when {
-            line.isBlank() -> ChordLine(ChordLineKind.BLANK, emptyList())
-            section != null -> sectionLine(section.first, section.second)
-            "[ch]" in line -> ChordLine(ChordLineKind.LYRIC, ugInlineSegments(line.trimStart()))
-            isChordLine(line) -> ChordLine(ChordLineKind.LYRIC, chordOnlySegments(line))
-            else -> ChordLine(ChordLineKind.PLAIN, listOf(ChordSegment(null, line.trim())))
+            line.isBlank() -> {
+                lines += ChordLine(ChordLineKind.BLANK, emptyList()); i++
+            }
+            section != null -> {
+                lines += sectionLine(section.first, section.second); i++
+            }
+            row != null && lyricUnder -> {
+                lines += ChordLine(ChordLineKind.LYRIC, chordRowOverLyric(row, under!!)); i += 2
+            }
+            "[ch]" in line -> {
+                lines += ChordLine(ChordLineKind.LYRIC, ugInlineSegments(line.trimStart())); i++
+            }
+            isChordLine(line) -> {
+                lines += ChordLine(ChordLineKind.LYRIC, chordOnlySegments(line)); i++
+            }
+            else -> {
+                lines += ChordLine(
+                    ChordLineKind.PLAIN,
+                    listOf(ChordSegment(null, line.replace('\u00A0', ' ').trim())),
+                ); i++
+            }
         }
     }
     return finishSheet(lines)
@@ -785,6 +904,18 @@ internal fun parseChordsOverWords(text: String): List<ChordLine> {
                 } else {
                     val lyric = next!!
                     val chords = tokensOf(line).filter { isChordToken(it.second) }
+                    // a row bunched over the first word was never aligned: its chords arrive positionless
+                    // and the mapping spreads them over the line (see chordRowOverLyric)
+                    val firstWord = lyric.trimStart().indexOf(' ').takeIf { it > 0 } ?: lyric.trim().length
+                    if (chords.size > 1 && chords.last().first - chords.first().first <= firstWord) {
+                        lines += ChordLine(
+                            ChordLineKind.LYRIC,
+                            chords.map { ChordSegment(bareToken(it.second), "") } +
+                                ChordSegment(null, lyric.trim()),
+                        )
+                        i += 2
+                        continue
+                    }
                     val segments = mutableListOf<ChordSegment>()
                     val firstColumn = chords.first().first
                     if (firstColumn > 0) {

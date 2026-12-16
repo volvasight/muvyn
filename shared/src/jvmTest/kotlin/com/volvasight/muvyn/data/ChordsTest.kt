@@ -360,13 +360,23 @@ class ChordsTest {
             ),
             listOf("konco mesra sing tak lalekake", "naliko neng kutho solo"),
         )!!
-        // the section label is not drawn; its chords and the chord row after it open the first line, textless
+        // the section label is not drawn; its chords and the chord row after it open the first line, textless,
+        // on a row of their own so they never push the first word sideways
         assertEquals(listOf("C", "G", "Am", "F", "C"), chordsOf(mapped[0]))
         assertEquals(listOf("", "", "", ""), mapped[0].take(4).map { it.text })
+        assertTrue(mapped[0].take(4).all { it.ownRow })
+        assertFalse(mapped[0][4].ownRow)
+        // the columns keep that shape: intro chords first, then the first word at the line's left margin
+        val columns = chordColumns(mapped[0])
+        assertTrue(columns.take(4).all { it.ownRow })
+        assertEquals("konco ", columns[4].text)
+        assertEquals(0, columns[4].offset)
+        assertEquals(listOf("C"), columns[4].chords)
         assertEquals("konco mesra sing tak lalekake", mapped[0].joinToString("") { it.text })
         // chords left over at the sheet's tail close the last matched line instead of vanishing
         assertEquals(listOf("G", "Am", "F", "C"), chordsOf(mapped[1]))
         assertEquals(listOf("", "", ""), mapped[1].takeLast(3).map { it.text })
+        assertTrue(mapped[1].takeLast(3).all { it.ownRow })
         assertEquals("naliko neng kutho solo", mapped[1].joinToString("") { it.text })
     }
 
@@ -454,6 +464,76 @@ class ChordsTest {
         )
     }
 
+    @Test fun aChordRowOverItsLyricKeepsEachChordsColumn() {
+        // the shape Ultimate Guitar writes inside [tab] blocks (Mahadewi's sheet, as Kyra's phone showed it):
+        // a chord row aligned over its lyric line with non-breaking spaces, the row indented as a whole
+        val nbsp = "\u00A0"
+        val sheet = sheetOf(
+            "[tab]" + nbsp.repeat(6) + "[ch]C[/ch]" + nbsp.repeat(19) + "[ch]F[/ch] \n" +
+                "Namun${nbsp}satu${nbsp}bintang${nbsp}yang${nbsp}berpijar [/tab]\n" +
+                "[tab]" + nbsp.repeat(9) + "[ch]Am[/ch]" + nbsp.repeat(14) + "[ch]G[/ch] \n" +
+                "Teruntai${nbsp}turun${nbsp}menyapa${nbsp}aku [/tab]"
+        )
+        val mapped = mapChordsToLyricLines(
+            sheet,
+            listOf("Namun satu bintang yang berpijar", "Teruntai turun menyapa aku"),
+        )!!
+        // the first chord stands over the first word, the second over the word its column points at —
+        // not both piled at the left with the lyric shoved right
+        assertEquals(
+            listOf(ChordSegment("C", "Namun satu bintang "), ChordSegment("F", "yang berpijar")),
+            mapped[0],
+        )
+        assertEquals(
+            listOf(ChordSegment("Am", "Teruntai turun "), ChordSegment("G", "menyapa aku")),
+            mapped[1],
+        )
+        val columns = chordColumns(mapped[0])
+        assertEquals("Namun ", columns.first().text)
+        assertEquals(0, columns.first().offset)
+        assertEquals(listOf("C"), columns.first().chords)
+        assertEquals(listOf("F"), columns.first { it.text.startsWith("yang") }.chords)
+    }
+
+    @Test fun chordsWithNoWordPositionSpreadOverTheLine() {
+        // a chord row with no alignment to trust: two chords over a five-word line spread to the first
+        // and third words instead of piling over the first
+        val mapped = mapChordsToLyricLines(
+            sheetOf("[ch]C[/ch] [ch]F[/ch]\nNamun satu bintang yang berpijar"),
+            listOf("Namun satu bintang yang berpijar"),
+        )!!
+        assertEquals(
+            listOf(ChordSegment("C", "Namun satu "), ChordSegment("F", "bintang yang berpijar")),
+            mapped.single(),
+        )
+        // chords bunched at a line's start inline spread the same way
+        val bunched = mapChordsToLyricLines(
+            sheetOf("[ch]Am[/ch][ch]G[/ch]Ada damai yang kurasakan"),
+            listOf("Ada damai yang kurasakan"),
+        )!!
+        assertEquals(
+            listOf(ChordSegment("Am", "Ada damai "), ChordSegment("G", "yang kurasakan")),
+            bunched.single(),
+        )
+    }
+
+    @Test fun moreChordsThanWordsShareWordsInsteadOfPilingLeft() {
+        // nine changes over a three-word line: three to a word, spread across the line, and the first
+        // word still starts the line — no chord-only columns pushing it sideways
+        val mapped = mapChordsToLyricLines(
+            sheetOf("[ch]Am[/ch][ch]G[/ch][ch]F[/ch][ch]G[/ch][ch]Am[/ch][ch]G[/ch][ch]F[/ch][ch]C[/ch][ch]F[/ch]Alam raya pun"),
+            listOf("Alam raya pun"),
+        )!!
+        val columns = chordColumns(mapped.single())
+        assertEquals(listOf("Alam ", "raya ", "pun"), columns.map { it.text })
+        assertEquals(
+            listOf(listOf("Am", "G", "F"), listOf("G", "Am", "G"), listOf("F", "C", "F")),
+            columns.map { it.chords },
+        )
+        assertEquals(0, columns.first().offset)
+        assertTrue(columns.none { it.ownRow })
+    }
+
     @Test fun mappingNeedsEnoughMatchedLines() {
         val sheet = sheetOf(
             """
@@ -524,7 +604,7 @@ class ChordsTest {
     @Test fun columnsPutEachChordOverItsFirstWordAndJoinBackIntoTheLine() {
         val columns = chordColumns(
             listOf(
-                ChordSegment("G", ""), // an intro chord, no word under it
+                ChordSegment("G", "", ownRow = true), // an intro chord, no word under it, a row of its own
                 ChordSegment("C", "Konco mesra "),
                 ChordSegment("Am", " sing tak lalekake"),
             )
@@ -591,7 +671,10 @@ class ChordsTest {
         val timeline = chordTimeline(
             lines,
             listOf(
-                listOf(ChordSegment("C", ""), ChordSegment("G", ""), ChordSegment("Am", "siji loro "), ChordSegment("F", "telu papat")),
+                listOf(
+                    ChordSegment("C", "", ownRow = true), ChordSegment("G", "", ownRow = true),
+                    ChordSegment("Am", "siji loro "), ChordSegment("F", "telu papat"),
+                ),
                 emptyList(),
             ),
         )

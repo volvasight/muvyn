@@ -31,10 +31,21 @@ internal fun parseChord(chord: String): ParsedChord? {
 }
 
 /**
- * One column over a lyric line: [chord] (when a chord starts here) over [text], which begins [offset] characters
- * into the line. Columns come from segment [segmentIndex] of the mapped line; their texts join back into the line.
+ * One column over a lyric line: the [chords] starting here (usually one, more when several changes land on the
+ * same word) over [text], which begins [offset] characters into the line. Columns come from segment
+ * [segmentIndex] of the mapped line; their texts join back into the line. An [ownRow] column is an intro,
+ * interlude or outro chord with no word under it, drawn on a row of its own so it never pushes the words aside.
  */
-data class ChordColumn(val chord: String?, val text: String, val offset: Int, val segmentIndex: Int)
+data class ChordColumn(
+    val chords: List<String>,
+    val text: String,
+    val offset: Int,
+    val segmentIndex: Int,
+    val ownRow: Boolean = false,
+) {
+    /** The first chord starting here, when one does. */
+    val chord: String? get() = chords.firstOrNull()
+}
 
 private val COLUMN_PIECE = Regex("""\s+|\S+\s*""")
 
@@ -42,26 +53,41 @@ private val COLUMN_PIECE = Regex("""\s+|\S+\s*""")
  * A mapped line's [segments] split into columns that can flow and wrap like words: each segment's text is cut after
  * every word (its trailing spaces stay with it), and the segment's chord stands over its first word — never over
  * the spaces before it, and a chord that starts inside a word keeps its place inside that word, because the pieces
- * before it end exactly where it begins. A chord with no text under it (an intro chord) is a column of its own.
+ * before it end exactly where it begins. A chord with no text of its own joins the next word's column, so several
+ * changes on one word share that word instead of each taking a column that shoves the lyric sideways; only an
+ * intro, interlude or outro chord ([ChordSegment.ownRow]) keeps a column — and a row — of its own. The first
+ * word's column therefore starts at the line's left margin, exactly where a line without chords starts.
  */
 fun chordColumns(segments: List<ChordSegment>): List<ChordColumn> {
     val out = mutableListOf<ChordColumn>()
     var offset = 0
+    // chords with no word yet, waiting for the next word to stand over
+    val waiting = mutableListOf<String>()
     segments.forEachIndexed { index, segment ->
         if (segment.text.isEmpty()) {
-            out += ChordColumn(segment.chord, "", offset, index)
+            val chord = segment.chord ?: return@forEachIndexed
+            if (segment.ownRow) out += ChordColumn(listOf(chord), "", offset, index, ownRow = true)
+            else waiting += chord
             return@forEachIndexed
         }
-        var chordPlaced = segment.chord == null
+        var chordPlaced = segment.chord == null && waiting.isEmpty()
         for (piece in COLUMN_PIECE.findAll(segment.text)) {
             val text = piece.value
             val carries = !chordPlaced && text.isNotBlank()
-            if (carries) chordPlaced = true
-            out += ChordColumn(if (carries) segment.chord else null, text, offset, index)
+            val chords = if (carries) {
+                chordPlaced = true
+                waiting.toList() + listOfNotNull(segment.chord)
+            } else emptyList()
+            if (carries) waiting.clear()
+            out += ChordColumn(chords, text, offset, index)
             offset += text.length
         }
-        // a segment of nothing but spaces still has to show its chord somewhere
-        if (!chordPlaced) out[out.lastIndex] = out.last().copy(chord = segment.chord)
+        // a segment of nothing but spaces still has to show its chord somewhere: over the next word
+        if (!chordPlaced) segment.chord?.let { waiting += it }
+    }
+    // chords left waiting past the last word close the line on a row of their own
+    if (waiting.isNotEmpty()) {
+        out += ChordColumn(waiting.toList(), "", offset, segments.lastIndex.coerceAtLeast(0), ownRow = true)
     }
     return out
 }
@@ -122,11 +148,14 @@ fun chordTimeline(lines: List<LyricLine>, chordLines: List<List<ChordSegment>>):
         val columns = chordColumns(segments)
         val endMs = lyricLineEndMs(lines, index)
         val starts = columns.map { column ->
-            if (column.chord == null) null else lyricTimeAtOffset(line, endMs, column.offset)
+            if (column.chords.isEmpty()) null else lyricTimeAtOffset(line, endMs, column.offset)
         }.toMutableList()
-        // opening chord-only columns: spread backwards from the first sung moment over the gap before it
+        // opening own-row columns (an intro progression): spread backwards from the first sung moment over the
+        // gap before it, so each intro chord gets its moment instead of all landing on the first word
         val firstText = columns.indexOfFirst { it.text.isNotBlank() }
-        val openers = columns.indices.filter { it < (if (firstText < 0) columns.size else firstText) && columns[it].chord != null }
+        val openers = columns.indices.filter {
+            it < (if (firstText < 0) columns.size else firstText) && columns[it].ownRow && columns[it].chords.isNotEmpty()
+        }
         if (openers.size > 1) {
             val sungFrom = if (firstText >= 0) lyricTimeAtOffset(line, endMs, columns[firstText].offset) else line.atMs
             val bound = if (index == 0) 0L else {

@@ -363,19 +363,51 @@ internal fun ChordColumnsView(
     columns: List<ChordColumn>, transpose: Int, chordState: Int, onChordTap: (String) -> Unit,
     modifier: Modifier = Modifier, pieceText: @Composable (ChordColumn) -> Unit,
 ) {
-    FlowRow(modifier) {
-        columns.forEachIndexed { index, column ->
-            // a chord with no word under it (an intro chord) still gets its column, with room before the words
-            Column(if (column.text.isEmpty()) Modifier.padding(end = 8.dp) else Modifier) {
-                ChordLabel(
-                    chord = column.chord, transpose = transpose,
-                    active = chordState == index,
-                    past = chordState == CHORDS_PAST || (chordState >= 0 && index < chordState),
-                    onTap = onChordTap,
-                )
-                pieceText(column)
+    // intro and outro chords keep a row of their own, before and after the words, so the lyric itself always
+    // starts at the same left margin as a line without chords and is never shoved sideways by them
+    val firstWord = columns.indexOfFirst { !it.ownRow }.takeIf { it >= 0 } ?: columns.size
+    val lastWord = columns.indexOfLast { !it.ownRow }
+    Column(modifier) {
+        if (firstWord > 0) FlowRow {
+            for (index in 0 until firstWord) {
+                ChordColumnView(columns[index], index, transpose, chordState, onChordTap, pieceText)
             }
         }
+        if (lastWord >= firstWord) FlowRow {
+            for (index in firstWord..lastWord) {
+                ChordColumnView(columns[index], index, transpose, chordState, onChordTap, pieceText)
+            }
+        }
+        if (lastWord + 1 < columns.size) FlowRow {
+            for (index in lastWord + 1 until columns.size) {
+                ChordColumnView(columns[index], index, transpose, chordState, onChordTap, pieceText)
+            }
+        }
+    }
+}
+
+/** One column: its chord labels (several when changes share a word) over its word, or alone on an own row. */
+@Composable
+private fun ChordColumnView(
+    column: ChordColumn, index: Int, transpose: Int, chordState: Int, onChordTap: (String) -> Unit,
+    pieceText: @Composable (ChordColumn) -> Unit,
+) {
+    Column(if (column.ownRow) Modifier.padding(end = 10.dp) else Modifier) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (column.chords.isEmpty()) {
+                ChordLabel(null, transpose, active = false, past = false, onTap = onChordTap)
+            } else {
+                column.chords.forEach { chord ->
+                    ChordLabel(
+                        chord = chord, transpose = transpose,
+                        active = chordState == index,
+                        past = chordState == CHORDS_PAST || (chordState >= 0 && index < chordState),
+                        onTap = onChordTap,
+                    )
+                }
+            }
+        }
+        if (!column.ownRow) pieceText(column)
     }
 }
 
