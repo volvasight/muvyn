@@ -404,7 +404,13 @@ private suspend fun joinTracks(video: File, audio: File, out: File, onProgress: 
                 buffer.clear()
                 val size = extractor.readSampleData(buffer, 0)
                 if (size < 0) break
-                info.set(0, size, extractor.sampleTime, extractor.sampleFlags)
+                // Extractor sample flags and codec buffer flags are different sets; only the sync
+                // (key frame) and partial marks carry over to the muxer.
+                val flags = (if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0)
+                    MediaCodec.BUFFER_FLAG_KEY_FRAME else 0) or
+                    (if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME != 0)
+                        MediaCodec.BUFFER_FLAG_PARTIAL_FRAME else 0)
+                info.set(0, size, extractor.sampleTime, flags)
                 muxer.writeSampleData(track, buffer, info)
                 extractor.advance()
             }
