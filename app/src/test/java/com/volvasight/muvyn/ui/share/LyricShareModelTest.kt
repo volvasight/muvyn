@@ -122,14 +122,17 @@ class LyricShareModelTest {
                         assertTrue(where, place.footer.top > place.lyricBand.bottom)
                         assertEquals(where, w / 2f, place.lyricBand.centerX, .01f)
                         assertTrue(where, place.lyricBand.width > w * .8f)
-                        assertTrue(where, place.lyricBand.height > h * .22f)
+                        // at least 22% of the frame: the square cover lands exactly on it
+                        assertTrue(where, place.lyricBand.height >= h * .22f - .01f)
                         when (art) {
                             SharePlayerArt.Vinyl -> {
                                 // the disc is the big element, its cover label 54% of it as in the
                                 // player, fully in view, and the tonearm's needle rides the groove
                                 // between label and rim at both ends of the song
                                 assertEquals(where, .54f, place.label.width / place.hero.width, .001f)
-                                assertTrue(where, place.hero.width > w * .45f)
+                                // in a square frame the disc is height-bound (it must end by 52%
+                                // so the words keep their band), landing at 44% of the width
+                                assertTrue(where, place.hero.width > w * .43f)
                                 assertTrue(where, place.label.left >= 0 && place.label.top >= 0 &&
                                     place.label.right <= w && place.label.bottom <= h)
                                 assertTrue(where, place.armLength > 0f)
