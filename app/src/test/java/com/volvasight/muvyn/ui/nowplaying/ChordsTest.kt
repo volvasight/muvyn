@@ -1,6 +1,9 @@
 package com.volvasight.muvyn.ui.nowplaying
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -14,6 +17,8 @@ import com.volvasight.muvyn.data.ChordSegment
 import com.volvasight.muvyn.data.ChordSheet
 import com.volvasight.muvyn.data.DownloadRepository
 import com.volvasight.muvyn.data.FakeMusicSource
+import com.volvasight.muvyn.data.LyricLine
+import com.volvasight.muvyn.data.Lyrics
 import com.volvasight.muvyn.data.StreamResolver
 import com.volvasight.muvyn.data.db.AppDatabase
 import com.volvasight.muvyn.data.source.Song
@@ -201,5 +206,77 @@ class ChordSheetViewTest {
         assertEquals(1, retries)
         compose.onNodeWithContentDescription("Chords").performClick()
         assertEquals(true, toggled)
+    }
+
+    // with lyrics, the chords ride over the synced lines instead of replacing them: one small row per line that
+    // has chords, spaced by the words, transposed along; a line without chords gets no row
+    @Test fun chordsRideOverTheSyncedLinesTransposed() {
+        compose.setContent {
+            MusicTheme {
+                LyricsLines(
+                    PlayerUiState(current = Song("songone1", "Title One", "Artist", 200, null)), { 0L },
+                    Lyrics.Timed(listOf(LyricLine(0, "When the night falls"), LyricLine(5_000, "second line"))), {},
+                    translate = false,
+                    chordLines = listOf(
+                        listOf(ChordSegment("Am", "When the "), ChordSegment("G", "night falls")),
+                        listOf(ChordSegment(null, "second line")),
+                    ),
+                    chordTranspose = 2,
+                )
+            }
+        }
+        compose.onNodeWithText("When the night falls").assertIsDisplayed()
+        // Am and G up two semitones, the second chord over "night", nine characters in
+        compose.onNodeWithText("Bm       A").assertIsDisplayed()
+        compose.onNodeWithText("Am").assertDoesNotExist()
+        compose.onNodeWithText("second line").assertIsDisplayed()
+    }
+
+    @Test fun chordsRideOverPlainLinesToo() {
+        compose.setContent {
+            MusicTheme {
+                LyricsLines(
+                    PlayerUiState(current = Song("songone1", "Title One", "Artist", 200, null)), { 0L },
+                    Lyrics.Plain(listOf("plain words here", "again now")), {},
+                    translate = false,
+                    chordLines = listOf(
+                        listOf(ChordSegment("C", "plain "), ChordSegment("F", "words here")),
+                        // an opening chord on its own, then the line's first chord
+                        listOf(ChordSegment("G", ""), ChordSegment("Am", "again now")),
+                    ),
+                )
+            }
+        }
+        compose.onNodeWithText("C     F").assertIsDisplayed()
+        compose.onNodeWithText("plain words here").assertIsDisplayed()
+        compose.onNodeWithText("G Am").assertIsDisplayed()
+        compose.onNodeWithText("again now").assertIsDisplayed()
+    }
+
+    // while the sheet is still being looked up, or none was found, the synced lyrics stay and the status (with
+    // try again and a web search) sits in the controls row, where the toggle can always be turned back off
+    @Test fun controlsRowShowsTheStatusUntilASheetIsFound() {
+        var retries = 0
+        var toggled: Boolean? = null
+        var chords by mutableStateOf<ChordUi>(ChordUi.Loading)
+        compose.setContent {
+            MusicTheme {
+                ChordControlsRow(chords, transpose = 0, onTranspose = {}, onToggle = { toggled = it }, title = "Title One", artist = "Artist", onRetry = { retries++ })
+            }
+        }
+        compose.onNodeWithText("Looking for chords…").assertIsDisplayed()
+        compose.runOnIdle { chords = ChordUi.NotFound }
+        compose.onNodeWithText("No chords found").assertIsDisplayed()
+        compose.onNodeWithText("Search the web").assertIsDisplayed()
+        compose.onNodeWithText("Try again").performClick()
+        assertEquals(1, retries)
+        compose.onNodeWithContentDescription("Chords").performClick()
+        assertEquals(false, toggled)
+    }
+
+    @Test fun aSheetThatWillNotMatchSaysSoAndOffersItsSource() {
+        compose.setContent { MusicTheme { ChordUnpairedView(sheetFor("Title One")) } }
+        compose.onNodeWithText("These chords couldn't be matched to the synced lyrics.").assertIsDisplayed()
+        compose.onNodeWithText("Open on TestChords").assertIsDisplayed()
     }
 }

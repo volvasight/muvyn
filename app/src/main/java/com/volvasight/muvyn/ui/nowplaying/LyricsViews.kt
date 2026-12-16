@@ -78,6 +78,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +90,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import com.volvasight.muvyn.data.ChordSegment
 import com.volvasight.muvyn.data.LyricLine
 import com.volvasight.muvyn.data.SHIFT_STEP_MS
 import com.volvasight.muvyn.data.nudgeShift
@@ -96,6 +98,7 @@ import com.volvasight.muvyn.data.shiftLabel
 import com.volvasight.muvyn.data.LyricWord
 import com.volvasight.muvyn.data.Lyrics
 import com.volvasight.muvyn.data.indexAt
+import com.volvasight.muvyn.data.transposeChord
 import com.volvasight.muvyn.player.PlayerUiState
 import com.volvasight.muvyn.ui.Icons
 
@@ -208,12 +211,44 @@ private fun DrawScope.drawLyric(layout: TextLayoutResult, line: LyricLine, rects
 }
 
 /**
+ * The chords over one lyric line, a small monospace row in the accent colour: each chord sits over where its
+ * segment's words start, spaced by the words before it, so the row follows the line under it. A line whose
+ * segments carry no chord gets no row at all. [transpose] shifts every chord along, as on the sheet.
+ */
+@Composable
+private fun ChordRow(segments: List<ChordSegment>?, transpose: Int, modifier: Modifier = Modifier) {
+    if (segments.isNullOrEmpty() || segments.none { it.chord != null }) return
+    val row = remember(segments, transpose) {
+        buildString {
+            var column = 0 // lyric characters passed, where the next chord belongs
+            segments.forEach { segment ->
+                segment.chord?.let { chord ->
+                    // pad out to the chord's place in the words; a chord wider than its words pushes the next
+                    // one a space along instead of running into it
+                    if (length < column) append(" ".repeat(column - length))
+                    else if (isNotEmpty()) append(' ')
+                    append(if (transpose == 0) chord else transposeChord(chord, transpose))
+                }
+                column += segment.text.length
+            }
+        }
+    }
+    Text(
+        row, modifier.padding(bottom = 2.dp),
+        style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold),
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+/**
  * One timed line. Its size, brightness and blur follow how far it is from the page's focus ([focus], in lines), the
  * lit part follows the song's position ([pos]); both are read only when drawing, so nothing recomposes per frame.
  * A page move ([bus]) starts every line [Shift.px] off its place and lets it travel home after its turn in the chain.
+ * The line's chords ([chords], when the Chord toggle matched a sheet onto these lyrics) ride above it in the same
+ * column, so they scale, blur and travel with the line they belong to.
  */
 @Composable
-private fun LyricRow(i: Int, line: LyricLine, translation: String?, focus: State<Float>, pos: State<Long>, bus: ShiftBus, calm: Boolean, blurOn: Boolean, ink: Color, reading: () -> Boolean, onClick: () -> Unit) {
+private fun LyricRow(i: Int, line: LyricLine, translation: String?, focus: State<Float>, pos: State<Long>, bus: ShiftBus, calm: Boolean, blurOn: Boolean, ink: Color, reading: () -> Boolean, chords: List<ChordSegment>? = null, chordTranspose: Int = 0, onClick: () -> Unit) {
     val offset = remember { Animatable(0f) }
     LaunchedEffect(bus) {
         // a line that scrolls into view mid-move doesn't take part (the first value is dropped)
@@ -238,6 +273,7 @@ private fun LyricRow(i: Int, line: LyricLine, translation: String?, focus: State
             }
             .clickable(onClickLabel = "Play from here", onClick = onClick),
     ) {
+        ChordRow(chords, chordTranspose, Modifier.fillMaxWidth(.9f))
         // the text is laid out (and read out by a screen reader) here, but drawn by hand below
         Text(
             line.text,
@@ -264,6 +300,9 @@ private fun LyricRow(i: Int, line: LyricLine, translation: String?, focus: State
 /**
  * Lyrics mode's lines, scrolling with the song. Tapping a timed line jumps there. The page follows the sung line in a
  * loose chain (see [Shift]); reading by hand pauses that for a few seconds, and [onReading] says when it starts and stops.
+ * With the Chord toggle on, [chordLines] (a chord sheet matched onto these lines, one segment list per line) puts a
+ * small chord row over each line that has chords; the synced lines themselves — highlight, following, translation,
+ * tap to seek — stay exactly as they are without it.
  */
 @Composable
 internal fun LyricsLines(
@@ -275,6 +314,10 @@ internal fun LyricsLines(
     translate: Boolean = true,
     /** How lines are translated; a seam for tests, the real one asks Google (see [com.volvasight.muvyn.data.LyricsTranslate]). */
     translateLines: suspend (List<String>) -> List<String>? = { com.volvasight.muvyn.data.LyricsTranslate.translate(it) },
+    /** Chords matched onto these lines, as long as the lines; null while the toggle is off or no sheet matched. */
+    chordLines: List<List<ChordSegment>>? = null,
+    /** Semitones the chord rows are shifted by. */
+    chordTranspose: Int = 0,
 ) {
     val timed = lyrics as? Lyrics.Timed
     val lines = timed?.lines.orEmpty()
@@ -349,13 +392,14 @@ internal fun LyricsLines(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (timed != null) itemsIndexed(timed.lines) { i, line ->
-            LyricRow(i, line, translations?.getOrNull(i), focus, smooth, bus, calm, blurOn, ink, { manual }) {
+            LyricRow(i, line, translations?.getOrNull(i), focus, smooth, bus, calm, blurOn, ink, { manual }, chordLines?.getOrNull(i), chordTranspose) {
                 manual = false
                 onSeek((line.atMs - trimStart - shift).coerceAtLeast(0))
             }
         }
         else itemsIndexed((lyrics as Lyrics.Plain).lines) { i, line ->
             Column {
+                ChordRow(chordLines?.getOrNull(i), chordTranspose)
                 Text(line, style = BigLine)
                 translations?.getOrNull(i)?.takeIf { it.isNotBlank() }?.let {
                     Text(it, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp, fontStyle = FontStyle.Italic), color = MaterialTheme.colorScheme.primary)

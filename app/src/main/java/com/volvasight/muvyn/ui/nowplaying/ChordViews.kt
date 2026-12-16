@@ -53,8 +53,9 @@ private fun openInBrowser(context: Context, url: String) {
 }
 
 /**
- * The Chord switch in the lyrics panel: off (the usual state) shows synced lyrics, on replaces them with the
- * song's chord sheet. Turning it on is what starts the chord lookup — nothing is asked before that.
+ * The Chord switch in the lyrics panel: off (the usual state) shows the synced lyrics on their own, on adds the
+ * song's chords in a small row over each synced line. Turning it on is what starts the chord lookup — nothing is
+ * asked before that.
  */
 @Composable
 internal fun ChordToggle(on: Boolean, onToggle: (Boolean) -> Unit) {
@@ -75,19 +76,44 @@ internal fun ChordToggle(on: Boolean, onToggle: (Boolean) -> Unit) {
     }
 }
 
+/** Searches the web for this song's chords, for when the lookup came back with none. */
+private fun searchChordsOnWeb(context: Context, title: String, artist: String) {
+    val query = Uri.encode(listOf(artist, title, "chord").filter { it.isNotBlank() }.joinToString(" "))
+    openInBrowser(context, "https://www.google.com/search?q=$query")
+}
+
 /**
- * Over the progress bar while chords are showing, in place of the lyrics timing row: the Chord switch (so it can
- * always be turned back off), transposing by semitones, and where the sheet came from, opening it in the browser.
+ * Over the progress bar while the Chord switch is on, in place of the lyrics timing row: the switch itself (so it
+ * can always be turned back off) and, once a sheet is found, transposing by semitones and where the sheet came
+ * from, opening it in the browser. Until then a short status stands there instead — the synced lyrics above keep
+ * showing either way — with try again and a web search when the lookup found nothing.
  */
 @Composable
 internal fun ChordControlsRow(
-    chords: ChordUi, transpose: Int, onTranspose: (Int) -> Unit, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier,
+    chords: ChordUi, transpose: Int, onTranspose: (Int) -> Unit, onToggle: (Boolean) -> Unit,
+    title: String = "", artist: String = "", onRetry: () -> Unit = {}, modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val sheet = (chords as? ChordUi.Ready)?.sheet
     Row(modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         ChordToggle(on = true, onToggle = onToggle)
-        if (sheet != null) {
+        if (sheet == null) {
+            Text(
+                when (chords) {
+                    ChordUi.NotFound -> "No chords found"
+                    ChordUi.Failed -> "Couldn't load chords"
+                    // Loading, and the brief Off while the screen tells the view model the toggle is on
+                    else -> "Looking for chords…"
+                },
+                Modifier.weight(1f).padding(start = 12.dp),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = Faint,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (chords == ChordUi.NotFound || chords == ChordUi.Failed) {
+                TextButton(onRetry, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Try again", color = LocalContentColor.current, maxLines = 1) }
+                TextButton({ searchChordsOnWeb(context, title, artist) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Search the web", color = LocalContentColor.current, maxLines = 1) }
+            }
+        } else {
             ChordStepButton("−", "Transpose down") { onTranspose(transpose - 1) }
             Text(
                 keyLabel(sheet, transpose),
@@ -137,7 +163,8 @@ private fun keyLabel(sheet: ChordSheet, transpose: Int): String {
 }
 
 /**
- * The chord sheet in place of the synced lyrics, scrolled by hand. While it is being looked up, or when there is
+ * The chord sheet on its own, scrolled by hand — only while there are no lyrics to put the chords over; with
+ * lyrics, the chords ride above the synced lines instead. While the sheet is being looked up, or when there is
  * none, a quiet line and the way out: try again, or search the web for this song's chords.
  */
 @Composable
@@ -158,16 +185,38 @@ internal fun ChordSheetView(chords: ChordUi, transpose: Int, title: String, arti
             )
             Row(Modifier.padding(top = 8.dp)) {
                 TextButton(onRetry) { Text("Try again", color = LocalContentColor.current) }
-                TextButton({
-                    val query = Uri.encode(listOf(artist, title, "chord").filter { it.isNotBlank() }.joinToString(" "))
-                    openInBrowser(context, "https://www.google.com/search?q=$query")
-                }) { Text("Search the web", color = LocalContentColor.current) }
+                TextButton({ searchChordsOnWeb(context, title, artist) }) { Text("Search the web", color = LocalContentColor.current) }
             }
         }
         // Loading, and the brief Off while the screen tells the view model the toggle is on
         else -> Column(modifier.fillMaxWidth().padding(24.dp)) {
             Text("Looking for chords…", style = MaterialTheme.typography.titleMedium, color = Faint)
         }
+    }
+}
+
+/**
+ * A sheet was found but its words could not be matched onto the synced lyrics, so there is nowhere honest to put
+ * its chords: say so, and offer the sheet at its source. Turning the Chord switch off brings the synced lyrics
+ * back, exactly as they were.
+ */
+@Composable
+internal fun ChordUnpairedView(sheet: ChordSheet, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    Column(modifier.fillMaxWidth().padding(24.dp)) {
+        Text(
+            "These chords couldn't be matched to the synced lyrics.",
+            style = MaterialTheme.typography.titleMedium, color = Faint,
+        )
+        Text(
+            "Turn Chord off to go back to the synced lyrics, or open the chord sheet where it came from.",
+            Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.bodyMedium, color = Faint,
+        )
+        if (sheet.sourceUrl.isNotBlank()) TextButton(
+            { openInBrowser(context, sheet.sourceUrl) },
+            Modifier.padding(top = 8.dp),
+        ) { Text("Open on ${sheet.sourceName}", color = LocalContentColor.current) }
     }
 }
 

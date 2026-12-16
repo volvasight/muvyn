@@ -296,4 +296,228 @@ class ChordsTest {
         assertTrue(requests.get() > asked)
         Unit
     }
+
+    /** A sheet read from Ultimate Guitar-shaped [content], for the mapping tests below. */
+    private fun sheetOf(content: String) = ChordSheet("Test", "https://example.com", null, parseUgSheet(content))
+
+    private fun chordsOf(segments: List<ChordSegment>) = segments.mapNotNull { it.chord }
+
+    @Test fun aRepeatedRefrainPairsUpInSheetOrder() {
+        val mapped = mapChordsToLyricLines(
+            sheetOf(
+                """
+                [ch]C[/ch]esuk isuk budhal menyang pasar
+                [ch]Am[/ch]ati seneng ketemu kowe maneh
+                [ch]F[/ch]awan putih mlaku alon alon
+                [ch]G[/ch]ati seneng ketemu kowe maneh
+                """.trimIndent()
+            ),
+            listOf(
+                "esuk isuk budhal menyang pasar",
+                "ati seneng ketemu kowe maneh",
+                "awan putih mlaku alon alon",
+                "ati seneng ketemu kowe maneh",
+            ),
+        )!!
+        // the same refrain text twice takes the sheet's first chords first, its second chords second
+        assertEquals(listOf("Am"), chordsOf(mapped[1]))
+        assertEquals(listOf("G"), chordsOf(mapped[3]))
+        assertEquals("ati seneng ketemu kowe maneh", mapped[3].joinToString("") { it.text })
+    }
+
+    @Test fun similarLinesAreNotSwapped() {
+        val mapped = mapChordsToLyricLines(
+            sheetOf(
+                """
+                [ch]C[/ch]aku tresno karo kowe selawase
+                [ch]G[/ch]aku tresno karo dheweke selawase
+                [ch]Am[/ch]bengi iki udan deres banget
+                """.trimIndent()
+            ),
+            listOf(
+                "aku tresno karo kowe selawase",
+                "aku tresno karo dheweke selawase",
+                "bengi iki udan deres banget",
+            ),
+        )!!
+        // the first two lines differ by one word, and each keeps its own chord
+        assertEquals(listOf("C"), chordsOf(mapped[0]))
+        assertEquals(listOf("G"), chordsOf(mapped[1]))
+        assertEquals(listOf("Am"), chordsOf(mapped[2]))
+    }
+
+    @Test fun introChordsOpenTheFirstLineAndOutroChordsCloseTheLast() {
+        val mapped = mapChordsToLyricLines(
+            sheetOf(
+                """
+                [Intro] [ch]C[/ch] [ch]G[/ch]
+                [tab][ch]Am[/ch] [ch]F[/ch][/tab]
+                [ch]C[/ch]konco mesra sing tak lalekake
+                [ch]G[/ch]naliko neng kutho solo
+                [Outro]
+                [ch]Am[/ch] [ch]F[/ch] [ch]C[/ch]
+                """.trimIndent()
+            ),
+            listOf("konco mesra sing tak lalekake", "naliko neng kutho solo"),
+        )!!
+        // the section label is not drawn; its chords and the chord row after it open the first line, textless
+        assertEquals(listOf("C", "G", "Am", "F", "C"), chordsOf(mapped[0]))
+        assertEquals(listOf("", "", "", ""), mapped[0].take(4).map { it.text })
+        assertEquals("konco mesra sing tak lalekake", mapped[0].joinToString("") { it.text })
+        // chords left over at the sheet's tail close the last matched line instead of vanishing
+        assertEquals(listOf("G", "Am", "F", "C"), chordsOf(mapped[1]))
+        assertEquals(listOf("", "", ""), mapped[1].takeLast(3).map { it.text })
+        assertEquals("naliko neng kutho solo", mapped[1].joinToString("") { it.text })
+    }
+
+    @Test fun anUnrelatedSheetMapsToNull() {
+        val sheet = sheetOf(
+            """
+            [ch]C[/ch]konco mesra sing tak lalekake
+            [ch]G[/ch]naliko neng kutho solo
+            [ch]Am[/ch]ati iki mung kanggo kowe
+            """.trimIndent()
+        )
+        assertNull(
+            mapChordsToLyricLines(
+                sheet,
+                listOf(
+                    "the river runs through the valley",
+                    "mountains rise above the sea",
+                    "birds are singing in the morning",
+                ),
+            )
+        )
+        // nothing to lay chords over is a refusal too, not an empty mapping
+        assertNull(mapChordsToLyricLines(sheet, emptyList()))
+        assertNull(mapChordsToLyricLines(sheet, listOf("", "   ")))
+    }
+
+    @Test fun punctuationCaseAndDiacriticsDoNotBlockMatching() {
+        val mapped = mapChordsToLyricLines(
+            sheetOf(
+                """
+                [ch]C[/ch]Café, tresno! Kowe sing tak anti...
+                [ch]G[/ch]Bengi iki, rembulan padhang?
+                [ch]Am[/ch]Atiku bungah, ora karuan!
+                """.trimIndent()
+            ),
+            listOf(
+                "cafe tresno kowe sing tak anti",
+                "bengi iki rembulan padhang",
+                "atiku bungah ora karuan",
+            ),
+        )!!
+        assertEquals(listOf("C"), chordsOf(mapped[0]))
+        assertEquals(listOf("G"), chordsOf(mapped[1]))
+        assertEquals(listOf("Am"), chordsOf(mapped[2]))
+        // the segments carry the synced line's own spelling, not the sheet's
+        assertEquals("cafe tresno kowe sing tak anti", mapped[0].joinToString("") { it.text })
+    }
+
+    @Test fun aRefrainWrittenOnceIsInheritedByItsRepeat() {
+        val mapped = mapChordsToLyricLines(
+            sheetOf(
+                """
+                [ch]C[/ch]esuk isuk budhal menyang pasar
+                [ch]Am[/ch] [ch]F[/ch]
+                [ch]G[/ch]ati seneng ketemu kowe maneh
+                [ch]C[/ch]awan putih mlaku alon alon
+                """.trimIndent()
+            ),
+            listOf(
+                "esuk isuk budhal menyang pasar",
+                "ati seneng ketemu kowe maneh",
+                "awan putih mlaku alon alon",
+                "Ati seneng, ketemu kowe maneh!",
+            ),
+        )!!
+        // the chord row before the refrain opens its first singing only
+        assertEquals(listOf("Am", "F", "G"), chordsOf(mapped[1]))
+        // the repeat, same words under different punctuation and case, inherits the refrain's own chord
+        assertEquals(listOf("G"), chordsOf(mapped[3]))
+        assertEquals("Ati seneng, ketemu kowe maneh!", mapped[3].joinToString("") { it.text })
+    }
+
+    @Test fun aChordKeepsItsPlaceRelativeToTheWords() {
+        val sheet = sheetOf("[ch]C[/ch]siji loro telu papat [ch]G[/ch]lima enem pitu wolu")
+        val same = mapChordsToLyricLines(sheet, listOf("siji loro telu papat lima enem pitu wolu"))!!
+        assertEquals(
+            listOf(ChordSegment("C", "siji loro telu papat "), ChordSegment("G", "lima enem pitu wolu")),
+            same.single(),
+        )
+        // a synced spelling variant of the same line: the mid-line chord still stands over the fifth word
+        val variant = mapChordsToLyricLines(sheet, listOf("siji loro telu papat limo enem pitu wolu"))!!
+        assertEquals(
+            listOf(ChordSegment("C", "siji loro telu papat "), ChordSegment("G", "limo enem pitu wolu")),
+            variant.single(),
+        )
+    }
+
+    @Test fun mappingNeedsEnoughMatchedLines() {
+        val sheet = sheetOf(
+            """
+            [ch]C[/ch]esuk isuk budhal menyang pasar
+            [ch]Am[/ch]ati seneng ketemu kowe maneh
+            [ch]F[/ch]awan putih mlaku alon alon
+            """.trimIndent()
+        )
+        val sung = listOf(
+            "esuk isuk budhal menyang pasar",
+            "ati seneng ketemu kowe maneh",
+            "awan putih mlaku alon alon",
+        )
+        val filler = (1..17).map { "zxqw$it vbnm$it kjhg$it" }
+        // a short song is held to 30% of its lines, not to three: two of four matched lines is enough
+        assertTrue(mapChordsToLyricLines(sheet, sung.take(2) + filler.take(2)) != null)
+        // a long song needs three matched lines before any chord is shown, however small a share that is
+        assertNull(mapChordsToLyricLines(sheet, sung.take(2) + filler + filler.take(1)))
+        val mapped = mapChordsToLyricLines(sheet, sung + filler)!!
+        assertEquals(20, mapped.size)
+        assertEquals(listOf("F"), chordsOf(mapped[2]))
+        assertTrue(mapped.drop(3).all { it.isEmpty() })
+    }
+
+    @Test fun aSheetLineWithoutChordsStillCountsAndStaysEmpty() {
+        val sheet = ChordSheet(
+            "Test", "https://example.com", null,
+            listOf(
+                ChordLine(ChordLineKind.LYRIC, listOf(ChordSegment("C", "esuk isuk budhal menyang pasar"))),
+                ChordLine(ChordLineKind.LYRIC, listOf(ChordSegment(null, "ati seneng ketemu kowe maneh"))),
+                ChordLine(ChordLineKind.LYRIC, listOf(ChordSegment("G", "awan putih mlaku alon alon"))),
+            ),
+        )
+        val filler = (1..17).map { "zxqw$it vbnm$it kjhg$it" }
+        // three matched lines in twenty clears the bar only because the chordless middle line counts as matched
+        val mapped = mapChordsToLyricLines(
+            sheet,
+            listOf(
+                "esuk isuk budhal menyang pasar",
+                "ati seneng ketemu kowe maneh",
+                "awan putih mlaku alon alon",
+            ) + filler,
+        )!!
+        assertEquals(listOf("C"), chordsOf(mapped[0]))
+        assertTrue(mapped[1].isEmpty())
+        assertEquals(listOf("G"), chordsOf(mapped[2]))
+    }
+
+    @Test fun anUnmatchedSyncedLineStaysEmptyAndLaterLinesStillMap() {
+        val mapped = mapChordsToLyricLines(
+            sheetOf(
+                """
+                [ch]C[/ch]esuk isuk budhal menyang pasar
+                [ch]G[/ch]awan putih mlaku alon alon
+                """.trimIndent()
+            ),
+            listOf(
+                "esuk isuk budhal menyang pasar",
+                "oh oh oh yeah yeah",
+                "awan putih mlaku alon alon",
+            ),
+        )!!
+        assertEquals(listOf("C"), chordsOf(mapped[0]))
+        assertTrue(mapped[1].isEmpty())
+        assertEquals(listOf("G"), chordsOf(mapped[2]))
+    }
 }

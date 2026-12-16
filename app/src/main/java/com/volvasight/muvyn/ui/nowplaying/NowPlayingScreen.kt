@@ -131,7 +131,7 @@ fun NowPlayingContent(
     onQuality: () -> Unit = {},
     /** Milliseconds this song's lyrics run earlier (negative: later), set in lyrics mode. */
     lyricsShift: Int = 0, onLyricsShift: (Int) -> Unit = {}, onLyricsSource: () -> Unit = {}, lyricsTranslate: Boolean = true,
-    /** Chords for this song, shown in place of the lyrics while the Chord toggle in the lyrics panel is on. */
+    /** Chords for this song, shown over the synced lyrics while the Chord toggle in the lyrics panel is on. */
     chords: ChordUi = ChordUi.Off, onChordsToggle: (Boolean) -> Unit = {}, onRetryChords: () -> Unit = {},
     /** The listener's note on this song, one quiet line under the artist; tapping it edits it. */
     note: String? = null, onNote: () -> Unit = {},
@@ -471,8 +471,21 @@ private fun ModeView(
     val song = state.current ?: return
     val hider = remember(mode) { Hider() }
     val ready = (lyrics as? LyricsUi.Ready)?.lyrics
-    // semitones the chord sheet is shifted by, for this song only: a new song starts back at its own key
+    // semitones the chords are shifted by, for this song only: a new song starts back at its own key
     var transpose by androidx.compose.runtime.saveable.rememberSaveable(song.id) { androidx.compose.runtime.mutableIntStateOf(0) }
+    // the found sheet matched onto the lyric lines, so its chords can ride over the synced lyrics; null when
+    // there is no sheet or no lyrics yet, and also when the sheet's words would not match these lines
+    val sheet = (chords as? ChordUi.Ready)?.sheet
+    val chordLines = remember(sheet, ready) {
+        if (sheet == null || ready == null) null else com.volvasight.muvyn.data.mapChordsToLyricLines(
+            sheet,
+            when (ready) {
+                is com.volvasight.muvyn.data.Lyrics.Timed -> ready.lines.map { it.text }
+                is com.volvasight.muvyn.data.Lyrics.Plain -> ready.lines
+            },
+        )
+    }
+    val unpaired = chordsOn && ready != null && sheet != null && chordLines == null
     Column(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         var pulled by remember { mutableStateOf(0f) }
@@ -505,9 +518,16 @@ private fun ModeView(
         }
         Box(Modifier.weight(1f).fillMaxWidth().fadeEdges().nestedScroll(hider)) {
             if (mode == NowPlayingMode.Lyrics) {
-                // chords take the lyrics' place while the toggle is on; keyed by song so a new sheet starts at its top
-                if (chordsOn) androidx.compose.runtime.key(song.id) { ChordSheetView(chords, transpose, song.title, song.artist, onRetryChords) }
-                else if (ready != null) LyricsLines(state, position, ready, onSeek, speed = speed, shift = shift, translate = translate, onReading = { if (!it) hider.hidden = false })
+                // the synced lyrics stay the page; with the Chord toggle on, a matched sheet's chords ride over
+                // their lines. A sheet that would not match says so instead, and only with no lyrics at all does
+                // the sheet stand on its own (keyed by song so a new one starts at its top)
+                if (unpaired) ChordUnpairedView(sheet!!)
+                else if (ready != null) LyricsLines(
+                    state, position, ready, onSeek, speed = speed, shift = shift, translate = translate,
+                    onReading = { if (!it) hider.hidden = false },
+                    chordLines = if (chordsOn) chordLines else null, chordTranspose = transpose,
+                )
+                else if (chordsOn) androidx.compose.runtime.key(song.id) { ChordSheetView(chords, transpose, song.title, song.artist, onRetryChords) }
                 else Column(Modifier.fillMaxWidth().padding(24.dp)) {
                     Text(
                         when (lyrics) { LyricsUi.Loading -> "Looking for lyrics…"; LyricsUi.Failed -> "Couldn't load lyrics. Check your connection."; else -> "No lyrics for this song." },
@@ -539,11 +559,11 @@ private fun ModeView(
                 else com.volvasight.muvyn.ui.QueueList(state, saved, onSuggestionMore, onMove, onRemove, Modifier.weight(1f), rowColor = rowColor, onPick = onPick)
             }
         }
-        // while chords are showing the controls stay put, so the toggle is always there to turn them back off
+        // while the Chord toggle is on the controls stay put, so it is always there to turn back off
         androidx.compose.animation.AnimatedVisibility(!hider.hidden || (mode == NowPlayingMode.Lyrics && chordsOn)) {
             Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = if (mode == NowPlayingMode.Lyrics) 24.dp else 20.dp)) {
                 if (mode == NowPlayingMode.Lyrics) {
-                    if (chordsOn) ChordControlsRow(chords, transpose, { transpose = it.coerceIn(-11, 11) }, onChordsToggle, Modifier.padding(start = 12.dp))
+                    if (chordsOn) ChordControlsRow(chords, transpose, { transpose = it.coerceIn(-11, 11) }, onChordsToggle, song.title, song.artist, onRetryChords, Modifier.padding(start = 12.dp))
                     else Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         // the timing row keeps its place; the Chord toggle sits after it, at the same spot
                         // whether or not lyrics have loaded, so it never jumps under a finger

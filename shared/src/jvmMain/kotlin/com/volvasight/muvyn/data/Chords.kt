@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.ln
+import kotlin.math.roundToInt
 
 /** What one line of a chord sheet is: a section label ("Intro", "Reff"), a lyric line carrying chords, plain text, or a gap. */
 enum class ChordLineKind { SECTION, LYRIC, PLAIN, BLANK }
@@ -51,6 +52,262 @@ fun transposeChord(chord: String, semitones: Int): String {
     }
     val bass = if (m.groupValues[5].isEmpty()) "" else "/" + moved(m.groupValues[5], m.groupValues[6])
     return moved(m.groupValues[1], m.groupValues[2]) + m.groupValues[3] + m.groupValues[4] + bass
+}
+
+/** A sheet lyric line ready to align: the chord-only chords waiting before it, its own segments, its matching tokens. */
+private class SheetLineForMapping(
+    val openers: List<ChordSegment>,
+    val segments: List<ChordSegment>,
+    val tokens: List<String>,
+)
+
+/** A synced lyric line that carries text: where it sits in the caller's list, its raw text, its matching tokens. */
+private class SyncedLineForMapping(val index: Int, val text: String, val tokens: List<String>)
+
+private const val MIN_MAPPING_SIMILARITY = 0.5
+private const val MAPPING_SKIP_PENALTY = 0.05
+
+// A sheet is already capped at 600 lines by the parsers; the synced side is capped the same way for the alignment
+// table (600 x 600 cells at most), and lines past the cap can still inherit a repeated line's chords below.
+private const val MAX_MAPPING_LINES = 600
+
+private val REPEAT_MARKER = Regex("""(?:x\d+|\d+x)""")
+private val MAPPING_WORD = Regex("""[\p{L}\p{N}]+""")
+
+/**
+ * A line's matching tokens: lower-case, accents and punctuation off, spaces collapsed — the [wordsOf] reading — with
+ * repeat marks ("(2x)") dropped, so a sheet line and its synced twin compare by their words alone.
+ */
+private fun mappingTokens(text: String): List<String> = wordsOf(text).filterNot { REPEAT_MARKER.matches(it) }
+
+/**
+ * How alike two lines' tokens are, as a Dice score over token counts: 1 for the same words, 0 for none in common.
+ * A word spelled a letter or two longer from the same start ([sameWord]) counts as the same word, so a sheet's
+ * spelling variant does not sink an otherwise identical line.
+ */
+private fun lyricLineSimilarity(a: List<String>, b: List<String>): Double {
+    if (a.isEmpty() || b.isEmpty()) return 0.0
+    if (a == b) return 1.0
+    val remaining = b.toMutableList()
+    val unmatched = mutableListOf<String>()
+    var shared = 0
+    for (token in a) {
+        if (remaining.remove(token)) shared++ else unmatched += token
+    }
+    for (token in unmatched) {
+        val at = remaining.indexOfFirst { sameWord(token, it) }
+        if (at >= 0) {
+            remaining.removeAt(at)
+            shared++
+        }
+    }
+    return 2.0 * shared / (a.size + b.size)
+}
+
+/**
+ * One sheet line's chords laid over the synced [lyric] text: each chord's offset in the sheet text is carried to the
+ * proportionally same word of the synced text (the first word stays first, the last stays last, and a chord inside a
+ * word keeps its place inside the word), so the segment texts join back into [lyric] exactly. A line with no chords
+ * gives no segments at all.
+ */
+private fun segmentsOverLyric(segments: List<ChordSegment>, lyric: String): List<ChordSegment> {
+    val chords = mutableListOf<Pair<String, Int>>()
+    var offset = 0
+    for (segment in segments) {
+        segment.chord?.let { chords += it to offset }
+        offset += segment.text.length
+    }
+    if (chords.isEmpty()) return emptyList()
+    val sheetWords = MAPPING_WORD.findAll(segments.joinToString("") { it.text }).toList()
+    val lyricWords = MAPPING_WORD.findAll(lyric).toList()
+    var previous = 0
+    val placed = chords.map { (chord, at) ->
+        val target = when {
+            sheetWords.isEmpty() || lyricWords.isEmpty() -> 0
+            // a chord at or past the sheet lyric's last word stands after the synced line
+            at >= sheetWords.last().range.last + 1 -> lyric.length
+            else -> {
+                // the word the chord stands in, or the next word when it stands in the gap before one
+                val wordIndex = sheetWords.indexOfFirst { at < it.range.last + 1 }
+                val word = sheetWords[wordIndex]
+                val lyricIndex = if (sheetWords.size == 1) 0
+                else (wordIndex.toDouble() * (lyricWords.size - 1) / (sheetWords.size - 1)).roundToInt()
+                val lyricWord = lyricWords[lyricIndex]
+                if (at <= word.range.first) {
+                    lyricWord.range.first
+                } else {
+                    val within = (at - word.range.first).toDouble() / (word.range.last + 1 - word.range.first)
+                    lyricWord.range.first + (within * (lyricWord.range.last + 1 - lyricWord.range.first)).roundToInt()
+                }
+            }
+        }.coerceIn(previous, lyric.length)
+        previous = target
+        chord to target
+    }
+    val out = mutableListOf<ChordSegment>()
+    if (placed.first().second > 0) out += ChordSegment(null, lyric.substring(0, placed.first().second))
+    placed.forEachIndexed { i, (chord, start) ->
+        val end = placed.getOrNull(i + 1)?.second ?: lyric.length
+        out += ChordSegment(chord, if (end > start) lyric.substring(start, end) else "")
+    }
+    return out
+}
+
+/** [openers] (chord-only segments with no text) in front of a line's [own] segments, the line's text kept whole. */
+private fun withOpeners(openers: List<ChordSegment>, own: List<ChordSegment>, lyric: String): List<ChordSegment> =
+    when {
+        openers.isEmpty() -> own
+        own.isEmpty() -> openers + ChordSegment(null, lyric)
+        else -> openers + own
+    }
+
+/**
+ * [sheet]'s chords laid over the synced lyric lines: one entry per line of [lyricLines], in order, each the segments
+ * to draw over that line — empty when the line takes no chords, otherwise segment texts joining back into the line
+ * itself, led by any chord-only segments (text "") that stood before it on the sheet. Section labels are not shown;
+ * a section's or a chord-only line's chords open the next matched line, and chords left over at the sheet's tail
+ * close the last matched line instead. A synced line the sheet never reaches still takes the chords of a matched
+ * line with the same normalized text, since a sheet often writes a refrain once where the recording repeats it —
+ * but not that line's opening chords, which belong to where the sheet put them.
+ *
+ * Matching is a monotone alignment of the sheet's lyric lines against the synced lines that carry text, so a repeated
+ * refrain pairs up in order and never jumps: a pair may match only at a token Dice similarity of at least 0.5 (see
+ * [lyricLineSimilarity]), skipping a line on either side costs a small penalty, and a match is worth more than its
+ * similarity alone so more matched lines beat fewer perfect ones. A sheet lyric line without chords still matches
+ * and counts, it just contributes no segments. The mapping is refused (null) rather than pasted on trust when too
+ * little of the song matched: at least 30% of the synced text lines must match directly, or three lines, whichever
+ * asks for fewer — so a short song is not held to three lines, and a long one still needs three before any chord
+ * is shown. Inherited refrain lines do not count towards that bar.
+ */
+fun mapChordsToLyricLines(sheet: ChordSheet, lyricLines: List<String>): List<List<ChordSegment>>? {
+    val sheetLines = mutableListOf<SheetLineForMapping>()
+    var pending = mutableListOf<ChordSegment>()
+    for (line in sheet.lines.take(MAX_MAPPING_LINES)) {
+        when (line.kind) {
+            ChordLineKind.BLANK -> Unit
+            // a section contributes only its chords; its label is never drawn over the lyrics
+            ChordLineKind.SECTION ->
+                line.segments.mapNotNull { it.chord }.forEach { pending += ChordSegment(it, "") }
+            ChordLineKind.LYRIC, ChordLineKind.PLAIN -> {
+                val tokens = mappingTokens(line.segments.joinToString("") { it.text })
+                if (tokens.isEmpty()) {
+                    // a row of chords with no lyric under it waits for the next matched line
+                    line.segments.mapNotNull { it.chord }.forEach { pending += ChordSegment(it, "") }
+                } else {
+                    sheetLines += SheetLineForMapping(pending.toList(), line.segments, tokens)
+                    pending = mutableListOf()
+                }
+            }
+        }
+    }
+    val trailing = pending.toList()
+    val synced = lyricLines.mapIndexedNotNull { index, text ->
+        mappingTokens(text).takeIf { it.isNotEmpty() }?.let { SyncedLineForMapping(index, text, it) }
+    }
+    if (sheetLines.isEmpty() || synced.isEmpty()) return null
+    val syncedForAlignment = synced.take(MAX_MAPPING_LINES)
+
+    // The alignment table: scores[i][j] is the best total for the first i sheet lines against the first j synced
+    // lines, choices[i][j] how it was reached (0 skip a sheet line, 1 skip a synced line, 2 match the pair). Ties
+    // keep the earlier pairing — a refrain written once matches its first singing, not a later one.
+    val n = sheetLines.size
+    val m = syncedForAlignment.size
+    val width = m + 1
+    val scores = DoubleArray((n + 1) * width)
+    val choices = ByteArray((n + 1) * width)
+    for (i in 1..n) {
+        scores[i * width] = -MAPPING_SKIP_PENALTY * i
+        choices[i * width] = 0
+    }
+    for (j in 1..m) {
+        scores[j] = -MAPPING_SKIP_PENALTY * j
+        choices[j] = 1
+    }
+    for (i in 1..n) {
+        for (j in 1..m) {
+            var best = scores[(i - 1) * width + j] - MAPPING_SKIP_PENALTY
+            var choice: Byte = 0
+            val skipSynced = scores[i * width + j - 1] - MAPPING_SKIP_PENALTY
+            if (skipSynced > best + 1e-9) {
+                best = skipSynced
+                choice = 1
+            }
+            val similarity = lyricLineSimilarity(sheetLines[i - 1].tokens, syncedForAlignment[j - 1].tokens)
+            if (similarity >= MIN_MAPPING_SIMILARITY) {
+                // a hair extra for a line carrying chords, so a plain twin written first does not steal the match
+                val chordBonus = if (sheetLines[i - 1].segments.any { it.chord != null }) 0.01 else 0.0
+                val matched = scores[(i - 1) * width + j - 1] + 1.0 + similarity + chordBonus
+                if (matched > best + 1e-9) {
+                    best = matched
+                    choice = 2
+                }
+            }
+            scores[i * width + j] = best
+            choices[i * width + j] = choice
+        }
+    }
+    val matchedSyncedBySheet = mutableMapOf<Int, SyncedLineForMapping>()
+    val matchedSheetBySynced = mutableMapOf<Int, SheetLineForMapping>()
+    var i = n
+    var j = m
+    while (i > 0 || j > 0) {
+        when {
+            i > 0 && j > 0 && choices[i * width + j].toInt() == 2 -> {
+                matchedSyncedBySheet[i - 1] = syncedForAlignment[j - 1]
+                matchedSheetBySynced[syncedForAlignment[j - 1].index] = sheetLines[i - 1]
+                i--
+                j--
+            }
+            j > 0 && (i == 0 || choices[i * width + j].toInt() == 1) -> j--
+            else -> i--
+        }
+    }
+    // 30% of the synced text lines rounded up, or three lines, whichever asks for fewer (and never none)
+    val needed = minOf(3, (synced.size * 3 + 9) / 10).coerceAtLeast(1)
+    if (matchedSyncedBySheet.size < needed) return null
+
+    val result = MutableList<List<ChordSegment>>(lyricLines.size) { emptyList() }
+    // Opening chords of a sheet line the alignment skipped are not lost: they wait for the next matched line,
+    // and whatever is still waiting at the end, with the sheet's trailing chords, closes the last matched line.
+    var carried = mutableListOf<ChordSegment>()
+    var lastMatched: Int? = null
+    sheetLines.forEachIndexed { sheetIndex, entry ->
+        val target = matchedSyncedBySheet[sheetIndex]
+        if (target == null) {
+            carried += entry.openers
+        } else {
+            result[target.index] =
+                withOpeners(carried + entry.openers, segmentsOverLyric(entry.segments, target.text), target.text)
+            carried = mutableListOf()
+            lastMatched = target.index
+        }
+    }
+    val closing = carried + trailing
+    if (closing.isNotEmpty()) {
+        lastMatched?.let { index ->
+            val current = result[index]
+            result[index] =
+                if (current.isEmpty()) listOf(ChordSegment(null, lyricLines[index])) + closing else current + closing
+        }
+    }
+
+    // A refrain the sheet wrote once: an unmatched line whose normalized text is a matched line's takes that line's
+    // own chords (the nearest earlier singing's, else the first later one), re-laid over its own raw text.
+    val donorsByText = mutableMapOf<String, MutableList<Pair<Int, SheetLineForMapping>>>()
+    for (line in syncedForAlignment) {
+        matchedSheetBySynced[line.index]?.let { entry ->
+            donorsByText.getOrPut(line.tokens.joinToString(" ")) { mutableListOf() } += line.index to entry
+        }
+    }
+    for (line in synced) {
+        if (line.index in matchedSheetBySynced) continue
+        val donors = donorsByText[line.tokens.joinToString(" ")] ?: continue
+        val donor = donors.filter { it.first < line.index }.maxByOrNull { it.first }
+            ?: donors.minByOrNull { it.first }
+            ?: continue
+        result[line.index] = segmentsOverLyric(donor.second.segments, line.text)
+    }
+    return result
 }
 
 /** [token] with the punctuation sheets hang on it taken off: "(Am)," is "Am". "N.C." keeps its dots. */
