@@ -209,7 +209,7 @@ class ImportViewModelTest {
         val songs = (1..3).map { Song("yt$it", "Song $it", "A", 200, null) }
         val vm = ImportViewModel({ error("no Spotify here") }, object : MusicSource by source {
             override suspend fun search(query: String): List<Song> = error("must not search")
-        }, db.playlists(), db.songs()) { asked = it; YouTubePlaylist("road trip", songs, skipped = 2, capped = false) }
+        }, db.playlists(), db.songs(), fetchYouTube = { asked = it; YouTubePlaylist("road trip", songs, skipped = 2, capped = false) })
         vm.start(ytLink)
         val done = vm.awaitEnd() as ImportState.Done
         assertEquals("https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf", asked)
