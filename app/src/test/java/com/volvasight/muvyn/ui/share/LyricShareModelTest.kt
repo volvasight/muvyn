@@ -99,47 +99,96 @@ class LyricShareModelTest {
         assertEquals(1, frameCount(1))
     }
 
-    @Test fun theVinylSitsOnTopAndTheWordsUnderItNeverOverlap() {
-        // every shape, picture and video, however many lines were picked
-        for (ratio in LyricShareRatio.entries) {
-            for ((w, h) in listOf(ratio.pictureW to ratio.pictureH, ratio.videoW to ratio.videoH)) {
-                for (lines in 1..MAX_SHARE_LINES) {
-                    val place = lyricShareLayout(w, h, lines)
-                    val where = "$ratio ${w}x$h lines=$lines"
-                    // watermark, words and footer inside the frame; the disc is cropped only by the top edge
-                    for (r in listOf(place.watermark, place.lyricBand, place.footer, place.footerText, place.vinylLabel)) {
-                        assertTrue(where, r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h)
+    @Test fun thePlayerSitsOnTopAndTheWordsUnderItNeverOverlap() {
+        // every layout the listener can pick, every shape, picture and video, however many lines
+        for (art in SharePlayerArt.entries) {
+            for (ratio in LyricShareRatio.entries) {
+                for ((w, h) in listOf(ratio.pictureW to ratio.pictureH, ratio.videoW to ratio.videoH)) {
+                    for (lines in 1..MAX_SHARE_LINES) {
+                        val place = lyricShareLayout(w, h, lines, art)
+                        val where = "$art $ratio ${w}x$h lines=$lines"
+                        assertEquals(where, art, place.art)
+                        // watermark, words and footer inside the frame
+                        for (r in listOf(place.watermark, place.lyricBand, place.footer, place.footerText)) {
+                            assertTrue(where, r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h)
+                        }
+                        // the player across the top, inside the frame, the words clear under it
+                        assertTrue(where, place.hero.left >= 0 && place.hero.top >= 0 && place.hero.right <= w && place.hero.bottom < h)
+                        assertFalse(where, place.lyricBand.overlaps(place.watermark))
+                        assertFalse(where, place.lyricBand.overlaps(place.hero))
+                        assertFalse(where, place.lyricBand.overlaps(place.footer))
+                        assertFalse(where, place.lyricBand.overlaps(place.footerText))
+                        assertTrue(where, place.hero.bottom < place.lyricBand.top)
+                        assertTrue(where, place.footer.top > place.lyricBand.bottom)
+                        assertEquals(where, w / 2f, place.lyricBand.centerX, .01f)
+                        assertTrue(where, place.lyricBand.width > w * .8f)
+                        assertTrue(where, place.lyricBand.height > h * .22f)
+                        when (art) {
+                            SharePlayerArt.Vinyl -> {
+                                // the disc is the big element, its cover label 54% of it as in the
+                                // player, fully in view, and the tonearm's needle rides the groove
+                                // between label and rim at both ends of the song
+                                assertEquals(where, .54f, place.label.width / place.hero.width, .001f)
+                                assertTrue(where, place.hero.width > w * .45f)
+                                assertTrue(where, place.label.left >= 0 && place.label.top >= 0 &&
+                                    place.label.right <= w && place.label.bottom <= h)
+                                assertTrue(where, place.armLength > 0f)
+                                for (progress in listOf(0f, .5f, 1f)) {
+                                    val a = Math.toRadians((90f + shareArmSwingDeg(progress)).toDouble())
+                                    val nx = place.armPivotX + kotlin.math.cos(a) * place.armLength
+                                    val ny = place.armPivotY + kotlin.math.sin(a) * place.armLength
+                                    val groove = kotlin.math.hypot(nx - place.hero.centerX, ny - place.hero.centerY)
+                                    assertTrue(where, groove > place.label.width / 2 * 1.1f)
+                                    assertTrue(where, groove < place.hero.width / 2)
+                                }
+                            }
+                            SharePlayerArt.Poster -> {
+                                // the hero full width from the very top, a little over half the frame
+                                assertEquals(where, 0f, place.hero.left, .01f)
+                                assertEquals(where, 0f, place.hero.top, .01f)
+                                assertEquals(where, w.toFloat(), place.hero.width, .01f)
+                                assertEquals(where, .52f * h, place.hero.height, .01f)
+                                assertEquals(where, 0f, place.armLength, .01f)
+                            }
+                            SharePlayerArt.Cover -> {
+                                // the plain cover square and centred under the watermark
+                                assertEquals(where, place.hero.width, place.hero.height, .01f)
+                                assertEquals(where, w / 2f, place.hero.centerX, .01f)
+                                assertTrue(where, place.hero.top > place.watermark.bottom)
+                                assertEquals(where, 0f, place.armLength, .01f)
+                            }
+                        }
                     }
-                    assertTrue(where, place.vinyl.left >= 0 && place.vinyl.right <= w && place.vinyl.top < 0 && place.vinyl.bottom < h)
-                    // the disc is the big element across the top, centred, its cover label 47% of it
-                    assertEquals(where, w / 2f, place.vinyl.centerX, .01f)
-                    assertEquals(where, .47f, place.vinylLabel.width / place.vinyl.width, .001f)
-                    assertTrue(where, place.vinyl.width > w * .45f)
-                    assertTrue(where, place.vinylLabel.width > w * .2f)
-                    // nothing overlaps the words: not the watermark, the disc, its label or the footer
-                    assertFalse(where, place.lyricBand.overlaps(place.watermark))
-                    assertFalse(where, place.lyricBand.overlaps(place.vinyl))
-                    assertFalse(where, place.lyricBand.overlaps(place.vinylLabel))
-                    assertFalse(where, place.lyricBand.overlaps(place.footer))
-                    assertFalse(where, place.lyricBand.overlaps(place.footerText))
-                    // the order down the frame: watermark, disc, words, names along the bottom
-                    assertTrue(where, place.watermark.bottom < place.lyricBand.top)
-                    assertTrue(where, place.vinyl.bottom < place.lyricBand.top)
-                    assertTrue(where, place.footer.top > place.lyricBand.bottom)
-                    assertEquals(where, w / 2f, place.lyricBand.centerX, .01f)
-                    assertTrue(where, place.lyricBand.width > w * .8f)
-                    assertTrue(where, place.lyricBand.height > h * .22f)
                 }
             }
         }
     }
 
+    @Test fun theVideoPlayerMovesLikeTheRealOne() {
+        // the label turns at the player's 15 degrees a second, wrapping round
+        assertEquals(0f, shareLabelAngleDeg(0), .001f)
+        assertEquals(15f, shareLabelAngleDeg(1_000), .001f)
+        assertEquals(180f, shareLabelAngleDeg(12_000), .001f)
+        assertEquals(0f, shareLabelAngleDeg(24_000), .001f)
+        assertEquals(0f, shareLabelAngleDeg(-5_000), .001f)
+        // the poster/cover hero pushes in slowly and holds at the end
+        assertEquals(1f, shareHeroZoom(0, 10_000), .001f)
+        assertEquals(1.035f, shareHeroZoom(5_000, 10_000), .001f)
+        assertEquals(1.07f, shareHeroZoom(10_000, 10_000), .001f)
+        assertEquals(1.07f, shareHeroZoom(99_000, 10_000), .001f)
+        // the needle settles at 25 degrees and walks 6 more across the song, clamped
+        assertEquals(25f, shareArmSwingDeg(0f), .001f)
+        assertEquals(28f, shareArmSwingDeg(.5f), .001f)
+        assertEquals(31f, shareArmSwingDeg(1f), .001f)
+        assertEquals(31f, shareArmSwingDeg(3f), .001f)
+    }
+
     @Test fun fewerPickedLinesGetBiggerWords() {
-        val sizes = (1..MAX_SHARE_LINES).map { lyricShareLayout(608, 1080, it).lyricTextEm }
+        val sizes = (1..MAX_SHARE_LINES).map { lyricShareLayout(608, 1080, it, SharePlayerArt.Vinyl).lyricTextEm }
         assertEquals(sizes.sortedDescending(), sizes)
         // even four lines start bigger than the old fixed size, and the names stay readable under them
         assertTrue(sizes.last() > 1.5f)
-        val place = lyricShareLayout(608, 1080, 2)
+        val place = lyricShareLayout(608, 1080, 2, SharePlayerArt.Vinyl)
         assertTrue(place.titleEm > place.artistEm)
         assertTrue(place.lyricTextEm > place.titleEm)
     }

@@ -301,7 +301,23 @@ fun NowPlayingContent(
                 // the poster's hero: 61% of the screen as in Sonora, giving way only so the controls
                 // below keep their size and place; the title row does not move for it
                 val poster = art == com.volvasight.muvyn.data.NowPlayingArt.Poster
-                val hero = if (poster) posterHeroDp(maxHeight.value, body.value + 16f).dp else shown
+                // the vinyl block (title down to the tools row) sits lower than the cover layout puts it,
+                // clear of the record's bottom edge, using the empty space under the tools row; the deck
+                // and the layout switch keep their size and place, so the switch's area is figured from
+                // the un-tightened body even when a short screen tightens the block's inner gaps
+                val vinyl = art == com.volvasight.muvyn.data.NowPlayingArt.Vinyl
+                // kept outside snapshot state: it must stay paired with the body measure it was figured
+                // from, and writing it must not itself recompose (the body re-measure does that)
+                val vinylReclaim = remember { floatArrayOf(0f) }
+                val bodyLayout = if (vinyl) vinylBodyLayout(maxWidth.value, maxHeight.value, body.value, vinylReclaim[0])
+                    else VinylBodyLayout(0f, 0f)
+                SideEffect { vinylReclaim[0] = bodyLayout.reclaimDp }
+                val shownUntightened = minOf((maxHeight - (body + vinylReclaim[0].dp) - 16.dp).coerceAtLeast(0.dp), maxWidth + 88.dp)
+                val hero = when {
+                    poster -> posterHeroDp(maxHeight.value, body.value + 16f).dp
+                    vinyl -> shownUntightened
+                    else -> shown
+                }
                 if (art == com.volvasight.muvyn.data.NowPlayingArt.Vinyl) {
                     // the record fills the whole screen over the page's one background — the cover colour
                     // blurred and veiled, top to bottom — and under the header and every control, so there
@@ -320,24 +336,24 @@ fun NowPlayingContent(
                     videoMode = videoMode, onVideoMode = { videoMode = !videoMode },
                 )
                 Column(
-                    Modifier.fillMaxWidth().offset(y = minOf(maxHeight - body, shown + 16.dp)).onSizeChanged { body = with(density) { it.height.toDp() } }
+                    Modifier.fillMaxWidth().offset(y = shown + 16.dp + bodyLayout.shiftDp.dp).onSizeChanged { body = with(density) { it.height.toDp() } }
                         .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 20.dp),
                 ) {
                     TitleRow(song, save, note, onSave, onMore, onNote, Modifier.padding(horizontal = 12.dp), starred, onStar, onOpenArtist)
                     if (live) {
-                        LiveBar(state.onAir, Modifier.padding(horizontal = 12.dp).padding(top = 18.dp))
-                        LiveControls(state, onToggle, Modifier.padding(top = 16.dp))
+                        LiveBar(state.onAir, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(18f, 12f, bodyLayout).dp))
+                        LiveControls(state, onToggle, Modifier.padding(top = vinylGapDp(16f, 8f, bodyLayout).dp))
                     } else {
-                        LyricsPeek(lyrics, sung, { onMode(NowPlayingMode.Lyrics) }, onRetryLyrics, Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp), big = poster)
-                        ProgressBar(state, position, Modifier.padding(horizontal = 12.dp).padding(top = 8.dp), onSeek, onTrim, onQuality)
-                        Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, Modifier.padding(top = 16.dp))
+                        LyricsPeek(lyrics, sung, { onMode(NowPlayingMode.Lyrics) }, onRetryLyrics, Modifier.padding(start = 12.dp, end = 12.dp, top = vinylGapDp(10f, 4f, bodyLayout).dp), big = poster)
+                        ProgressBar(state, position, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(8f, 4f, bodyLayout).dp), onSeek, onTrim, onQuality)
+                        Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, Modifier.padding(top = vinylGapDp(16f, 8f, bodyLayout).dp))
                     }
-                    Tools(m, output, onMode, onOutput, Modifier.padding(top = 16.dp), live)
+                    Tools(m, output, onMode, onOutput, Modifier.padding(top = vinylGapDp(16f, 8f, bodyLayout).dp), live)
                 }
             } else ModeView(
                 m, state, lyrics, onRetryLyrics, position, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onSeek, onTrim, onQuality,
                 onToggle, onNext, onPrev, onShuffle, onRepeat, onMore, onMode, output, onOutput, saved, onPick, onSuggestionMore, onMove, onRemove, top, onOpenArtist,
-                chords, chordsOn, { chordsOn = it }, onRetryChords, savedAudioPath,
+                chords, chordsOn, { chordsOn = it }, onRetryChords, savedAudioPath, art,
             )
         }
     }
@@ -640,6 +656,8 @@ private fun ModeView(
     onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit = {},
     chords: ChordUi = ChordUi.Off, chordsOn: Boolean = false, onChordsToggle: (Boolean) -> Unit = {}, onRetryChords: () -> Unit = {},
     savedAudioPath: suspend (String) -> String? = { null },
+    /** The layout the listener is using, so a shared picture/video shows the player the same way. */
+    art: com.volvasight.muvyn.data.NowPlayingArt = com.volvasight.muvyn.data.NowPlayingArt.Cover,
 ) {
     val song = state.current ?: return
     val hider = remember(mode) { Hider() }
@@ -648,7 +666,7 @@ private fun ModeView(
     var sharing by remember(song.id) { mutableStateOf(false) }
     if (sharing && mode == NowPlayingMode.Lyrics && ready != null) {
         com.volvasight.muvyn.ui.share.LyricSharePage(
-            song, ready, shift, position() + (state.trim?.startMs ?: 0L), savedAudioPath,
+            song, ready, shift, position() + (state.trim?.startMs ?: 0L), savedAudioPath, art,
         ) { sharing = false }
         return
     }

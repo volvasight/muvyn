@@ -108,14 +108,25 @@ private sealed interface Sound {
  * Rendering runs in the background with progress and a cancel, and never touches playback.
  *
  * [sungMs] is where the song is now (whole-song ms) to start from the line being sung;
- * [savedAudioPath] looks up a downloaded song's file, null when it isn't downloaded.
+ * [savedAudioPath] looks up a downloaded song's file, null when it isn't downloaded. [art] is the
+ * Now playing layout in use, so the picture/video shows the player the same way — vinyl deck with
+ * its turning label and tonearm, poster hero, or plain cover.
  */
 @Composable
 fun LyricSharePage(
     song: Song, lyrics: Lyrics, shift: Int, sungMs: Long,
     savedAudioPath: suspend (String) -> String?,
+    art: com.volvasight.muvyn.data.NowPlayingArt = com.volvasight.muvyn.data.NowPlayingArt.Cover,
     onBack: () -> Unit,
 ) {
+    val playerArt = when (art) {
+        com.volvasight.muvyn.data.NowPlayingArt.Cover -> SharePlayerArt.Cover
+        com.volvasight.muvyn.data.NowPlayingArt.Vinyl -> SharePlayerArt.Vinyl
+        com.volvasight.muvyn.data.NowPlayingArt.Poster -> SharePlayerArt.Poster
+    }
+    // where the tonearm's needle sits at a song moment; unknown length parks it at the outer groove
+    val songMs = song.durationSec * 1000L
+    fun armAt(atMs: Long): Float = if (songMs > 0) (atMs.toFloat() / songMs).coerceIn(0f, 1f) else 0f
     val context = LocalContext.current
     val client = LocalImageClient.current
     val accent = LocalAccent.current.dark
@@ -133,7 +144,7 @@ fun LyricSharePage(
     val chosen = remember(lines, picked) { lines.subList(picked.first, minOf(picked.last + 1, lines.size)) }
     val window = remember(chosen) { videoWindow(chosen) }
 
-    val art by produceState<Pair<Bitmap?, androidx.compose.ui.graphics.Color?>?>(null, song.id) {
+    val coverArt by produceState<Pair<Bitmap?, androidx.compose.ui.graphics.Color?>?>(null, song.id) {
         value = withContext(Dispatchers.Default) {
             val cover = coverBitmap(client, song.thumbnailUrl, song.localThumbPath, context.contentResolver)
             cover to cover?.let(::tintOf)
@@ -151,8 +162,8 @@ fun LyricSharePage(
     }
 
     // a half-size frame as the preview; for a video, the moment half-way through
-    val preview by produceState<Bitmap?>(null, art, ratio, bg, chosen, video, accent) {
-        val (cover, tint) = art ?: return@produceState
+    val preview by produceState<Bitmap?>(null, coverArt, ratio, bg, chosen, video, accent, playerArt) {
+        val (cover, tint) = coverArt ?: return@produceState
         if (chosen.isEmpty()) return@produceState
         value = withContext(Dispatchers.Default) {
             val atMs = if (video && window.timed) window.startMs + window.durationMs / 2 else null
@@ -160,6 +171,10 @@ fun LyricSharePage(
             drawLyricFrame(
                 context, ratio.pictureW / 2, ratio.pictureH / 2, bg, cover, tint, accent,
                 song.title, song.artist, chosen, atMs, shown,
+                art = playerArt,
+                labelAngleDeg = if (video) shareLabelAngleDeg(window.durationMs / 2) else 0f,
+                armProgress = armAt(if (window.timed) window.startMs + if (video) window.durationMs / 2 else 0 else sungMs),
+                heroZoom = if (video) shareHeroZoom(window.durationMs / 2, window.durationMs) else 1f,
             )
         }
     }
@@ -172,14 +187,14 @@ fun LyricSharePage(
     BackHandler { if (busy) job?.cancel() else onBack() }
 
     fun make(share: Boolean) {
-        if (busy || chosen.isEmpty() || art == null) return
+        if (busy || chosen.isEmpty() || coverArt == null) return
         message = null; error = null; progress = 0f
         val asVideo = video
         val pickedRatio = ratio; val pickedBg = bg; val pickedLines = chosen; val pickedWindow = window
         val segment = (sound as? Sound.Ready)?.segment
         job = scope.launch {
             try {
-                val (cover, tint) = art ?: (null to null)
+                val (cover, tint) = coverArt ?: (null to null)
                 val dir = File(context.cacheDir, "shares").apply { mkdirs() }
                 val stamp = System.currentTimeMillis()
                 val file: File
@@ -190,6 +205,8 @@ fun LyricSharePage(
                         val bitmap = drawLyricFrame(
                             context, pickedRatio.pictureW, pickedRatio.pictureH, pickedBg, cover, tint, accent,
                             song.title, song.artist, pickedLines,
+                            art = playerArt,
+                            armProgress = armAt(if (pickedWindow.timed) pickedWindow.startMs else sungMs),
                         )
                         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
                         bitmap.recycle()
@@ -209,17 +226,23 @@ fun LyricSharePage(
                                     val atMs = pickedWindow.startMs + elapsed
                                     val shown = if (pickedWindow.timed) pickedLines.size
                                         else plainLinesShown(pickedLines.size, elapsed, pickedWindow.durationMs)
-                                    val key = if (pickedWindow.timed) {
+                                    // redrawn when a word lights, a line arrives, or the player has moved
+                                    // a tenth of a second's worth (label turn, needle, hero push-in)
+                                    val key = (if (pickedWindow.timed) {
                                         pickedLines.sumOf { line ->
                                             line.words.count { it.startMs <= atMs } + line.words.count { it.endMs <= atMs }
                                         }
-                                    } else shown
+                                    } else shown) * 1000 + (elapsed / 100).toInt()
                                     val kept = lastFrame
                                     if (kept != null && key == lastKey) kept else {
                                         val frame = drawLyricFrame(
                                             context, pickedRatio.videoW, pickedRatio.videoH, pickedBg, cover, tint, accent,
                                             song.title, song.artist, pickedLines,
                                             if (pickedWindow.timed) atMs else null, shown,
+                                            art = playerArt,
+                                            labelAngleDeg = shareLabelAngleDeg(elapsed),
+                                            armProgress = armAt(if (pickedWindow.timed) atMs else sungMs + elapsed),
+                                            heroZoom = shareHeroZoom(elapsed, pickedWindow.durationMs),
                                         )
                                         lastFrame = frame; lastKey = key
                                         kept?.recycle()
@@ -279,9 +302,9 @@ fun LyricSharePage(
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(10.dp)) {
                     LyricShareBackground.entries.forEach { b ->
                         val ink = when (b) {
-                            LyricShareBackground.COVER_BLUR -> cardInk(CardBackground.COVER, art?.second, accent)
-                            LyricShareBackground.ACCENT -> cardInk(CardBackground.ACCENT, art?.second, accent)
-                            LyricShareBackground.DARK -> cardInk(CardBackground.BLACK, art?.second, accent)
+                            LyricShareBackground.COVER_BLUR -> cardInk(CardBackground.COVER, coverArt?.second, accent)
+                            LyricShareBackground.ACCENT -> cardInk(CardBackground.ACCENT, coverArt?.second, accent)
+                            LyricShareBackground.DARK -> cardInk(CardBackground.BLACK, coverArt?.second, accent)
                         }
                         val on = b == bg
                         Column(
@@ -377,12 +400,12 @@ fun LyricSharePage(
                 } else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                     Pill(
                         null, "Save to gallery", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface,
-                        { make(share = false) }, Modifier.weight(1f).alpha(if (chosen.isEmpty() || art == null) .5f else 1f),
+                        { make(share = false) }, Modifier.weight(1f).alpha(if (chosen.isEmpty() || coverArt == null) .5f else 1f),
                     )
                     Pill(
                         Icons.Share, if (video) "Share video" else "Share picture",
                         MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary,
-                        { make(share = true) }, Modifier.weight(1f).alpha(if (chosen.isEmpty() || art == null) .5f else 1f),
+                        { make(share = true) }, Modifier.weight(1f).alpha(if (chosen.isEmpty() || coverArt == null) .5f else 1f),
                     )
                 }
             }

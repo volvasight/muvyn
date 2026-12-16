@@ -119,20 +119,39 @@ data class ShareRect(val left: Float, val top: Float, val right: Float, val bott
             left < other.right && other.left < right && top < other.bottom && other.top < bottom
 }
 
+/** Which Now playing layout a shared picture/video mirrors: the listener's active one. */
+enum class SharePlayerArt { Cover, Vinyl, Poster }
+
+/** The share vinyl label's turn in a video, degrees at [elapsedMs]: the player's 15 degrees a second. */
+fun shareLabelAngleDeg(elapsedMs: Long): Float = (elapsedMs.coerceAtLeast(0) * 15f / 1000f) % 360f
+
+/** The poster/cover hero's slow push-in over a video: 1 at the start, 1.07 at the end, held after it. */
+fun shareHeroZoom(elapsedMs: Long, durationMs: Long): Float =
+    1f + .07f * (elapsedMs.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+
+/** The tonearm's swing in a share at [progress] through the song: settled at 25 degrees, walking 6 more. */
+fun shareArmSwingDeg(progress: Float): Float = 25f + 6f * progress.coerceIn(0f, 1f)
+
 /**
- * Where everything sits in one shared lyric picture/video frame, in pixels: the watermark small at the top,
- * the vinyl — a grooved disc with the cover as its big label — across the top, cropped a little by the top
- * edge, the picked lines big under it, and the song's name and artist centred in a footer along the bottom.
- * The preview and the rendered picture/video all draw through this one layout, so what is previewed is what
- * is saved. Text sizes are in em, a twentieth of the width.
+ * Where everything sits in one shared lyric picture/video frame, in pixels: the watermark small at the
+ * top, the player the way the listener has it — the vinyl deck with its cover label and tonearm, the
+ * poster's full-width hero, or the plain cover — across the top, the picked lines big under it, and the
+ * song's name and artist centred in a footer along the bottom. The preview and the rendered
+ * picture/video all draw through this one layout, so what is previewed is what is saved. Text sizes
+ * are in em, a twentieth of the width.
  */
 data class LyricShareLayout(
+    val art: SharePlayerArt,
     val sideMargin: Float,
     val watermark: ShareRect,
-    /** The disc across the top; its top runs a little off the frame, the rest is in view. */
-    val vinyl: ShareRect,
-    /** The cover on the disc: 47% of its diameter, the same share as Now playing's vinyl, fully in view. */
-    val vinylLabel: ShareRect,
+    /** The player's picture: the disc, the poster hero, or the cover. */
+    val hero: ShareRect,
+    /** The cover on the disc, 54% of its diameter as in the player; the hero itself for poster and cover. */
+    val label: ShareRect,
+    /** The tonearm's pivot and length for the vinyl; zeroes for the other layouts. */
+    val armPivotX: Float,
+    val armPivotY: Float,
+    val armLength: Float,
     val lyricBand: ShareRect,
     val footer: ShareRect,
     val footerText: ShareRect,
@@ -141,7 +160,7 @@ data class LyricShareLayout(
     val artistEm: Float,
 )
 
-fun lyricShareLayout(width: Int, height: Int, lineCount: Int): LyricShareLayout {
+fun lyricShareLayout(width: Int, height: Int, lineCount: Int, art: SharePlayerArt): LyricShareLayout {
     val w = width.toFloat().coerceAtLeast(1f)
     val h = height.toFloat().coerceAtLeast(1f)
     val em = w / 20f
@@ -150,24 +169,58 @@ fun lyricShareLayout(width: Int, height: Int, lineCount: Int): LyricShareLayout 
     val topMargin = maxOf(1.4f * em, .055f * h)
     val bottomMargin = maxOf(1.4f * em, .05f * h)
     val watermark = ShareRect(side, topMargin, w - side, topMargin + .95f * em)
-    // the disc: as wide as the frame allows and never more than half its height, centred across, its centre
-    // 30% of its diameter below the top margin so the top is cropped but the label sits clear under the
-    // watermark; whatever the shape, the words below keep the rest of the frame
-    val disc = minOf(.98f * w, .50f * h)
-    val discCenterY = topMargin + .30f * disc
-    val vinyl = ShareRect((w - disc) / 2, discCenterY - disc / 2, (w + disc) / 2, discCenterY + disc / 2)
-    val label = .47f * disc
-    val vinylLabel = ShareRect((w - label) / 2, discCenterY - label / 2, (w + label) / 2, discCenterY + label / 2)
-    // the name and artist centred along the bottom; the cover itself is already on the disc
     val footerHeight = 2.3f * em
     val footer = ShareRect(side, h - bottomMargin - footerHeight, w - side, h - bottomMargin)
-    // the words own everything between the disc and the footer, clear of both
-    val lyricBand = ShareRect(side, vinyl.bottom + .55f * em, w - side, footer.top - .55f * em)
+
+    var label: ShareRect
+    var pivotX = 0f
+    var pivotY = 0f
+    var armLength = 0f
+    val hero = when (art) {
+        SharePlayerArt.Vinyl -> {
+            // the player's deck scaled as one piece — disc 1.22 deck-widths, label 54% of it, tonearm
+            // pivoting .73 deck-widths right and .474 above the centre, .909 long — sized so the whole
+            // composition fits the frame's width and the disc ends by 52% of its height, leaving the
+            // words their band below; the composition (disc left to arm base right) is centred
+            val deckW = minOf(.705f * w, (.52f * h - topMargin) / 1.25f).coerceAtLeast(1f)
+            val disc = 1.22f * deckW
+            val centerX = w / 2 - .085f * deckW
+            val centerY = topMargin + .64f * deckW
+            val discRect = ShareRect(centerX - disc / 2, centerY - disc / 2, centerX + disc / 2, centerY + disc / 2)
+            val labelSide = .54f * disc
+            label = ShareRect(centerX - labelSide / 2, centerY - labelSide / 2, centerX + labelSide / 2, centerY + labelSide / 2)
+            pivotX = centerX + .73f * deckW
+            pivotY = centerY - .474f * deckW
+            armLength = .909f * deckW
+            discRect
+        }
+        SharePlayerArt.Poster -> {
+            // the poster's hero: full width from the very top, its lower edge curved in the draw,
+            // a little over half the frame tall so the words keep the rest
+            val heroRect = ShareRect(0f, 0f, w, .52f * h)
+            label = heroRect
+            heroRect
+        }
+        SharePlayerArt.Cover -> {
+            // the plain cover, square and centred under the watermark, never so tall the words starve
+            val coverSide = minOf(.86f * w, .54f * h - topMargin - 1.2f * em).coerceAtLeast(1f)
+            val top = topMargin + 1.2f * em
+            val coverRect = ShareRect((w - coverSide) / 2, top, (w + coverSide) / 2, top + coverSide)
+            label = coverRect
+            coverRect
+        }
+    }
+    // the words own everything between the player and the footer, clear of both
+    val lyricBand = ShareRect(side, hero.bottom + .55f * em, w - side, footer.top - .55f * em)
     return LyricShareLayout(
+        art = art,
         sideMargin = side,
         watermark = watermark,
-        vinyl = vinyl,
-        vinylLabel = vinylLabel,
+        hero = hero,
+        label = label,
+        armPivotX = pivotX,
+        armPivotY = pivotY,
+        armLength = armLength,
         lyricBand = lyricBand,
         footer = footer,
         footerText = footer,

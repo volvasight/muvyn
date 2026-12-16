@@ -123,4 +123,52 @@ class VinylTest {
         val next = advanceVinylSpin(spin, playing = true, dtMs = 60_000f)
         assertTrue(next.angleDeg - spin.angleDeg <= VINYL_FULL_SPEED * .1f + .01f)
     }
+@Test fun theBlockUnderTheRecordMovesDownClearOfItsBottomEdge() {
+        // 411x891 with the block measuring 366 dp: the cover layout's top (515) leaves the title 2 dp
+        // under the disc's bottom edge (513.75); the vinyl block shifts down into the slack and the
+        // bottom padding until it is 20 dp clear, gaps untouched, tools row still on screen
+        val layout = vinylBodyLayout(411f, 891f, 366f, 0f)
+        assertEquals(18.75f, layout.shiftDp, .01f)
+        assertEquals(0f, layout.reclaimDp, .01f)
+        val discBottom = geo.center.y + geo.radius
+        assertEquals(discBottom + VINYL_BODY_GAP_DP, 515f + layout.shiftDp, .01f)
+        // the tools row's bottom keeps at least 6 dp above the screen's bottom edge
+        assertTrue(515f + layout.shiftDp + 366f - 20f <= 891f - 6f)
+    }
+
+    @Test fun aShortScreenTightensTheGapsInsteadOfPushingControlsOff() {
+        // the same phone with a 24 dp navigation inset in the measure (390): no slack, so after the
+        // bottom padding the inner gaps tighten — button sizes never change — and the title still
+        // lands 20 dp clear with the tools row 6 dp above the bottom
+        val layout = vinylBodyLayout(411f, 891f, 390f, 0f)
+        assertEquals(18.75f, layout.reclaimDp, .01f)
+        assertTrue(layout.gapFraction in 0f..1f)
+        assertEquals(10f - 6f * layout.gapFraction, vinylGapDp(10f, 4f, layout), .01f)
+        assertEquals(16f - 8f * layout.gapFraction, vinylGapDp(16f, 8f, layout), .01f)
+        val shownAfter = minOf(891f - (390f - layout.reclaimDp) - 16f, 411f + 88f)
+        val titleTop = shownAfter + 16f + layout.shiftDp
+        assertEquals(geo.center.y + geo.radius + VINYL_BODY_GAP_DP, titleTop, .01f)
+        assertTrue(titleTop + (390f - layout.reclaimDp) - 20f <= 891f - 6f)
+        // re-measuring with the tightened gaps gives the same layout back, no oscillation
+        assertEquals(layout, vinylBodyLayout(411f, 891f, 390f - layout.reclaimDp, layout.reclaimDp))
+    }
+
+    @Test fun aVeryShortScreenGivesUpTheGapBeforeTheControls() {
+        // 360x800: even with the gaps fully tightened and the padding given up, the title only just
+        // clears the disc — but the tools row stays on screen
+        val layout = vinylBodyLayout(360f, 800f, 390f, 0f)
+        assertEquals(VINYL_BODY_MAX_RECLAIM_DP, layout.reclaimDp, .01f)
+        assertEquals(VINYL_BODY_PAD_RECLAIM_DP, layout.shiftDp, .01f)
+        val titleTop = 410f + layout.reclaimDp + layout.shiftDp
+        assertTrue(titleTop + (390f - layout.reclaimDp) - 20f <= 800f - 6f)
+        assertEquals(layout, vinylBodyLayout(360f, 800f, 390f - layout.reclaimDp, layout.reclaimDp))
+    }
+
+    @Test fun noMeasureYetNoShift() {
+        assertEquals(VinylBodyLayout(0f, 0f), vinylBodyLayout(411f, 891f, 0f, 0f))
+        // a taller phone with slack to spare shifts by the slack alone, gaps and padding intact
+        val layout = vinylBodyLayout(411f, 914f, 390f, 0f)
+        assertEquals(0f, layout.reclaimDp, .01f)
+        assertTrue(layout.shiftDp > 0f)
+    }
 }

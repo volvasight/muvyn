@@ -168,6 +168,64 @@ fun advanceVinylSpin(spin: VinylSpin, playing: Boolean, dtMs: Float, reducedMoti
     return VinylSpin(angle, speed)
 }
 
+/** Clear air wanted between the record's bottom edge and the title under it, dp. */
+const val VINYL_BODY_GAP_DP = 20f
+
+/** Bottom padding under the tools row that may be given up to the shift: 20 dp down to 6, above the nav inset. */
+const val VINYL_BODY_PAD_RECLAIM_DP = 14f
+
+/** Most the gaps inside the block may tighten on a short screen (peek/progress/controls/tools tops), dp in all. */
+const val VINYL_BODY_MAX_RECLAIM_DP = 26f
+
+/**
+ * Where the block under the record (title, artist, lyric peek, seekbar, times, transport, tools) sits
+ * in the vinyl layout: [shiftDp] further down than the cover layout puts it, and the gaps inside it
+ * tightened by [reclaimDp] in all ([gapFraction] of the most they may tighten) when the screen is too
+ * short for the shift alone. Button sizes never change; only the air between rows does, and only as
+ * much as the record's bottom edge needs.
+ */
+data class VinylBodyLayout(val shiftDp: Float, val reclaimDp: Float) {
+    val gapFraction: Float get() = (reclaimDp / VINYL_BODY_MAX_RECLAIM_DP).coerceIn(0f, 1f)
+}
+
+/** One gap inside the block, tightened from [baseDp] toward [minDp] by [layout]'s fraction. */
+fun vinylGapDp(baseDp: Float, minDp: Float, layout: VinylBodyLayout): Float =
+    baseDp - (baseDp - minDp) * layout.gapFraction
+
+/**
+ * The vinyl block's placement on a [widthDp] x [heightDp] screen whose block measures [bodyDp] tall
+ * with [currentReclaimDp] of gap-tightening already in that measure. The cover layout puts the block's
+ * top at the shown cover height + 16, which on a tall phone leaves the title touching the record's
+ * bottom edge while empty space sits under the tools row. Here the block moves down until its top is
+ * [VINYL_BODY_GAP_DP] clear of the disc, taking the room first from the slack under it, then from its
+ * bottom padding, and only then by tightening its inner gaps — never pushing the tools row off the
+ * screen or into the navigation inset. Working from the un-tightened body height keeps the answer
+ * stable frame to frame: re-measuring with the returned reclaim gives the same layout back.
+ */
+fun vinylBodyLayout(widthDp: Float, heightDp: Float, bodyDp: Float, currentReclaimDp: Float): VinylBodyLayout {
+    if (bodyDp <= 0f || widthDp <= 0f || heightDp <= 0f) return VinylBodyLayout(0f, 0f)
+    val geo = vinylGeometry(widthDp, heightDp)
+    val discBottom = geo.center.y + geo.radius
+    val desiredTop = discBottom + VINYL_BODY_GAP_DP
+    // the body as it measures with no tightening, so the current gaps don't feed back into the answer
+    val body0 = bodyDp + currentReclaimDp.coerceIn(0f, VINYL_BODY_MAX_RECLAIM_DP)
+    val room0 = (heightDp - body0 - 16f).coerceAtLeast(0f)
+    val shown0 = minOf(room0, widthDp + 88f)
+    val slack0 = room0 - shown0
+    val move = desiredTop - (shown0 + 16f)
+    if (move <= 0f) return VinylBodyLayout(0f, 0f)
+    // slack and bottom padding first; tightening the gaps only for what is still missing. Each
+    // tightened dp moves the title down a dp too (the shown height or the slack grows by it), so the
+    // shift left over after tightening is whatever the shown height did not already provide.
+    val fromSlackAndPad = minOf(move, slack0 + VINYL_BODY_PAD_RECLAIM_DP)
+    val reclaim = minOf(move - fromSlackAndPad, VINYL_BODY_MAX_RECLAIM_DP).coerceAtLeast(0f)
+    val room = (heightDp - (body0 - reclaim) - 16f).coerceAtLeast(0f)
+    val shown = minOf(room, widthDp + 88f)
+    val slack = room - shown
+    val shift = minOf(move - (shown - shown0), slack + VINYL_BODY_PAD_RECLAIM_DP).coerceAtLeast(0f)
+    return VinylBodyLayout(shift, reclaim)
+}
+
 /** The spin, kept by Now playing so opening lyrics or the queue and coming back does not restart the turn. */
 class VinylSpinState {
     var spin by mutableStateOf(VinylSpin())

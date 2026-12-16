@@ -27,19 +27,24 @@ import com.volvasight.muvyn.ui.components.blurOf
 
 /**
  * One frame of a shared lyric picture/video, drawn with the same ink and watermark as the share card: the
- * vinyl across the top with the cover as its label, the picked lines big under it, the song's name and artist
- * centred along the bottom, MUVYN small at the top. The preview, the picture and the video all come through
- * here and [lyricShareLayout], so the disc is in every shape and every frame.
+ * player across the top the way the listener has it ([art] — the vinyl deck with its cover label and
+ * tonearm, the poster's hero, or the plain cover), the picked lines big under it, the song's name and
+ * artist centred along the bottom, MUVYN small at the top. The preview, the picture and the video all
+ * come through here and [lyricShareLayout], so the player looks the same in every shape and every frame.
  *
  * [atMs] is the song moment being shown (whole-song ms): words already sung are lit, the word being sung takes
  * the accent, the rest stay dim. Null lights everything, for the still picture. [shownLines] holds back later
  * lines of untimed lyrics, which arrive one after another in the video; their space is kept so nothing jumps.
+ * In a video the vinyl's label turns by [labelAngleDeg] and its needle walks with [armProgress] through
+ * the song; the poster and cover heroes push in slowly by [heroZoom]. A still picture keeps them at rest.
  */
 fun drawLyricFrame(
     context: Context, width: Int, height: Int, bg: LyricShareBackground,
     cover: Bitmap?, tint: Color?, accent: Color,
     title: String, artist: String, lines: List<ShareLine>,
     atMs: Long? = null, shownLines: Int = lines.size,
+    art: SharePlayerArt = SharePlayerArt.Vinyl,
+    labelAngleDeg: Float = 0f, armProgress: Float = 0f, heroZoom: Float = 1f,
 ): Bitmap {
     val w = width.toFloat(); val h = height.toFloat()
     val em = w / 20f
@@ -89,14 +94,18 @@ fun drawLyricFrame(
     }
     fun StaticLayout.drawAt(x: Float, y: Float) { c.save(); c.translate(x, y); draw(c); c.restore() }
 
-    // one layout for the preview, the picture and every video frame: watermark small at the top, the vinyl
-    // under it, the words big below the disc, the song's name and artist centred along the bottom
-    val place = lyricShareLayout(width, height, lines.size)
+    // one layout for the preview, the picture and every video frame: watermark small at the top, the
+    // player under it, the words big below it, the song's name and artist centred along the bottom
+    val place = lyricShareLayout(width, height, lines.size, art)
     val side = place.sideMargin
     val inner = place.lyricBand.width
-    // the disc first, so the watermark stays readable where the disc's edge passes behind it
-    drawShareVinyl(c, place, cover, tint, accent, em)
-    drawWatermark(c, font, em, side, place.watermark.top, ink)
+    // the player first, so the watermark stays readable where its edge passes behind it
+    when (art) {
+        SharePlayerArt.Vinyl -> drawShareVinyl(c, place, cover, tint, accent, em, labelAngleDeg, armProgress)
+        SharePlayerArt.Poster -> drawSharePoster(c, place, cover, tint, accent, heroZoom)
+        SharePlayerArt.Cover -> drawShareCover(c, place, cover, tint, accent, em, heroZoom)
+    }
+    drawWatermark(c, font, em, side, place.watermark.top, ink, shadow = art != SharePlayerArt.Cover)
 
     val name = layout(title, paint(place.titleEm, ink.text), place.footerText.width, 1)
     val who = layout(artist, paint(place.artistEm, ink.soft, 400), place.footerText.width, 1)
@@ -141,7 +150,7 @@ fun drawLyricFrame(
             var y = place.lyricBand.centerY - block / 2
             // a short accent tick over the words, when the block leaves room for it under the disc
             val tickY = y - .85f * em
-            if (tickY > place.vinyl.bottom + .25f * em) {
+            if (tickY > place.hero.bottom + .25f * em) {
                 val tick = if (bg == LyricShareBackground.ACCENT) ink.text else accent
                 c.drawRoundRect(
                     w / 2 - .85f * em, tickY, w / 2 + .85f * em, tickY + .17f * em, .085f * em, .085f * em,
@@ -163,13 +172,18 @@ fun drawLyricFrame(
 private val ShareLime = Color(0xFFC6FF3D)
 
 /**
- * The poster's vinyl, drawn the way Now playing's is: a black grooved disc with song bands, a diagonal sheen
- * and a lime hairline inside the rim, the cover as its label (47% of the diameter) under a lime ring, and the
- * spindle hole in the middle. With no cover to show, the label is the cover colour or the accent, deepened.
+ * The share's vinyl, drawn the way Now playing's is: a black grooved disc with song bands, a diagonal sheen
+ * and a lime hairline inside the rim, the cover as its label (54% of the diameter, turned by
+ * [labelAngleDeg] in a video) under a lime ring, the spindle hole in the middle, and the tonearm over
+ * it with its needle on the groove at [armProgress] through the song. With no cover to show, the label
+ * is the cover colour or the accent, deepened.
  */
-private fun drawShareVinyl(c: Canvas, place: LyricShareLayout, cover: Bitmap?, tint: Color?, accent: Color, em: Float) {
-    val cx = place.vinyl.centerX; val cy = place.vinyl.centerY; val r = place.vinyl.width / 2
-    val labelR = place.vinylLabel.width / 2
+private fun drawShareVinyl(
+    c: Canvas, place: LyricShareLayout, cover: Bitmap?, tint: Color?, accent: Color, em: Float,
+    labelAngleDeg: Float, armProgress: Float,
+) {
+    val cx = place.hero.centerX; val cy = place.hero.centerY; val r = place.hero.width / 2
+    val labelR = place.label.width / 2
     fun fill(color: Color) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.toArgb() }
     fun ring(color: Color, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = width; this.color = color.toArgb()
@@ -214,9 +228,10 @@ private fun drawShareVinyl(c: Canvas, place: LyricShareLayout, cover: Bitmap?, t
     // the rim and the lime hairline just inside it
     c.drawCircle(cx, cy, r * .994f, ring(Color.White.copy(alpha = .22f), r * .014f))
     c.drawCircle(cx, cy, r * .982f, ring(ShareLime.copy(alpha = .45f), maxOf(1f, r * .004f)))
-    // the cover as the label
+    // the cover as the label, turning with the record in a video
     c.save()
     c.clipPath(Path().apply { addCircle(cx, cy, labelR, Path.Direction.CW) })
+    c.rotate(labelAngleDeg, cx, cy)
     if (cover != null) {
         val side = minOf(cover.width, cover.height)
         val src = Rect((cover.width - side) / 2, (cover.height - side) / 2, (cover.width + side) / 2, (cover.height + side) / 2)
@@ -235,4 +250,150 @@ private fun drawShareVinyl(c: Canvas, place: LyricShareLayout, cover: Bitmap?, t
     c.drawCircle(cx, cy, r * .045f, fill(Color(0xFF0B0B0C)))
     c.drawCircle(cx, cy, r * .045f, ring(Color.White.copy(alpha = .28f), maxOf(1f, r * .004f)))
     c.drawCircle(cx, cy, r * .013f, fill(ShareLime))
+    drawShareTonearm(c, place, cx, cy, armProgress)
+}
+
+/**
+ * The tonearm over the share's disc, after the player's: a polished tube on a cylinder base at the
+ * layout's pivot, counterweight stub behind it, headshell along the groove tangent with its lime
+ * stripe, needle walking in as [armProgress] grows. Sizes follow the deck width, as in the player.
+ */
+private fun drawShareTonearm(c: Canvas, place: LyricShareLayout, cx: Float, cy: Float, armProgress: Float) {
+    val deckW = place.hero.width / 1.22f
+    val px = place.armPivotX; val py = place.armPivotY
+    val swing = Math.toRadians((90f + shareArmSwingDeg(armProgress)).toDouble())
+    val nx = px + (kotlin.math.cos(swing) * place.armLength).toFloat()
+    val ny = py + (kotlin.math.sin(swing) * place.armLength).toFloat()
+    fun fill(color: Color) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.toArgb() }
+    fun line(color: Color, x0: Float, y0: Float, x1: Float, y1: Float, width: Float) {
+        c.drawLine(x0, y0, x1, y1, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color.toArgb(); strokeWidth = width; strokeCap = Paint.Cap.ROUND
+        })
+    }
+    // the arm's shadow on the record, then the counterweight stub behind the base
+    val dx = (nx - px) / place.armLength; val dy = (ny - py) / place.armLength
+    line(Color.Black.copy(alpha = .35f), px + deckW * .006f, py + deckW * .010f, nx + deckW * .006f, ny + deckW * .010f, deckW * .016f)
+    val stubX = px - dx * deckW * .085f; val stubY = py - dy * deckW * .085f
+    line(Color(0xFF3A3F47), px, py, stubX, stubY, deckW * .026f)
+    c.drawCircle(stubX, stubY, deckW * .030f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(
+            stubX - deckW * .012f, stubY - deckW * .012f, deckW * .048f,
+            intArrayOf(Color(0xFF7D848F).toArgb(), Color(0xFF2B2F36).toArgb(), Color(0xFF101216).toArgb()),
+            null, Shader.TileMode.CLAMP,
+        )
+    })
+    // the tube: dark underside, mid metal, a bright line along its top
+    line(Color(0xFF20232A), px, py + deckW * .004f, nx, ny + deckW * .004f, deckW * .015f)
+    c.drawLine(px, py, nx, ny, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(
+            px, py, nx, ny,
+            intArrayOf(Color(0xFFD7DBE2).toArgb(), Color(0xFF9AA1AD).toArgb(), Color(0xFF6B727E).toArgb()),
+            null, Shader.TileMode.CLAMP,
+        )
+        strokeWidth = deckW * .0125f; strokeCap = Paint.Cap.ROUND
+    })
+    line(Color.White.copy(alpha = .75f), px, py - deckW * .004f, nx, ny - deckW * .004f, maxOf(1f, deckW * .003f))
+    // headshell along the groove tangent, lime stripe at its end, stylus point under it
+    val tangent = Math.toDegrees(kotlin.math.atan2((ny - cy).toDouble(), (nx - cx).toDouble())).toFloat() + 90f
+    c.save()
+    c.rotate(tangent, nx, ny)
+    val shell = RectF(nx - deckW * .056f, ny - deckW * .017f, nx + deckW * .052f, ny + deckW * .017f)
+    c.drawRoundRect(shell, deckW * .010f, deckW * .010f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(
+            nx, shell.top, nx, shell.bottom,
+            intArrayOf(Color(0xFF3C414B).toArgb(), Color(0xFF17191E).toArgb(), Color(0xFF0B0C0F).toArgb()),
+            null, Shader.TileMode.CLAMP,
+        )
+    })
+    c.drawRoundRect(
+        RectF(nx + deckW * .032f, shell.top, nx + deckW * .042f, shell.bottom),
+        deckW * .004f, deckW * .004f, fill(ShareLime.copy(alpha = .9f)),
+    )
+    c.restore()
+    c.drawCircle(nx, ny, deckW * .008f, fill(Color(0xFF101216)))
+    c.drawCircle(nx, ny, deckW * .003f, fill(Color.White))
+    // the base: a machined cylinder with its lime index dot
+    c.drawCircle(px + deckW * .005f, py + deckW * .010f, deckW * .052f, fill(Color.Black.copy(alpha = .45f)))
+    c.drawCircle(px, py, deckW * .050f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(
+            px - deckW * .020f, py - deckW * .024f, deckW * .09f,
+            intArrayOf(Color(0xFF565D68).toArgb(), Color(0xFF23262C).toArgb(), Color(0xFF0C0D10).toArgb()),
+            null, Shader.TileMode.CLAMP,
+        )
+    })
+    c.drawCircle(px, py, deckW * .032f, fill(Color(0xFF17191E)))
+    c.drawCircle(px, py, deckW * .014f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(
+            px - deckW * .007f, py - deckW * .007f, deckW * .026f,
+            intArrayOf(Color(0xFF8B929D).toArgb(), Color(0xFF2B2F36).toArgb()), null, Shader.TileMode.CLAMP,
+        )
+    })
+    c.drawCircle(px + deckW * .036f, py - deckW * .036f, deckW * .0055f, fill(ShareLime))
+}
+
+/** The cover filling [dst] centre-cropped, pushed in by [zoom]; no cover: the tint or accent, deepened. */
+private fun drawCoverFill(c: Canvas, dst: RectF, cover: Bitmap?, tint: Color?, accent: Color, zoom: Float) {
+    if (cover == null) {
+        val base = tint ?: accent
+        c.drawRect(dst, Paint().apply {
+            shader = LinearGradient(dst.centerX(), dst.top, dst.centerX(), dst.bottom, base.toArgb(), lerp(base, Color.Black, .45f).toArgb(), Shader.TileMode.CLAMP)
+        })
+        return
+    }
+    // the middle of the cover, cropped to the box's shape and tightened by the zoom
+    val boxRatio = dst.width() / dst.height().coerceAtLeast(1f)
+    var srcW = cover.width.toFloat(); var srcH = cover.height.toFloat()
+    if (srcW / srcH > boxRatio) srcW = srcH * boxRatio else srcH = srcW / boxRatio
+    srcW /= zoom.coerceAtLeast(1f); srcH /= zoom.coerceAtLeast(1f)
+    val left = (cover.width - srcW) / 2; val top = (cover.height - srcH) / 2
+    c.drawBitmap(
+        cover,
+        Rect(left.toInt(), top.toInt(), (left + srcW).toInt(), (top + srcH).toInt()),
+        dst, Paint(Paint.FILTER_BITMAP_FLAG),
+    )
+}
+
+/**
+ * The poster's hero in the share, after the player's: the artwork full width from the top, its lower
+ * edge curved (left side ending higher, right sweeping up), shaded at the top for the watermark and
+ * at the bottom into the page. In a video it pushes in slowly by [heroZoom].
+ */
+private fun drawSharePoster(c: Canvas, place: LyricShareLayout, cover: Bitmap?, tint: Color?, accent: Color, heroZoom: Float) {
+    val hero = place.hero
+    val w = hero.width
+    val edge = hero.bottom - .045f * w
+    c.save()
+    c.clipPath(Path().apply {
+        moveTo(0f, 0f)
+        lineTo(0f, edge)
+        quadTo(w / 2, edge, w, edge - .087f * w)
+        lineTo(w, 0f)
+        close()
+    })
+    drawCoverFill(c, RectF(hero.left, hero.top, hero.right, hero.bottom), cover, tint, accent, heroZoom)
+    c.drawRect(hero.left, hero.top, hero.right, hero.top + .30f * hero.height, Paint().apply {
+        shader = LinearGradient(0f, hero.top, 0f, hero.top + .30f * hero.height, Color.Black.copy(alpha = .55f).toArgb(), Color.Transparent.toArgb(), Shader.TileMode.CLAMP)
+    })
+    c.drawRect(hero.left, hero.bottom - .28f * hero.height, hero.right, hero.bottom, Paint().apply {
+        shader = LinearGradient(0f, hero.bottom - .28f * hero.height, 0f, hero.bottom, Color.Transparent.toArgb(), Color.Black.copy(alpha = .45f).toArgb(), Shader.TileMode.CLAMP)
+    })
+    c.restore()
+}
+
+/** The plain cover in the share: square, rounded, soft shadow, pushing in slowly by [heroZoom] in a video. */
+private fun drawShareCover(c: Canvas, place: LyricShareLayout, cover: Bitmap?, tint: Color?, accent: Color, em: Float, heroZoom: Float) {
+    val hero = place.hero
+    val dst = RectF(hero.left, hero.top, hero.right, hero.bottom)
+    val radius = .045f * hero.width
+    c.drawRoundRect(dst, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.Black.copy(alpha = .35f).toArgb()
+        setShadowLayer(.8f * em, 0f, .5f * em, android.graphics.Color.argb(110, 0, 0, 0))
+    })
+    c.save()
+    c.clipPath(Path().apply { addRoundRect(dst, radius, radius, Path.Direction.CW) })
+    drawCoverFill(c, dst, cover, tint, accent, heroZoom)
+    c.restore()
+    c.drawRoundRect(dst, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = maxOf(1f, .03f * em); color = Color.White.copy(alpha = .18f).toArgb()
+    })
 }

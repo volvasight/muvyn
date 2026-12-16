@@ -127,14 +127,22 @@ fun drawCard(
 private fun TextPaint.setWeight(w: Int) { if (android.os.Build.VERSION.SDK_INT >= 26) fontVariationSettings = "'wght' $w" }
 
 /** The watermark at ([side], [top]): three bars, then the name. Returns its bottom. */
-internal fun drawWatermark(c: Canvas, font: Typeface?, em: Float, side: Float, top: Float, ink: CardInk): Float {
+internal fun drawWatermark(c: Canvas, font: Typeface?, em: Float, side: Float, top: Float, ink: CardInk, shadow: Boolean = false): Float {
+    // over a cover or the disc the ink alone may not read, so the lyric share asks for a soft shadow
+    // opposite the ink: dark under white, light under dark
+    val shade = if (ink.text.red + ink.text.green + ink.text.blue > 1.5f)
+        android.graphics.Color.argb(120, 0, 0, 0) else android.graphics.Color.argb(90, 255, 255, 255)
     val wm = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = font; textSize = .78f * em; color = ink.text.copy(alpha = ink.text.alpha * .88f).toArgb(); setWeight(700); letterSpacing = -.01f
+        if (shadow) setShadowLayer(.14f * em, 0f, .05f * em, shade)
     }
     val wmEm = .78f * em
     val fm = wm.fontMetrics
     val mid = top + (fm.descent - fm.ascent) / 2
-    val bars = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink.bars.copy(alpha = .88f).toArgb() }
+    val bars = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ink.bars.copy(alpha = .88f).toArgb()
+        if (shadow) setShadowLayer(.14f * em, 0f, .05f * em, shade)
+    }
     listOf(.55f, 1f, .7f).forEachIndexed { i, k ->
         val x = side + i * .34f * wmEm
         c.drawRoundRect(x, mid + .45f * wmEm - .9f * wmEm * k, x + .2f * wmEm, mid + .45f * wmEm, .1f * wmEm, .1f * wmEm, bars)
