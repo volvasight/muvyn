@@ -9,7 +9,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
-import android.text.Layout
+import android.graphics.text.LineBreaker
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.StaticLayout
@@ -81,7 +81,7 @@ fun drawLyricFrame(
         return StaticLayout.Builder.obtain(text, 0, text.length, p, widthPx.toInt().coerceAtLeast(1))
             .setMaxLines(maxLines).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false)
             .setLineSpacing(1.16f * p.textSize - natural, 1f)
-            .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED).build()
+            .setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED).build()
     }
     fun StaticLayout.drawAt(x: Float, y: Float) { c.save(); c.translate(x, y); draw(c); c.restore() }
 

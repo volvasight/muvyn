@@ -48,6 +48,7 @@ abstract class PlaylistDao {
     @Query("UPDATE playlists SET logoTint = :tint WHERE id = :id") abstract suspend fun setLogoTint(id: Long, tint: Boolean)
     @Query("SELECT nameLogo FROM playlists WHERE id = :id") abstract suspend fun nameLogoOf(id: Long): String?
     @Query("DELETE FROM playlists WHERE id = :id") abstract suspend fun delete(id: Long)
+    @Query("SELECT COUNT(*) FROM playlist_songs WHERE playlistId = :id") abstract suspend fun songCount(id: Long): Int
 
     @Query(
         "INSERT OR IGNORE INTO playlist_songs (playlistId, songId, position, addedAt) " +

@@ -217,7 +217,12 @@ class PlaylistImport(
                 while (recent.size > 5) recent.removeLast()
             }
         } finally {
-            if (added == 0 || gen == discardGeneration) withContext(NonCancellable) { playlists.delete(playlistId) }
+            // Closing keeps the songs found so far. [added] can lag a song already committed to the
+            // database when cancellation lands between addSong and added++, so an apparently empty
+            // import is only thrown away when the playlist really is empty.
+            withContext(NonCancellable) {
+                if (gen == discardGeneration || (added == 0 && playlists.songCount(playlistId) == 0)) playlists.delete(playlistId)
+            }
             if (importing == playlistId) importing = null
         }
         setState(gen, if (added == 0) ImportState.Failed("None of the songs were found. Check you're online, then try again.")
