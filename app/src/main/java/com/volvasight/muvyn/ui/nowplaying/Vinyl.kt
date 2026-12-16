@@ -1,7 +1,7 @@
-// The vinyl deck's geometry — disc diameter and centre, cover-label share, tonearm pivot, arm
-// length and angles, and the label's turn rate — follows Sonora's vinyl layout
-// (https://github.com/kenzojulian111/Sanora-Music-Player, GPL-3.0), see licenses/Sonora-NOTICE.txt.
-// The rendering below is MUVYN's own.
+// The vinyl deck's size — disc diameter, cover-label share and the label's turn rate — follows
+// Sonora's vinyl layout (https://github.com/kenzojulian111/Sanora-Music-Player, GPL-3.0), see
+// licenses/Sonora-NOTICE.txt. MUVYN mirrors the deck to the right and shortens the tonearm, with
+// the pivot moved in so the needle keeps the same grooves. The rendering below is MUVYN's own.
 package com.volvasight.muvyn.ui.nowplaying
 
 import android.util.LruCache
@@ -56,13 +56,17 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * MUVYN's vinyl, sized like Sonora's deck (see the notice at the top of this file): the record lives
- * in a deck across the top of Now playing, 1.22 screen-widths across with its centre at 17% of the
- * width, so its left side runs off the screen. The cover is the label — 54% of the disc across — and
- * turns at 15 degrees a second while the disc itself, a cached bitmap texture of sweep-lit grooves,
- * stands still. The tonearm pivots at 90% across and 13% down the deck, 71% of the deck tall: it
- * lifts and swings to its rest angle when the song changes or playback pauses, settles onto the
- * groove to play, and walks 6 degrees further across the record over the song.
+ * MUVYN's vinyl, sized like Sonora's deck (see the notice at the top of this file) but mirrored to
+ * the right: the record lives in a deck across the top of Now playing, 1.22 screen-widths across
+ * with its centre at 83% of the width, so its right side runs off the screen and its left rim sits
+ * near 22%. The cover is the label — 54% of the disc across — and turns at 15 degrees a second
+ * while the disc itself, a cached bitmap texture of sweep-lit grooves, stands still. The tonearm
+ * is shorter than Sonora's: it pivots at 15% across and 13% down the deck — up in the corner
+ * where the old long arm's base sat — 56% of the deck long (was 71%), the swing shallower so the
+ * needle still rides the same grooves — outer at rest, walking in over the song, never onto the
+ * label. It lifts and swings to its rest angle when the song changes or playback pauses, settles
+ * onto the groove to play, and walks 7.7 degrees
+ * further across the record over the song.
  *
  * Everything is drawn here — no borrowed artwork — over the page's one full-screen background and
  * behind the header and every control, whose sizes and places are exactly the cover layout's.
@@ -96,16 +100,18 @@ fun vinylGeometry(width: Float, height: Float): VinylGeometry {
     val diameter = minOf(.997f * deck, (if (wide) 1.02f else 1.22f) * pane)
     return VinylGeometry(
         deckHeight = deck,
-        // centre at 17% across the pane and half the deck down: left side off screen, right rim
-        // near 78% of the width upright
-        center = VinylPoint((if (wide) .245f else .17f) * pane, deck / 2),
+        // centre at 83% across the pane and half the deck down: right side off screen, left rim
+        // near 22% of the width upright (the mirror of the old left-hand deck)
+        center = VinylPoint((if (wide) .755f else .83f) * pane, deck / 2),
         radius = diameter / 2,
         // the cover label is 54% of the disc across
         labelRadius = .27f * diameter,
-        pivot = VinylPoint((if (wide) .925f else .90f) * pane, .13f * deck),
-        armLength = .71f * deck,
-        armRest = if (wide) 29f else VINYL_ARM_REST,
-        armPlay = if (wide) 35f else VINYL_ARM_PLAY,
+        // the short arm's pivot, up in the left corner at the old long arm's height (13% down
+        // the deck); the shallower swing below keeps a 56%-of-deck arm on the same grooves
+        pivot = VinylPoint((if (wide) .14f else .15f) * pane, .13f * deck),
+        armLength = (if (wide) .547f else .56f) * deck,
+        armRest = if (wide) VINYL_ARM_REST_WIDE else VINYL_ARM_REST,
+        armPlay = if (wide) VINYL_ARM_PLAY_WIDE else VINYL_ARM_PLAY,
     )
 }
 
@@ -113,22 +119,26 @@ fun vinylGeometry(width: Float, height: Float): VinylGeometry {
 fun vinylProgress(positionMs: Long, durationMs: Long): Float =
     if (durationMs <= 0) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
 
-/** The tonearm's swing from rest, degrees: 19 at rest, 25 settled on the groove, 6 more across the song. */
-const val VINYL_ARM_REST = 19f
-const val VINYL_ARM_PLAY = 25f
-const val VINYL_ARM_WALK = 6f
+/** The tonearm's swing from straight down toward the record, degrees: 11.5 at rest on the outer groove, 19 settled to play, 7.7 more across the song. */
+const val VINYL_ARM_REST = 11.5f
+const val VINYL_ARM_PLAY = 19f
+const val VINYL_ARM_WALK = 7.7f
+
+/** Sideways the deck is shorter against its pane, so the same short arm swings further: 25 at rest, 33.5 to play. */
+const val VINYL_ARM_REST_WIDE = 25f
+const val VINYL_ARM_PLAY_WIDE = 33.5f
 
 /** The arm's swing while playing at [progress], needle down: settled, then walking in over the song. */
 fun vinylArmAngle(progress: Float, geometry: VinylGeometry): Float =
     geometry.armPlay + VINYL_ARM_WALK * progress.coerceIn(0f, 1f)
 
 /**
- * Where the needle touches for an arm swung [swingDeg] from rest: one arm's length from the pivot,
- * pointing down and to the left across the record. At rest it sits on the outer groove; playing, it
- * walks in toward the label as the swing grows.
+ * Where the needle touches for an arm swung [swingDeg] from straight down: one arm's length from
+ * the pivot, pointing down and to the right across the record. At rest it sits on the outer
+ * groove; playing, it walks in toward the label as the swing grows.
  */
 fun vinylNeedle(swingDeg: Float, geometry: VinylGeometry): VinylPoint {
-    val a = Math.toRadians((90f + swingDeg).toDouble())
+    val a = Math.toRadians((90f - swingDeg).toDouble())
     return VinylPoint(
         geometry.pivot.x + (cos(a) * geometry.armLength).toFloat(),
         geometry.pivot.y + (sin(a) * geometry.armLength).toFloat(),
@@ -362,8 +372,8 @@ fun VinylArt(
     // playing, lifted a touch back when paused; a new song lifts, swings home and settles again
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >
         androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-    val armRest = if (wide) 29f else VINYL_ARM_REST
-    val armPlay = if (wide) 35f else VINYL_ARM_PLAY
+    val armRest = if (wide) VINYL_ARM_REST_WIDE else VINYL_ARM_REST
+    val armPlay = if (wide) VINYL_ARM_PLAY_WIDE else VINYL_ARM_PLAY
     val arm = remember { Animatable(armRest) }
     val lift = remember { Animatable(1f) }
     var played by remember { mutableStateOf(false) }
@@ -495,28 +505,30 @@ fun VinylArt(
                 Color.White.copy(alpha = .75f),
                 style = Stroke(width = maxOf(1f, w * .003f), cap = StrokeCap.Round),
             )
-            // headshell: black shell along the groove tangent, gradient top, finger lift, screws, lime stripe
-            val tangent = Math.toDegrees(atan2((needle.y - c.y).toDouble(), (needle.x - c.x).toDouble())).toFloat() + 90f
+            // headshell: black shell along the groove tangent, mirrored with the deck so its lime
+            // stripe stays at the end away from the tube; gradient, finger lift and screws flip
+            // across the shell with it
+            val tangent = Math.toDegrees(atan2((needle.y - c.y).toDouble(), (needle.x - c.x).toDouble())).toFloat() - 90f
             rotate(degrees = tangent, pivot = needle) {
                 drawRoundRect(
                     Color.Black.copy(alpha = .40f),
-                    topLeft = needle + Offset(-w * .052f, -w * .011f), size = Size(w * .108f, w * .034f),
+                    topLeft = needle + Offset(-w * .052f, -w * .023f), size = Size(w * .108f, w * .034f),
                     cornerRadius = CornerRadius(w * .010f, w * .010f),
                 )
                 drawRoundRect(
-                    Brush.linearGradient(listOf(Color(0xFF3C414B), Color(0xFF17191E), Color(0xFF0B0C0F)), start = needle + Offset(0f, -w * .018f), end = needle + Offset(0f, w * .018f)),
+                    Brush.linearGradient(listOf(Color(0xFF3C414B), Color(0xFF17191E), Color(0xFF0B0C0F)), start = needle + Offset(0f, w * .018f), end = needle + Offset(0f, -w * .018f)),
                     topLeft = needle + Offset(-w * .056f, -w * .017f), size = Size(w * .108f, w * .034f),
                     cornerRadius = CornerRadius(w * .010f, w * .010f),
                 )
                 drawRoundRect(
                     Color.White.copy(alpha = .20f),
-                    topLeft = needle + Offset(-w * .056f, -w * .017f), size = Size(w * .108f, w * .009f),
+                    topLeft = needle + Offset(-w * .056f, w * .008f), size = Size(w * .108f, w * .009f),
                     cornerRadius = CornerRadius(w * .007f, w * .007f),
                 )
-                drawLine(Color(0xFF9AA1AD), needle + Offset(w * .026f, -w * .017f), needle + Offset(w * .046f, -w * .034f), strokeWidth = maxOf(1.5f, w * .004f), cap = StrokeCap.Round)
+                drawLine(Color(0xFF9AA1AD), needle + Offset(w * .026f, w * .017f), needle + Offset(w * .046f, w * .034f), strokeWidth = maxOf(1.5f, w * .004f), cap = StrokeCap.Round)
                 for (sx in listOf(-w * .036f, -w * .016f)) {
                     drawCircle(Color(0xFF565D68), w * .0045f, needle + Offset(sx, 0f))
-                    drawCircle(Color.White.copy(alpha = .5f), w * .0018f, needle + Offset(sx - w * .0015f, -w * .0015f))
+                    drawCircle(Color.White.copy(alpha = .5f), w * .0018f, needle + Offset(sx - w * .0015f, w * .0015f))
                 }
                 drawRoundRect(
                     Lime.copy(alpha = .9f),
@@ -544,7 +556,7 @@ fun VinylArt(
                 Brush.radialGradient(listOf(Color(0xFF8B929D), Color(0xFF2B2F36)), center = pivot - Offset(w * .007f, w * .007f), radius = w * .026f),
                 w * .014f, pivot,
             )
-            drawCircle(Lime, w * .0055f, pivot + Offset(w * .036f, -w * .036f))
+            drawCircle(Lime, w * .0055f, pivot + Offset(-w * .036f, -w * .036f))
         }
     }
 }

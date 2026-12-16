@@ -129,8 +129,8 @@ fun shareLabelAngleDeg(elapsedMs: Long): Float = (elapsedMs.coerceAtLeast(0) * 1
 fun shareHeroZoom(elapsedMs: Long, durationMs: Long): Float =
     1f + .07f * (elapsedMs.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
 
-/** The tonearm's swing in a share at [progress] through the song: settled at 25 degrees, walking 6 more. */
-fun shareArmSwingDeg(progress: Float): Float = 25f + 6f * progress.coerceIn(0f, 1f)
+/** The tonearm's swing in a share at [progress] through the song: settled at 19 degrees, walking 7.7 more, as in the player. */
+fun shareArmSwingDeg(progress: Float): Float = 19f + 7.7f * progress.coerceIn(0f, 1f)
 
 /**
  * Where everything sits in one shared lyric picture/video frame, in pixels: the watermark small at the
@@ -178,20 +178,22 @@ fun lyricShareLayout(width: Int, height: Int, lineCount: Int, art: SharePlayerAr
     var armLength = 0f
     val hero = when (art) {
         SharePlayerArt.Vinyl -> {
-            // the player's deck scaled as one piece — disc 1.22 deck-widths, label 54% of it, tonearm
-            // pivoting .73 deck-widths right and .474 above the centre, .909 long — sized so the whole
-            // composition fits the frame's width and the disc ends by 52% of its height, leaving the
-            // words their band below; the composition (disc left to arm base right) is centred
-            val deckW = minOf(.705f * w, (.52f * h - topMargin) / 1.25f).coerceAtLeast(1f)
+            // the player's deck scaled as one piece, mirrored right like the player — disc 1.22
+            // deck-widths, label 54% of it, the short tonearm pivoting .68 deck-widths left and
+            // .474 above the centre (up in the corner, as in the player), .717 long — sized so
+            // the whole composition fits the frame's
+            // width and the disc ends by 52% of its height, leaving the words their band below;
+            // the composition (arm base left to disc right) is centred
+            val deckW = minOf(.705f * w, (.52f * h - topMargin) / 1.27f).coerceAtLeast(1f)
             val disc = 1.22f * deckW
-            val centerX = w / 2 - .085f * deckW
-            val centerY = topMargin + .64f * deckW
+            val centerX = w / 2 + .085f * deckW
+            val centerY = topMargin + .66f * deckW
             val discRect = ShareRect(centerX - disc / 2, centerY - disc / 2, centerX + disc / 2, centerY + disc / 2)
             val labelSide = .54f * disc
             label = ShareRect(centerX - labelSide / 2, centerY - labelSide / 2, centerX + labelSide / 2, centerY + labelSide / 2)
-            pivotX = centerX + .73f * deckW
+            pivotX = centerX - .68f * deckW
             pivotY = centerY - .474f * deckW
-            armLength = .909f * deckW
+            armLength = .717f * deckW
             discRect
         }
         SharePlayerArt.Poster -> {

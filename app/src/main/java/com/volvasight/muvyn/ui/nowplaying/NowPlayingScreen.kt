@@ -304,8 +304,8 @@ fun NowPlayingContent(
                 val poster = art == com.volvasight.muvyn.data.NowPlayingArt.Poster
                 // the vinyl block (title down to the tools row) sits lower than the cover layout puts it,
                 // clear of the record's bottom edge, using the empty space under the tools row; the deck
-                // and the layout switch keep their size and place, so the switch's area is figured from
-                // the un-tightened body even when a short screen tightens the block's inner gaps
+                // keeps its size and place, so its area is figured from the un-tightened body even when
+                // a short screen tightens the block's inner gaps
                 val vinyl = art == com.volvasight.muvyn.data.NowPlayingArt.Vinyl
                 // kept outside snapshot state: it must stay paired with the body measure it was figured
                 // from, and writing it must not itself recompose (the body re-measure does that)
@@ -331,10 +331,20 @@ fun NowPlayingContent(
                 }
                 BigCover(
                     state, onClose, sleep, sleepLeft, onSleep, speedLabel, onSpeed, side, hero,
-                    art, onArt,
+                    art,
                     videoPlayer = if (heroVideo) videoPlayer else null,
                     videoAvailable = showVideo && art != com.volvasight.muvyn.data.NowPlayingArt.Vinyl,
                     videoMode = videoMode, onVideoMode = { videoMode = !videoMode },
+                )
+                // the one layout switch, bottom-left in every layout, anchored to the cover height
+                // the title row is placed from (shown) rather than the artwork box — the poster's
+                // hero runs taller than that, and anchoring there would land it on the title row
+                LayoutSwitch(
+                    art, onArt,
+                    Modifier.align(Alignment.TopStart).offset(
+                        x = LAYOUT_SWITCH_START_DP.dp,
+                        y = (shown - (LAYOUT_SWITCH_BOTTOM_DP + LAYOUT_SWITCH_SIZE_DP).dp).coerceAtLeast(0.dp),
+                    ),
                 )
                 Column(
                     Modifier.fillMaxWidth().offset(y = shown + 16.dp + bodyLayout.shiftDp.dp).onSizeChanged { body = with(density) { it.height.toDp() } }
@@ -375,7 +385,7 @@ private fun pale(c: Color, keep: Float, value: Float): Color {
 private fun BigCover(
     state: PlayerUiState, onClose: () -> Unit, sleep: SleepState, sleepLeft: () -> Long?, onSleep: () -> Unit, speedLabel: String?, onSpeed: () -> Unit,
     side: androidx.compose.ui.unit.Dp, shown: androidx.compose.ui.unit.Dp,
-    art: com.volvasight.muvyn.data.NowPlayingArt, onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit,
+    art: com.volvasight.muvyn.data.NowPlayingArt,
     videoPlayer: androidx.media3.exoplayer.ExoPlayer? = null,
     videoAvailable: Boolean = false, videoMode: Boolean = true, onVideoMode: () -> Unit = {},
 ) {
@@ -391,7 +401,7 @@ private fun BigCover(
     ) {
         if (art == com.volvasight.muvyn.data.NowPlayingArt.Vinyl) {
             // nothing here: the record is already drawn full-screen behind this area (see above), over the
-            // one background; the header, the switch below and every control keep their places over it
+            // one background; the header and every control keep their places over it
         } else if (art == com.volvasight.muvyn.data.NowPlayingArt.Poster) {
             // the poster hero, after Sonora: artwork (or the sharp video) filling the hero, its lower
             // edge curved, over the page's one background; the big sung line sits under it in the body
@@ -460,37 +470,41 @@ private fun BigCover(
                 }
             }
         }
-        // cover, vinyl or poster: a small round switch over the art, clear of every control below, so
-        // swapping never moves anything else on the page. Cover and Vinyl keep it in the artwork box's
-        // bottom-right corner; Poster's hero can run past where the title row starts, so there that
-        // corner lands on the title row's ⋯ under the Video pill — Poster puts the switch top-right
-        // under the header instead, below the speed/sleep pills when they show (see PosterVideo.kt)
-        val nextArt = when (art) {
-            com.volvasight.muvyn.data.NowPlayingArt.Cover -> com.volvasight.muvyn.data.NowPlayingArt.Vinyl
-            com.volvasight.muvyn.data.NowPlayingArt.Vinyl -> com.volvasight.muvyn.data.NowPlayingArt.Poster
-            com.volvasight.muvyn.data.NowPlayingArt.Poster -> com.volvasight.muvyn.data.NowPlayingArt.Cover
-        }
-        val poster = art == com.volvasight.muvyn.data.NowPlayingArt.Poster
-        Box(
-            Modifier.then(
-                if (poster) Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(end = LAYOUT_SWITCH_END_DP.dp, top = (if (sleep != SleepState.Off || speedLabel != null) POSTER_LAYOUT_SWITCH_TOP_WITH_PILLS_DP else POSTER_LAYOUT_SWITCH_TOP_DP).dp)
-                else Modifier.align(Alignment.BottomEnd).padding(end = LAYOUT_SWITCH_END_DP.dp, bottom = LAYOUT_SWITCH_BOTTOM_DP.dp),
-            ).size(LAYOUT_SWITCH_SIZE_DP.dp).clip(CircleShape)
-                .clickable(role = Role.Button, onClickLabel = "Show the ${nextArt.name.lowercase()} layout") { onArt(nextArt) }
-                .semantics { contentDescription = nextArt.name; selected = art != com.volvasight.muvyn.data.NowPlayingArt.Cover },
-            Alignment.Center,
-        ) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = .38f)), Alignment.Center) {
-                Icon(
-                    when (nextArt) {
-                        com.volvasight.muvyn.data.NowPlayingArt.Cover -> Icons.Picture
-                        com.volvasight.muvyn.data.NowPlayingArt.Vinyl -> Icons.Vinyl
-                        com.volvasight.muvyn.data.NowPlayingArt.Poster -> Icons.Poster
-                    },
-                    null, Modifier.size(22.dp), tint = Color.White,
-                )
-            }
+    }
+}
+
+/**
+ * Cover, vinyl or poster: a small round switch over the art, in the one bottom-left place every
+ * layout shares (see [layoutSwitchBoundsDp]), clear of the title row and its ⋯, the Video pill
+ * and the lyric preview, so swapping never moves anything else on the page and the finger always
+ * finds it in the same spot. The caller places it; its size never changes.
+ */
+@Composable
+private fun LayoutSwitch(
+    art: com.volvasight.muvyn.data.NowPlayingArt,
+    onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val nextArt = when (art) {
+        com.volvasight.muvyn.data.NowPlayingArt.Cover -> com.volvasight.muvyn.data.NowPlayingArt.Vinyl
+        com.volvasight.muvyn.data.NowPlayingArt.Vinyl -> com.volvasight.muvyn.data.NowPlayingArt.Poster
+        com.volvasight.muvyn.data.NowPlayingArt.Poster -> com.volvasight.muvyn.data.NowPlayingArt.Cover
+    }
+    Box(
+        modifier.size(LAYOUT_SWITCH_SIZE_DP.dp).clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = "Show the ${nextArt.name.lowercase()} layout") { onArt(nextArt) }
+            .semantics { contentDescription = nextArt.name; selected = art != com.volvasight.muvyn.data.NowPlayingArt.Cover },
+        Alignment.Center,
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = .38f)), Alignment.Center) {
+            Icon(
+                when (nextArt) {
+                    com.volvasight.muvyn.data.NowPlayingArt.Cover -> Icons.Picture
+                    com.volvasight.muvyn.data.NowPlayingArt.Vinyl -> Icons.Vinyl
+                    com.volvasight.muvyn.data.NowPlayingArt.Poster -> Icons.Poster
+                },
+                null, Modifier.size(22.dp), tint = Color.White,
+            )
         }
     }
 }

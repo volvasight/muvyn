@@ -261,7 +261,7 @@ internal fun drawShareVinyl(
 private fun drawShareTonearm(c: Canvas, place: LyricShareLayout, cx: Float, cy: Float, armProgress: Float) {
     val deckW = place.hero.width / 1.22f
     val px = place.armPivotX; val py = place.armPivotY
-    val swing = Math.toRadians((90f + shareArmSwingDeg(armProgress)).toDouble())
+    val swing = Math.toRadians((90f - shareArmSwingDeg(armProgress)).toDouble())
     val nx = px + (kotlin.math.cos(swing) * place.armLength).toFloat()
     val ny = py + (kotlin.math.sin(swing) * place.armLength).toFloat()
     fun fill(color: Color) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.toArgb() }
@@ -293,8 +293,9 @@ private fun drawShareTonearm(c: Canvas, place: LyricShareLayout, cx: Float, cy: 
         strokeWidth = deckW * .0125f; strokeCap = Paint.Cap.ROUND
     })
     line(Color.White.copy(alpha = .75f), px, py - deckW * .004f, nx, ny - deckW * .004f, maxOf(1f, deckW * .003f))
-    // headshell along the groove tangent, lime stripe at its end, stylus point under it
-    val tangent = Math.toDegrees(kotlin.math.atan2((ny - cy).toDouble(), (nx - cx).toDouble())).toFloat() + 90f
+    // headshell along the groove tangent, mirrored with the deck so the lime stripe stays at
+    // the end away from the tube, stylus point under it
+    val tangent = Math.toDegrees(kotlin.math.atan2((ny - cy).toDouble(), (nx - cx).toDouble())).toFloat() - 90f
     c.save()
     c.rotate(tangent, nx, ny)
     val shell = RectF(nx - deckW * .056f, ny - deckW * .017f, nx + deckW * .052f, ny + deckW * .017f)
@@ -328,7 +329,7 @@ private fun drawShareTonearm(c: Canvas, place: LyricShareLayout, cx: Float, cy: 
             intArrayOf(Color(0xFF8B929D).toArgb(), Color(0xFF2B2F36).toArgb()), null, Shader.TileMode.CLAMP,
         )
     })
-    c.drawCircle(px + deckW * .036f, py - deckW * .036f, deckW * .0055f, fill(ShareLime))
+    c.drawCircle(px - deckW * .036f, py - deckW * .036f, deckW * .0055f, fill(ShareLime))
 }
 
 /** The cover filling [dst] centre-cropped, pushed in by [zoom]; no cover: the tint or accent, deepened. */

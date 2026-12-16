@@ -9,37 +9,44 @@ class VinylTest {
     // a phone's full screen: 411 dp wide, 891 dp tall
     private val geo = vinylGeometry(411f, 891f)
 
-    @Test fun theDeckIsSizedLikeSonoras() {
-        // the deck across the top, the disc 1.22 widths across with its centre at 17%
+    @Test fun theDeckIsSizedLikeSonorasButMirroredRightWithAShorterArm() {
+        // the deck across the top, the disc 1.22 widths across with its centre at 83% — the
+        // mirror of the old left-hand deck, same size, same height
         assertEquals(1.28f * 411f, geo.deckHeight, .01f)
         assertEquals(1.22f * 411f, geo.radius * 2, .01f)
-        assertEquals(.17f * 411f, geo.center.x, .01f)
+        assertEquals(.83f * 411f, geo.center.x, .01f)
         assertEquals(geo.deckHeight / 2, geo.center.y, .01f)
-        // left side off screen, right rim near 78% of the width, bottom near 59% of the height
-        assertTrue(geo.center.x - geo.radius < 0f)
-        assertTrue(geo.center.x + geo.radius in 411f * .76f..411f * .80f)
+        // right side off screen, left rim near 22% of the width, bottom near 59% of the height
+        assertTrue(geo.center.x + geo.radius > 411f)
+        assertTrue(geo.center.x - geo.radius in 411f * .20f..411f * .24f)
         assertTrue(geo.center.y + geo.radius in 891f * .56f..891f * .61f)
-        // the cover label is 54% of the disc across, its left side cropped by the screen edge
+        // the cover label is 54% of the disc across, its right side cropped by the screen edge
         assertEquals(.54f * geo.radius * 2, geo.labelRadius * 2, .01f)
-        assertTrue(geo.center.x - geo.labelRadius < 0f)
-        assertTrue(geo.center.x + geo.labelRadius < 411f)
-        // the tonearm pivots at 90% across and 13% down the deck, 71% of the deck long
-        assertEquals(.90f * 411f, geo.pivot.x, .01f)
+        assertTrue(geo.center.x - geo.labelRadius > 0f)
+        assertTrue(geo.center.x + geo.labelRadius > 411f)
+        // the short tonearm pivots at 15% across and 13% down the deck — up in the corner at
+        // the old long arm's height — 56% of the deck long, plainly shorter than the old 71%,
+        // its base clear of the disc's rim and of the header text in the middle
+        assertEquals(.15f * 411f, geo.pivot.x, .01f)
         assertEquals(.13f * geo.deckHeight, geo.pivot.y, .01f)
-        assertEquals(.71f * geo.deckHeight, geo.armLength, .01f)
-        assertEquals(19f, geo.armRest, .001f)
-        assertEquals(25f, geo.armPlay, .001f)
+        assertEquals(.56f * geo.deckHeight, geo.armLength, .01f)
+        assertTrue(geo.armLength < .71f * geo.deckHeight)
+        assertTrue(hypot(geo.pivot.x - geo.center.x, geo.pivot.y - geo.center.y) > geo.radius * 1.15f)
+        assertEquals(11.5f, geo.armRest, .001f)
+        assertEquals(19f, geo.armPlay, .001f)
     }
 
-    @Test fun turnedSidewaysTheDeckTakesTheLeftPane() {
+    @Test fun turnedSidewaysTheDeckTakesTheLeftPaneMirroredRight() {
         val wide = vinylGeometry(891f, 411f)
         assertEquals(411f, wide.deckHeight, .01f)
         // Sonora caps the disc at .997 of the deck height, which binds before 1.02 pane widths here
         assertEquals(.997f * 411f, wide.radius * 2, .5f)
-        assertEquals(.245f * .52f * 891f, wide.center.x, .01f)
-        assertEquals(.925f * .52f * 891f, wide.pivot.x, .01f)
-        assertEquals(29f, wide.armRest, .001f)
-        assertEquals(35f, wide.armPlay, .001f)
+        assertEquals(.755f * .52f * 891f, wide.center.x, .01f)
+        assertEquals(.14f * .52f * 891f, wide.pivot.x, .01f)
+        assertEquals(.13f * wide.deckHeight, wide.pivot.y, .01f)
+        assertEquals(.547f * wide.deckHeight, wide.armLength, .01f)
+        assertEquals(25f, wide.armRest, .001f)
+        assertEquals(33.5f, wide.armPlay, .001f)
         // the needle still rides the groove, clear of the label, at both ends of a song
         for (p in listOf(0f, .5f, 1f)) {
             val groove = vinylGrooveRadius(p, wide)
@@ -48,28 +55,33 @@ class VinylTest {
     }
 
     @Test fun theNeedleWalksFromTheOuterGrooveTowardTheLabel() {
-        // at rest the needle sits on the outer groove; playing, it walks in over the song
+        // at rest the needle sits on the outer groove, on the record; playing, it walks in
+        // over the song — the same groove radii the long arm rode, from the short arm's pivot
         val rest = vinylNeedle(geo.armRest, geo)
         fun groove(n: VinylPoint) = hypot(n.x - geo.center.x, n.y - geo.center.y)
         assertTrue(groove(rest) in geo.radius * .92f..geo.radius)
+        assertTrue(groove(vinylNeedle(vinylArmAngle(0f, geo), geo)) in geo.radius * .78f..geo.radius * .84f)
         val start = vinylNeedle(vinylArmAngle(0f, geo), geo)
         val middle = vinylNeedle(vinylArmAngle(.5f, geo), geo)
         val end = vinylNeedle(vinylArmAngle(1f, geo), geo)
         assertEquals(vinylGrooveRadius(0f, geo), groove(start), .5f)
         assertTrue(groove(start) > groove(middle) && groove(middle) > groove(end))
-        // always exactly one arm's length from the pivot, like a real tonearm
+        // always exactly one (short) arm's length from the pivot, down and to the right of it,
+        // like a real tonearm, and always on the record while playing
         for (n in listOf(rest, start, middle, end)) {
             assertEquals(geo.armLength, hypot(n.x - geo.pivot.x, n.y - geo.pivot.y), .5f)
+            assertTrue(n.x > geo.pivot.x && n.y > geo.pivot.y)
             assertTrue(n.x in 0f..411f && n.y in 0f..891f)
+            assertTrue(groove(n) <= geo.radius)
         }
         // and it never walks onto the label itself
         assertTrue(groove(end) > geo.labelRadius * 1.1f)
     }
 
-    @Test fun theArmAngleSwingsSixDegreesAndClamps() {
-        assertEquals(25f, vinylArmAngle(0f, geo), .001f)
-        assertEquals(28f, vinylArmAngle(.5f, geo), .001f)
-        assertEquals(31f, vinylArmAngle(1f, geo), .001f)
+    @Test fun theArmAngleSwingsSevenPointSevenDegreesAndClamps() {
+        assertEquals(19f, vinylArmAngle(0f, geo), .001f)
+        assertEquals(22.85f, vinylArmAngle(.5f, geo), .001f)
+        assertEquals(26.7f, vinylArmAngle(1f, geo), .001f)
         // past either end of the song the needle stays on the first or last groove
         assertEquals(vinylArmAngle(0f, geo), vinylArmAngle(-2f, geo), .001f)
         assertEquals(vinylArmAngle(1f, geo), vinylArmAngle(3f, geo), .001f)

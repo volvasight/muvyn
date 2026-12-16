@@ -136,8 +136,12 @@ class LyricShareModelTest {
                                 assertTrue(where, place.label.left >= 0 && place.label.top >= 0 &&
                                     place.label.right <= w && place.label.bottom <= h)
                                 assertTrue(where, place.armLength > 0f)
+                                // mirrored right like the player: disc centre right of the
+                                // frame's middle, tonearm pivot left of the disc
+                                assertTrue(where, place.hero.centerX > w / 2f)
+                                assertTrue(where, place.armPivotX < place.hero.centerX)
                                 for (progress in listOf(0f, .5f, 1f)) {
-                                    val a = Math.toRadians((90f + shareArmSwingDeg(progress)).toDouble())
+                                    val a = Math.toRadians((90f - shareArmSwingDeg(progress)).toDouble())
                                     val nx = place.armPivotX + kotlin.math.cos(a) * place.armLength
                                     val ny = place.armPivotY + kotlin.math.sin(a) * place.armLength
                                     val groove = kotlin.math.hypot(nx - place.hero.centerX, ny - place.hero.centerY)
@@ -179,11 +183,11 @@ class LyricShareModelTest {
         assertEquals(1.035f, shareHeroZoom(5_000, 10_000), .001f)
         assertEquals(1.07f, shareHeroZoom(10_000, 10_000), .001f)
         assertEquals(1.07f, shareHeroZoom(99_000, 10_000), .001f)
-        // the needle settles at 25 degrees and walks 6 more across the song, clamped
-        assertEquals(25f, shareArmSwingDeg(0f), .001f)
-        assertEquals(28f, shareArmSwingDeg(.5f), .001f)
-        assertEquals(31f, shareArmSwingDeg(1f), .001f)
-        assertEquals(31f, shareArmSwingDeg(3f), .001f)
+        // the needle settles at 19 degrees and walks 7.7 more across the song, clamped
+        assertEquals(19f, shareArmSwingDeg(0f), .001f)
+        assertEquals(22.85f, shareArmSwingDeg(.5f), .001f)
+        assertEquals(26.7f, shareArmSwingDeg(1f), .001f)
+        assertEquals(26.7f, shareArmSwingDeg(3f), .001f)
     }
 
     @Test fun fewerPickedLinesGetBiggerWords() {

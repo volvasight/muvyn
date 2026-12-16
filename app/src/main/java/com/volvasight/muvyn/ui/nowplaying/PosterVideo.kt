@@ -55,37 +55,33 @@ internal fun posterHeroDp(screenDp: Float, bodyDp: Float): Float =
 /** The layout switch's touch area, the same in every layout. */
 internal const val LAYOUT_SWITCH_SIZE_DP = 48f
 
-/** How far the layout switch sits from the right edge, the same in every layout. */
-internal const val LAYOUT_SWITCH_END_DP = 16f
-
-/** Cover and Vinyl: how far the layout switch sits above the artwork box's bottom edge. */
-internal const val LAYOUT_SWITCH_BOTTOM_DP = 12f
+/** How far the layout switch sits from the left edge, the same in every layout. */
+internal const val LAYOUT_SWITCH_START_DP = 16f
 
 /**
- * Poster: how far below the status bar the layout switch sits — under the 48 dp header with 8 dp
- * of air. The poster's hero can run taller than the cover height the title row is placed from, so
- * the artwork box's bottom-right corner lands on the title row's ⋯ (and right under the Video
- * pill); the top-right corner under the header is clear of both, and of the lyric preview below.
+ * How far above the cover height the title row is placed from the layout switch's bottom sits.
+ * The switch is anchored to that height in every layout — not to the artwork box, whose height
+ * changes with the layout (the poster's hero runs taller, past where the title row starts) — so
+ * Cover, Vinyl and Poster all keep it in the one place: bottom-left, 28 dp above the title row
+ * (which starts 16 dp below that height), opposite the title row's ⋯ and the Video pill on the
+ * right, and well above the poster's big lyric preview under the title.
  */
-internal const val POSTER_LAYOUT_SWITCH_TOP_DP = 56f
-
-/** Poster with the speed/sleep pills showing under the header: the switch drops below that row too. */
-internal const val POSTER_LAYOUT_SWITCH_TOP_WITH_PILLS_DP = 94f
+internal const val LAYOUT_SWITCH_BOTTOM_DP = 12f
 
 /** Where the layout switch's touch area lands, in dp from the screen's top-left. */
 internal data class LayoutSwitchBoundsDp(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
 /**
- * The layout switch's bounds on a [widthDp]-wide screen whose artwork box is [heroDp] tall.
- * Cover and Vinyl keep it in the artwork box's bottom-right corner, which sits a clear 32 dp
- * above the title row's ⋯ there; Poster puts it top-right under the header instead (see
- * [POSTER_LAYOUT_SWITCH_TOP_DP]), below the speed/sleep pill row when [headerPills] show.
+ * The layout switch's bounds on a screen whose title row is placed from a cover height of
+ * [shownDp]: the one bottom-left place described at [LAYOUT_SWITCH_BOTTOM_DP], whatever layout
+ * is showing and however tall its artwork box is.
  */
-internal fun layoutSwitchBoundsDp(poster: Boolean, headerPills: Boolean, widthDp: Float, heroDp: Float, statusBarDp: Float): LayoutSwitchBoundsDp {
-    val right = widthDp - LAYOUT_SWITCH_END_DP
-    val top = if (poster) statusBarDp + if (headerPills) POSTER_LAYOUT_SWITCH_TOP_WITH_PILLS_DP else POSTER_LAYOUT_SWITCH_TOP_DP
-        else heroDp - LAYOUT_SWITCH_BOTTOM_DP - LAYOUT_SWITCH_SIZE_DP
-    return LayoutSwitchBoundsDp(right - LAYOUT_SWITCH_SIZE_DP, top, right, top + LAYOUT_SWITCH_SIZE_DP)
+internal fun layoutSwitchBoundsDp(shownDp: Float): LayoutSwitchBoundsDp {
+    val bottom = shownDp - LAYOUT_SWITCH_BOTTOM_DP
+    return LayoutSwitchBoundsDp(
+        LAYOUT_SWITCH_START_DP, bottom - LAYOUT_SWITCH_SIZE_DP,
+        LAYOUT_SWITCH_START_DP + LAYOUT_SWITCH_SIZE_DP, bottom,
+    )
 }
 
 /**

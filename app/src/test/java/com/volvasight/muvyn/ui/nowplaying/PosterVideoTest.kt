@@ -52,38 +52,35 @@ class PosterVideoTest {
         assertEquals(NowPlayingArt.Vinyl, art)
     }
 
-    @Test fun posterLayoutSwitchSitsTopRightClearOfDotsAndVideoPill() {
-        // a tall phone (412x960) where the poster hero (554) runs past the cover height the title
-        // row is placed from (500): the old bottom-right corner landed on the title row's ⋯
-        // (top 520, right 388), right under the Video pill (bottom 486, top about 458)
-        val bounds = layoutSwitchBoundsDp(poster = true, headerPills = false, widthDp = 412f, heroDp = 554f, statusBarDp = 24f)
+    @Test fun layoutSwitchKeepsOneBottomLeftPlaceInEveryLayout() {
+        // a tall phone (412x960): the title row is placed from a 500 dp cover height in every
+        // layout, while the poster's hero runs to 554 — anchoring the switch to the artwork
+        // box would move it per layout (and, at the hero's bottom, land it on the title row).
+        // Anchored to the cover height it is the one bottom-left place for all three.
+        val bounds = layoutSwitchBoundsDp(shownDp = 500f)
         assertEquals(48f, bounds.right - bounds.left, .01f)
         assertEquals(48f, bounds.bottom - bounds.top, .01f)
-        assertEquals(396f, bounds.right, .01f)
-        // under the 48 dp header below the status bar, with 8 dp of air
-        assertEquals(24f + 48f + 8f, bounds.top, .01f)
-        // far above the Video pill's top and the ⋯: no shared edge, let alone an overlap
-        assertTrue(bounds.bottom < 458f - 100f)
-        assertTrue(bounds.bottom < 520f - 100f)
-        // with the speed/sleep pills showing, it drops below that row (48 + 6 + 32) instead
-        val withPills = layoutSwitchBoundsDp(poster = true, headerPills = true, widthDp = 412f, heroDp = 554f, statusBarDp = 24f)
-        assertEquals(24f + 48f + 6f + 32f + 8f, withPills.top, .01f)
-        assertTrue(withPills.bottom < 458f - 100f)
+        assertEquals(16f, bounds.left, .01f)
+        assertEquals(440f, bounds.top, .01f)
+        assertEquals(488f, bounds.bottom, .01f)
+        // 28 dp clear above the title row (top 516), whose ⋯ sits at its right end (left 340,
+        // top 520) — no shared edge with either, let alone an overlap
+        assertEquals(516f - 28f, bounds.bottom, .01f)
+        assertTrue(bounds.right < 340f - 100f)
+        assertTrue(bounds.bottom < 520f - 20f)
+        // the Video pill keeps the hero's bottom-right (bottom 486, top about 458, left about
+        // 330): level with the switch, but on the opposite side of the screen
+        assertTrue(bounds.right < 330f - 100f)
+        // the poster's big lyric preview starts under the title row (top about 582)
+        assertTrue(bounds.bottom < 582f - 50f)
+        // a shorter phone (411x891, poster): the cover height the title is placed from is 485,
+        // the switch follows it and keeps the same 28 dp clear above the title (top 501)
+        val shorter = layoutSwitchBoundsDp(shownDp = 485f)
+        assertEquals(16f, shorter.left, .01f)
+        assertEquals(501f - 28f, shorter.bottom, .01f)
     }
 
-    @Test fun coverAndVinylLayoutSwitchKeepsItsCornerClearOfTheDots() {
-        // Cover and Vinyl: the artwork box ends at or above the cover height the title row is
-        // placed from, so the switch's bottom (hero - 12) stays at least 32 dp above the ⋯,
-        // whose top is the title row's top + 4 (the 56 dp row centres the 48 dp button)
-        for (hero in listOf(461f, 500f)) {
-            val bounds = layoutSwitchBoundsDp(poster = false, headerPills = false, widthDp = 412f, heroDp = hero, statusBarDp = 24f)
-            assertEquals(48f, bounds.bottom - bounds.top, .01f)
-            assertEquals(hero - 12f, bounds.bottom, .01f)
-            assertTrue(bounds.bottom <= hero + 20f - 32f)
-        }
-    }
-
-    @Test fun posterLayoutSwitchIsWellAboveTheMoreOptionsButton() {
+    @Test fun posterLayoutSwitchIsBottomLeftWellClearOfTheMoreOptionsButton() {
         compose.setContent {
             MusicTheme {
                 NowPlayingContent(
@@ -94,8 +91,9 @@ class PosterVideoTest {
         }
         val switch = compose.onNodeWithContentDescription("Cover").fetchSemanticsNode().boundsInRoot
         val more = compose.onNodeWithContentDescription("More options").fetchSemanticsNode().boundsInRoot
-        // the switch is the same 48 dp touch area, up under the header, nowhere near the ⋯
-        assertTrue(switch.bottom < more.top - 100f)
+        // the same 48 dp touch area, on the left, above and far from the ⋯ on the right
+        assertTrue(switch.right < more.left - 100f)
+        assertTrue(switch.bottom < more.top - 20f)
         assertTrue(switch.width >= 48f && switch.height >= 48f)
     }
 
