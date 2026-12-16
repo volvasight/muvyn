@@ -22,7 +22,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.flow
+import com.volvasight.muvyn.data.ChordSheet
 import com.volvasight.muvyn.data.Lyrics
+import com.volvasight.muvyn.data.source.Song
 import com.volvasight.muvyn.data.source.isLocal
 import com.volvasight.muvyn.data.source.isRadio
 import com.volvasight.muvyn.data.LyricsSource
@@ -43,6 +45,15 @@ sealed interface LyricsUi {
     data class Ready(val lyrics: Lyrics) : LyricsUi
 }
 
+/** Chords for the song playing now. [Off] until the listener turns the Chord toggle on; nothing is looked up before that. */
+sealed interface ChordUi {
+    data object Off : ChordUi
+    data object Loading : ChordUi
+    data class Ready(val sheet: ChordSheet) : ChordUi
+    data object NotFound : ChordUi
+    data object Failed : ChordUi
+}
+
 class NowPlayingViewModel(
     val player: MusicPlayer,
     private val downloads: DownloadRepository,
@@ -52,6 +63,12 @@ class NowPlayingViewModel(
     private val now: () -> Long = System::currentTimeMillis,
     /** The lyrics source picked per song id (Settings.lyricsPick). */
     private val picks: StateFlow<Map<String, String>> = MutableStateFlow(emptyMap()),
+    /**
+     * Finds a chord sheet by title and artist ([com.volvasight.muvyn.data.ChordSource.find] in the app); null when
+     * chords aren't wired up (tests, previews), which reads as "not found" rather than an error. Only ever called
+     * after the listener turns the Chord toggle on — see [onChordsToggled].
+     */
+    private val chordFinder: (suspend (title: String, artist: String) -> ChordSheet?)? = null,
 ) : ViewModel() {
     val state: StateFlow<PlayerUiState> = player.state
 
@@ -136,6 +153,71 @@ class NowPlayingViewModel(
 
     /** Try again, from lyrics mode or the peek: an explicit ask, so it also counts as opening lyrics. */
     fun retryLyrics() { onLyricsOpened(again = false); lyricsRetry.value++ }
+
+    private val _chords = MutableStateFlow<ChordUi>(ChordUi.Off)
+    /** Chords for the song playing now; [ChordUi.Off] while the Chord toggle is off. */
+    val chords: StateFlow<ChordUi> = _chords
+    private var chordsOn = false
+    private var chordJob: Job? = null
+    /** The song the current [chords] state (or the lookup in flight) belongs to. */
+    private var chordForId: String? = null
+    /** The last sheet found, by song id, so turning the toggle off and on again doesn't ask the sites twice. */
+    private var chordCache: Pair<String, ChordSheet>? = null
+
+    init {
+        // While the toggle is on, each new song is looked up as it starts: turning it on was the listener's
+        // explicit ask, and it stays asked until they turn it off. While it is off, songs are never looked up.
+        viewModelScope.launch {
+            player.state.map { it.current }.distinctUntilChanged { a, b -> a?.id == b?.id }
+                .collect { song -> if (chordsOn) loadChords(song) }
+        }
+    }
+
+    /**
+     * The Chord toggle in the lyrics panel. Turning it on looks the song playing now up (and, until it is turned
+     * off, each song after it); turning it off stops any lookup in flight and goes back to synced lyrics.
+     * Safe to call again with the same value — the screen re-says it after turning the phone or reopening the
+     * player, and a sheet already found for this song is not fetched again.
+     */
+    fun onChordsToggled(on: Boolean) {
+        if (on == chordsOn) { if (on) loadChords(player.state.value.current); return }
+        chordsOn = on
+        if (on) loadChords(player.state.value.current)
+        else { chordJob?.cancel(); chordJob = null; chordForId = null; _chords.value = ChordUi.Off }
+    }
+
+    /** Try again after [ChordUi.NotFound] or [ChordUi.Failed]: an explicit ask, so it asks the sites again. */
+    fun retryChords() { if (chordsOn) loadChords(player.state.value.current, force = true) }
+
+    private fun loadChords(song: Song?, force: Boolean = false) {
+        if (song == null) { chordJob?.cancel(); chordForId = null; _chords.value = ChordUi.NotFound; return }
+        // already showing (or fetching) this song's chords: nothing to do unless asked again outright
+        if (!force && chordForId == song.id && _chords.value != ChordUi.Off) return
+        chordJob?.cancel()
+        chordForId = song.id
+        // a live station's title is the station, not a song: never looked up
+        if (song.isRadio) { _chords.value = ChordUi.NotFound; return }
+        // A file on this phone IS looked up, unlike lyrics: the toggle is an explicit ask for this song's
+        // chords, the same reasoning as checkSources. Nothing is sent before the toggle is turned on.
+        val cached = chordCache?.takeIf { it.first == song.id }?.second
+        if (cached != null && !force) { _chords.value = ChordUi.Ready(cached); return }
+        val find = chordFinder
+        if (find == null) { _chords.value = ChordUi.NotFound; return }
+        _chords.value = ChordUi.Loading
+        chordJob = viewModelScope.launch {
+            var failed = false
+            val sheet = try { find(song.title, song.artist) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { android.util.Log.w("Chords", "couldn't load chords", e); failed = true; null }
+            // the toggle went off or the song moved on while looking: this answer is stale
+            if (!chordsOn || player.state.value.current?.id != song.id) return@launch
+            _chords.value = when {
+                failed -> ChordUi.Failed
+                sheet != null -> { chordCache = song.id to sheet; ChordUi.Ready(sheet) }
+                else -> { if (chordCache?.first == song.id) chordCache = null; ChordUi.NotFound }
+            }
+        }
+    }
 
     /** The listener's note on the song playing now, or null. */
     val note: StateFlow<String?> = player.state.map { it.current?.id }.distinctUntilChanged()

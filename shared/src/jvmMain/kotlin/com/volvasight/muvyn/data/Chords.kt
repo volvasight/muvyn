@@ -1,0 +1,614 @@
+package com.volvasight.muvyn.data
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.Normalizer
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.ln
+
+/** What one line of a chord sheet is: a section label ("Intro", "Reff"), a lyric line carrying chords, plain text, or a gap. */
+enum class ChordLineKind { SECTION, LYRIC, PLAIN, BLANK }
+
+/**
+ * A piece of a line: [chord] is the chord that starts over [text] (null for text with no chord over it). The texts of
+ * a line join back into the lyric line, so a chord change in the middle of a word keeps the word whole.
+ */
+data class ChordSegment(val chord: String?, val text: String)
+
+/** One line of a sheet. A BLANK line has no segments; a SECTION line's first segment is its label. */
+data class ChordLine(val kind: ChordLineKind, val segments: List<ChordSegment>)
+
+/** A whole sheet as one site gave it: [sourceName] and [sourceUrl] for credit, [tonality] (the original key) when the site names it. */
+data class ChordSheet(val sourceName: String, val sourceUrl: String, val tonality: String?, val lines: List<ChordLine>)
+
+// A chord as sheets write it: root, accidental, suffix (m, maj7, sus4, add9, 7b5, (maj7)…), an optional /9, and an
+// optional slash bass. The suffix is a run of small pieces, so an ordinary word ("Aku", "Dan", "Cinta") never matches:
+// after the root letter every piece must be a known suffix piece, and a word's letters are not.
+private val CHORD = Regex(
+    """^([A-G])([#b]?)((?:(?i:maj|min|dim|aug|sus|add)|m|M(?=\d)|ø|°|\+|-|[0-9]{1,2}|[b#](?:5|9|11|13)|\((?:[b#]?\d{1,2}|(?i:maj|min)\d{1,2})\))*)(/9)?(?:/([A-G])([#b]?))?$"""
+)
+private val NOTE_VALUE = mapOf('C' to 0, 'D' to 2, 'E' to 4, 'F' to 5, 'G' to 7, 'A' to 9, 'B' to 11)
+private val SHARP_NAMES = listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+
+/**
+ * [chord] moved by [semitones] (any count, wrapped to an octave): root and slash bass move, the suffix stays as
+ * written, and names are spelled with sharps. Anything that is not a chord ("N.C.", a word) comes back unchanged.
+ */
+fun transposeChord(chord: String, semitones: Int): String {
+    val m = CHORD.matchEntire(chord.trim()) ?: return chord
+    val shift = ((semitones % 12) + 12) % 12
+    fun moved(root: String, accidental: String): String {
+        val value = NOTE_VALUE.getValue(root[0]) + when (accidental) { "#" -> 1; "b" -> -1; else -> 0 }
+        return SHARP_NAMES[((value + shift) % 12 + 12) % 12]
+    }
+    val bass = if (m.groupValues[5].isEmpty()) "" else "/" + moved(m.groupValues[5], m.groupValues[6])
+    return moved(m.groupValues[1], m.groupValues[2]) + m.groupValues[3] + m.groupValues[4] + bass
+}
+
+/** [token] with the punctuation sheets hang on it taken off: "(Am)," is "Am". "N.C." keeps its dots. */
+private fun bareToken(token: String): String {
+    val trimmed = token.trim()
+    if (trimmed.equals("N.C.", true) || trimmed.equals("N.C", true)) return "N.C."
+    return trimmed.trim('(', ')', '[', ']', '|').trimEnd(',', '.', ';', ':', '!', '?')
+}
+
+/** Whether [token] is a chord as written on a sheet ("Fmaj7", "C/E", "N.C."), not an ordinary word. */
+internal fun isChordToken(token: String): Boolean {
+    val bare = bareToken(token)
+    return bare.equals("N.C.", true) || bare.equals("NC", true) || CHORD.matches(bare)
+}
+
+private val BRACKETED = Regex("""[(\[][^)\]]*[)\]]""")
+private val BARE_PACKAGING = Regex(
+    """\b(official\s+(music\s+)?(video|audio|lyric\s*video)|lyrics?\s+video|music\s+video|official\s+audio)\b""", RegexOption.IGNORE_CASE
+)
+private val TRAILING_FEAT = Regex("""\s+(feat|ft|featuring)\.?\s+.*$""", RegexOption.IGNORE_CASE)
+
+/**
+ * The title a chord site has filed the song under: the lyrics cleaning ([titleForLyrics]) plus every bracketed extra
+ * taken off, "(Live)" and "(Remix)" included — a chord sheet serves every recording of the song, and the bracketed
+ * words would only keep the right sheet from matching.
+ */
+internal fun cleanChordTitle(title: String, artist: String = ""): String {
+    val cleaned = titleForLyrics(title, artist)
+        .replace(BRACKETED, " ")
+        .replace(BARE_PACKAGING, " ")
+        .replace(TRAILING_FEAT, " ")
+        .replace(Regex("""\s+"""), " ")
+        .trim().trimEnd(',', '-', '–', '—', '|').trim().trim('"', '\'', '“', '”')
+    return cleaned.ifBlank { titleForLyrics(title, artist) }.ifBlank { title.trim() }
+}
+
+/** The artist without channel labels or a trailing credit: "Nella Kharisma Official" and "A feat. B" lose their tails. */
+internal fun cleanChordArtist(artist: String): String =
+    artistForLyrics(artist).replace(TRAILING_FEAT, " ").replace(Regex("""\s+"""), " ").trim().trimEnd(',', '-').trim()
+
+/**
+ * Chords for a song from the open web, no account and no key: Ultimate Guitar first (its search and tab pages are
+ * read as the pages a phone browser gets), Chordtela as a best-effort fallback for Indonesian songs the first site
+ * misses. A sheet counts only when its address names this title and artist (see [ugCandidates]); no sheet is better
+ * than another song's chords, so every failure — offline, refused, a page that changed shape — is a quiet null.
+ * Found sheets are kept for this run of the app; a miss is not kept, so asking again later asks the sites again.
+ */
+class ChordSource(private val client: OkHttpClient) {
+    // one request may not hold the sheet up for long; the sites answer in a second or two when they answer at all
+    private val http = client.newBuilder()
+        .callTimeout(12, TimeUnit.SECONDS).connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS)
+        .build()
+    private val known = ConcurrentHashMap<String, ChordSheet>()
+
+    /** The sheet for [title] by [artist], or null when no site has one that is surely this song. */
+    suspend fun find(title: String, artist: String): ChordSheet? {
+        var cleanTitle = cleanChordTitle(title, artist)
+        var cleanArtist = cleanChordArtist(artist)
+        // "Artist - Song" with no artist given: the title itself names both (unless the tail names a version)
+        if (cleanArtist.isBlank()) artistInTitle(title, artist)?.let { (song, by) ->
+            if (song.lowercase() !in VERSION_TAIL) {
+                cleanTitle = cleanChordTitle(song)
+                cleanArtist = cleanChordArtist(by)
+            }
+        }
+        if (cleanTitle.isBlank()) return null
+        val key = cleanTitle.lowercase() + "|" + cleanArtist.lowercase()
+        if (known.containsKey(key)) return known[key]
+        val found = withContext(Dispatchers.IO) {
+            ultimateGuitar(cleanTitle, cleanArtist) ?: chordtela(cleanTitle, cleanArtist)
+        }
+        if (found != null) known[key] = found
+        return found
+    }
+
+    /** Ultimate Guitar: search by title and artist, then read the best-matching chord sheet's page. */
+    private fun ultimateGuitar(title: String, artist: String): ChordSheet? {
+        val search = "https://www.ultimate-guitar.com/search.php".toHttpUrl().newBuilder()
+            .addQueryParameter("search_type", "title")
+            .addQueryParameter("value", "$title $artist".trim())
+            .build().toString()
+        val html = get(search, MOBILE_UA) ?: return null
+        // a candidate whose page fails or holds no chords falls through to the next matching one
+        for (url in ugCandidates(html, title, artist).take(3)) {
+            val page = get(url, MOBILE_UA) ?: continue
+            parseUgTabPage(page, url)?.let { return it }
+        }
+        return null
+    }
+
+    /**
+     * Chordtela, a WordPress site of Indonesian chord sheets: its own search, then the first article whose address
+     * names this song. It refuses some networks outright; that is a quiet null like any other failure here.
+     */
+    private fun chordtela(title: String, artist: String): ChordSheet? {
+        val search = "https://www.chordtela.com/".toHttpUrl().newBuilder()
+            .addQueryParameter("s", "$title $artist".trim())
+            .build().toString()
+        val html = get(search, BROWSER_UA) ?: return null
+        for (url in chordtelaCandidates(html, title, artist).take(3)) {
+            val page = get(url, BROWSER_UA) ?: continue
+            val text = chordtelaText(page)
+            val lines = trimSheet(parseChordsOverWords(text))
+            // a page with hardly a chord on it is not a sheet, whatever its address promised
+            if (lines.sumOf { line -> line.segments.count { it.chord != null } } < 4) continue
+            val tonality = Regex("""(?i)\b(?:nada\s+dasar|original\s+key|key)\s*[:\-]?\s*([A-G][#b]?m?)\b""")
+                .find(text)?.groupValues?.get(1)
+            return ChordSheet("Chordtela", url, tonality, lines)
+        }
+        return null
+    }
+
+    /** One page as text, capped like every other page read; null on any refusal, error or timeout. */
+    private fun get(url: String, userAgent: String): String? = try {
+        http.newCall(
+            Request.Builder().url(url)
+                .header("User-Agent", userAgent)
+                .header("Accept", "text/html,application/xhtml+xml")
+                .build()
+        ).execute().use { if (!it.isSuccessful) null else it.body!!.stringCapped(HttpCaps.PAGE_BYTES, "a chords page") }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    private companion object {
+        // Ultimate Guitar answers its phone layout to a phone; Chordtela gets an ordinary browser
+        const val MOBILE_UA =
+            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+        const val BROWSER_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    }
+}
+
+private val VERSION_TAIL = setOf("live", "remix", "acoustic", "unplugged", "instrumental", "karaoke", "cover", "version", "edit", "demo")
+
+/** Lower-case words with accents off: "Dewa 19" is [dewa, 19], "Don't" is [don, t]. */
+private fun wordsOf(value: String): List<String> =
+    Normalizer.normalize(value, Normalizer.Form.NFD).replace(Regex("""\p{Mn}+"""), "")
+        .lowercase().split(Regex("""[^\p{L}\p{N}]+""")).filter { it.isNotEmpty() }
+
+private val STOP_WORDS = setOf("the", "a", "an")
+
+/** The words that name a song or artist, without the little words one site keeps and another drops. */
+private fun nameWords(value: String): List<String> = wordsOf(value).filter { it !in STOP_WORDS }.ifEmpty { wordsOf(value) }
+
+/** The same word, or one spelled a letter or two longer from the same start ("kharisma" for "kharismaa"). */
+private fun sameWord(a: String, b: String) =
+    a == b || (minOf(a.length, b.length) >= 4 && abs(a.length - b.length) <= 2 && (a.startsWith(b) || b.startsWith(a)))
+
+/**
+ * Whether a slug's title words are this title: most of the title's words are in the slug, and most of the slug's
+ * words are the title's — so "Satru" takes neither "satru-2" nor "cinta-terlarang" for "Cinta".
+ */
+private fun titleMatches(slugWords: List<String>, title: String): Boolean {
+    val wanted = nameWords(title)
+    val slug = slugWords.filter { it !in STOP_WORDS }.ifEmpty { slugWords }
+    if (wanted.isEmpty() || slug.isEmpty()) return false
+    // numbers name the song ("Satru 2" is not "Satru"), so they must agree exactly
+    if (wanted.filter { w -> w.all { it.isDigit() } } != slug.filter { w -> w.all { it.isDigit() } }) return false
+    if (wanted.joinToString("") == slug.joinToString("")) return true
+    val wantedHit = wanted.count { w -> slug.any { sameWord(w, it) } }
+    val slugHit = slug.count { s -> wanted.any { sameWord(s, it) } }
+    return wantedHit * 2 > wanted.size && slugHit * 2 > slug.size
+}
+
+/**
+ * Whether a slug's artist words name this artist. The artist may be several acts ("AronChupa, Little Sis Nora"):
+ * one act matching at least half its words is enough, the title test above carries the rest. An unknown artist
+ * matches anything, leaving the title to decide.
+ */
+private fun artistMatches(slugWords: List<String>, artist: String): Boolean {
+    val acts = artist.split(Regex("""\s*(?:,|&|;|/|\s+and\s+|\s+x\s+|\s+with\s+|\s+feat\.?\s+|\s+ft\.?\s+)\s*""", RegexOption.IGNORE_CASE))
+        .map(::nameWords).filter { it.isNotEmpty() }
+    if (acts.isEmpty()) return true
+    val slug = slugWords.filter { it !in STOP_WORDS }.ifEmpty { slugWords }
+    return acts.any { act -> act.count { w -> slug.any { sameWord(w, it) } } * 2 >= act.size }
+}
+
+/** A slug title's words without a version tail one site adds and another does not: "song-live", "song-ver-2". */
+private fun slugTitleWords(slugTitle: String): List<String> {
+    val words = slugTitle.split('-').filter { it.isNotEmpty() }.toMutableList()
+    while (words.isNotEmpty()) {
+        val last = words.last()
+        when {
+            last in VERSION_TAIL || last == "ver" || last == "version" -> words.removeAt(words.lastIndex)
+            last.all { it.isDigit() } && words.size >= 2 && (words[words.lastIndex - 1] == "ver" || words[words.lastIndex - 1] == "version") ->
+                repeat(2) { words.removeAt(words.lastIndex) }
+            else -> return words
+        }
+    }
+    return words
+}
+
+private val UG_TAB = Regex("""^(?:https?://tabs\.ultimate-guitar\.com)?/tab/([^/"'\s<>]+)/([^/"'\s<>]+)$""")
+private val UG_CHORDS_SLUG = Regex("""^(.+)-chords-\d+$""")
+private val NOT_GUITAR_CHORDS = listOf("-official", "-ukulele", "-bass", "-drums", "-guitar-pro", "-power", "-tabs")
+
+/** Whether an Ultimate Guitar tab address is a guitar chord sheet for this song: "-chords-" sheets only, title and artist both naming it. */
+private fun ugUrlMatches(url: String, title: String, artist: String): Boolean {
+    val m = UG_TAB.matchEntire(url.substringBefore('?').substringBefore('#')) ?: return false
+    val slug = UG_CHORDS_SLUG.matchEntire(m.groupValues[2])?.groupValues?.get(1) ?: return false
+    if (NOT_GUITAR_CHORDS.any { it in "-$slug" }) return false
+    return titleMatches(slugTitleWords(slug), title) && artistMatches(m.groupValues[1].split('-'), artist)
+}
+
+/** The JSON a page carries in its js-store element's data-content attribute, HTML-escaped; every such blob, parsed. */
+private fun embeddedJson(html: String): List<JSONObject> =
+    Regex("""data-content\s*=\s*(?:"([^"]*)"|'([^']*)')""").findAll(html).mapNotNull { m ->
+        val raw = m.groupValues[1].ifEmpty { m.groupValues[2] }
+        runCatching { JSONObject(decodeHtmlEntities(raw)) }.getOrNull()
+    }.toList()
+
+/** [key]'s text under [o], or null when it is missing, JSON null or blank (org.json spells a JSON null as the word). */
+private fun optText(o: JSONObject?, key: String): String? =
+    if (o == null || o.isNull(key)) null else o.optString(key).takeIf { it.isNotBlank() && it != "null" }
+
+/** Every object anywhere under [value] that carries a tab_url: a search page's results, wherever they are nested. */
+private fun tabResults(value: Any?, depth: Int, out: MutableList<JSONObject>) {
+    if (depth > 12 || out.size >= 200) return
+    when (value) {
+        is JSONObject -> {
+            if (optText(value, "tab_url") != null) out += value
+            value.keys().forEach { tabResults(value.opt(it), depth + 1, out) }
+        }
+        is JSONArray -> for (i in 0 until value.length()) tabResults(value.opt(i), depth + 1, out)
+    }
+}
+
+/**
+ * The Ultimate Guitar chord sheets on a search page that are this song, best first. When the page's embedded JSON
+ * carries ratings, the best-rated match wins (a rating weighted by how many listeners gave it, so one five-star
+ * vote does not beat a thousand near-five ones); otherwise the page's own order stands.
+ */
+internal fun ugCandidates(html: String, title: String, artist: String): List<String> {
+    val results = mutableListOf<JSONObject>()
+    embeddedJson(html).forEach { tabResults(it, 0, results) }
+    val rated = results.mapNotNull { r ->
+        val rawUrl = optText(r, "tab_url") ?: return@mapNotNull null
+        val url = if (rawUrl.startsWith("/")) "https://tabs.ultimate-guitar.com$rawUrl" else rawUrl
+        val type = optText(r, "type")?.lowercase()
+        if (type != null && ("official" in type || "ukulele" in type || "bass" in type || "drum" in type)) return@mapNotNull null
+        if (!ugUrlMatches(url, title, artist)) return@mapNotNull null
+        val rating = r.optDouble("rating").takeIf { !it.isNaN() } ?: 0.0
+        val votes = listOf("votes", "rating_count", "votes_count").firstNotNullOfOrNull { k ->
+            r.optInt(k).takeIf { it > 0 }
+        } ?: 0
+        Triple(url, rating, votes)
+    }.distinctBy { it.first }
+    if (rated.isNotEmpty()) {
+        return if (rated.any { it.second > 0 || it.third > 0 }) {
+            rated.sortedByDescending { it.second * ln(1.0 + it.third) + it.third / 1e6 }.map { it.first }
+        } else {
+            rated.map { it.first }
+        }
+    }
+    return Regex("""href\s*=\s*["']((?:https?://tabs\.ultimate-guitar\.com)?/tab/[^"'\s<>]+)["']""")
+        .findAll(html).map { m ->
+            val href = m.groupValues[1]
+            if (href.startsWith("/")) "https://tabs.ultimate-guitar.com$href" else href
+        }
+        .filter { ugUrlMatches(it, title, artist) }
+        .distinct().toList()
+}
+
+/** The first value under [key] anywhere in [value], for pages whose nesting moved. */
+private fun findValue(value: Any?, key: String, depth: Int = 0): Any? {
+    if (depth > 12) return null
+    return when (value) {
+        is JSONObject -> if (!value.isNull(key)) value.opt(key)
+            else value.keys().asSequence().firstNotNullOfOrNull { findValue(value.opt(it), key, depth + 1) }
+        is JSONArray -> (0 until value.length()).firstNotNullOfOrNull { findValue(value.opt(it), key, depth + 1) }
+        else -> null
+    }
+}
+
+/**
+ * A tab page read into a sheet: the wiki sheet and the original key out of the page's embedded JSON. Null when the
+ * page holds no sheet or the sheet carries no chords (a lyrics-only or moved page).
+ */
+internal fun parseUgTabPage(html: String, url: String): ChordSheet? {
+    for (root in embeddedJson(html)) {
+        val data = root.optJSONObject("store")?.optJSONObject("page")?.optJSONObject("data")
+        val content = optText(data?.optJSONObject("tab_view")?.optJSONObject("wiki_tab"), "content")
+            ?: (findValue(root, "wiki_tab") as? JSONObject)?.let { optText(it, "content") }
+            ?: continue
+        val tonality = optText(data?.optJSONObject("tab"), "tonality_name")
+            ?: (findValue(root, "tonality_name") as? String)?.takeIf { it.isNotBlank() && it != "null" }
+        val lines = parseUgSheet(content)
+        if (lines.any { line -> line.segments.any { it.chord != null } }) {
+            return ChordSheet("Ultimate Guitar", url, tonality, lines)
+        }
+    }
+    return null
+}
+
+private val SECTION_WORDS = setOf(
+    "intro", "verse", "bait", "chorus", "reff", "refrain", "bridge", "outro", "interlude", "solo", "melodi",
+    "coda", "ending", "pre-chorus", "prechorus", "hook", "drop", "breakdown", "instrumental", "adlib",
+)
+private val MAX_SHEET_LINES = 600
+
+/** Blank runs squeezed to one gap, gaps at the ends dropped, and a sheet kept to a sane length. */
+private fun finishSheet(lines: List<ChordLine>): List<ChordLine> {
+    val out = mutableListOf<ChordLine>()
+    for (line in lines) {
+        if (line.kind == ChordLineKind.BLANK && (out.isEmpty() || out.last().kind == ChordLineKind.BLANK)) continue
+        out += line
+        if (out.size >= MAX_SHEET_LINES) break
+    }
+    while (out.lastOrNull()?.kind == ChordLineKind.BLANK) out.removeAt(out.lastIndex)
+    return out
+}
+
+/** Plain lines before the first chord or section, and after the last, are the article around the sheet, not the sheet. */
+private fun trimSheet(lines: List<ChordLine>): List<ChordLine> {
+    fun carries(line: ChordLine) = line.kind == ChordLineKind.SECTION || line.segments.any { it.chord != null }
+    val first = lines.indexOfFirst(::carries)
+    if (first < 0) return lines
+    val last = lines.indexOfLast(::carries)
+    return finishSheet(lines.subList(first, last + 1))
+}
+
+private val FILLER = Regex("""(?i)^\(?(?:x\d+|\d+x)\)?$""")
+
+/** A line's words with where each starts, the columns a chords-over-words sheet aligns by. */
+private fun tokensOf(line: String): List<Pair<Int, String>> =
+    Regex("""\S+""").findAll(line).map { it.range.first to it.value }.toList()
+
+/** Whether most of a line's words are chords: a chord line over a lyric, or a row of chords on its own. */
+private fun isChordLine(line: String): Boolean {
+    val meaningful = tokensOf(line).map { it.second }
+        .filter { it !in setOf("|", "||", "-", "–", "—", "/", "*", "•", "...") && !FILLER.matches(it) }
+    if (meaningful.isEmpty()) return false
+    return meaningful.count(::isChordToken) * 2 > meaningful.size
+}
+
+/** A row of chords with no lyric under it: one segment per chord, a space of text between them, a repeat mark kept as text. */
+private fun chordOnlySegments(line: String): List<ChordSegment> {
+    val tokens = tokensOf(line).map { it.second }.filter { it !in setOf("|", "||", "/", "*", "•") }
+    val chords = tokens.filter(::isChordToken)
+    val segments = chords.mapIndexed { i, chord ->
+        ChordSegment(bareToken(chord), if (i < chords.lastIndex) " " else "")
+    }.toMutableList()
+    tokens.firstOrNull { FILLER.matches(it) }?.let { segments += ChordSegment(null, " $it") }
+    return segments
+}
+
+/** An Ultimate Guitar line's [ch]…[/ch] chords: each chord over the text that follows it, up to the next chord. */
+private fun ugInlineSegments(line: String): List<ChordSegment> {
+    val marks = Regex("""\[ch](.*?)\[/ch]""").findAll(line).toList()
+    if (marks.isEmpty()) return listOf(ChordSegment(null, line.trim()))
+    val segments = mutableListOf<ChordSegment>()
+    val leading = line.substring(0, marks.first().range.first)
+    if (leading.isNotEmpty()) segments += ChordSegment(null, leading)
+    marks.forEachIndexed { i, mark ->
+        val end = marks.getOrNull(i + 1)?.range?.first ?: line.length
+        val text = line.substring(mark.range.last + 1, end).replace("[/ch]", "")
+        segments += ChordSegment(mark.groupValues[1].trim(), text)
+    }
+    return segments
+}
+
+/** A section label opening a line — "[Intro]", "[Verse 1] …" — and what follows it, or null when the line opens with none. */
+private fun bracketSection(line: String): Pair<String, String>? {
+    val m = Regex("""^\s*\[([^\]]{1,40})]\s*:?\s*(.*)$""").matchEntire(line) ?: return null
+    val label = m.groupValues[1].trim()
+    if (label.isEmpty() || label.equals("ch", true) || label.equals("tab", true) || isChordToken(label)) return null
+    return label to m.groupValues[2]
+}
+
+/** A section line from its label and the rest of the line: chords after the label stay chords, words stay words. */
+private fun sectionLine(label: String, rest: String): ChordLine {
+    val tail = rest.trim()
+    return when {
+        tail.isEmpty() -> ChordLine(ChordLineKind.SECTION, listOf(ChordSegment(null, label)))
+        "[ch]" in tail -> ChordLine(ChordLineKind.SECTION, listOf(ChordSegment(null, "$label ")) + ugInlineSegments(tail))
+        isChordLine(tail) -> ChordLine(ChordLineKind.SECTION, listOf(ChordSegment(null, "$label ")) + chordOnlySegments(tail))
+        else -> ChordLine(ChordLineKind.SECTION, listOf(ChordSegment(null, "$label: $tail")))
+    }
+}
+
+/**
+ * An Ultimate Guitar wiki sheet read into lines: [ch] chords over their text, [Intro]-style labels as sections,
+ * [tab] blocks unwrapped (a row of chords inside one is a chord row, anything else plain text), other tags dropped.
+ */
+internal fun parseUgSheet(content: String): List<ChordLine> {
+    val lines = content.replace("\r\n", "\n").replace('\r', '\n').lines().map { raw ->
+        val line = raw.replace("[tab]", "").replace("[/tab]", "").trimEnd()
+        val section = bracketSection(line)
+        when {
+            line.isBlank() -> ChordLine(ChordLineKind.BLANK, emptyList())
+            section != null -> sectionLine(section.first, section.second)
+            "[ch]" in line -> ChordLine(ChordLineKind.LYRIC, ugInlineSegments(line.trimStart()))
+            isChordLine(line) -> ChordLine(ChordLineKind.LYRIC, chordOnlySegments(line))
+            else -> ChordLine(ChordLineKind.PLAIN, listOf(ChordSegment(null, line.trim())))
+        }
+    }
+    return finishSheet(lines)
+}
+
+/** A section label opening a plain-text line — "Intro :", "Reff:", "Verse 1:" or the label alone — and its rest. */
+private fun plainSection(line: String): Pair<String, String>? {
+    bracketSection(line)?.let { return it }
+    val m = Regex("""^\s*([A-Za-z][A-Za-z0-9-]*(?:\s+(?:\d+|[A-Za-z]+))?)\s*:\s*(.*)$""").matchEntire(line)
+    if (m != null) {
+        val label = m.groupValues[1].trim()
+        if (label.lowercase().replace(' ', '-') in SECTION_WORDS || label.lowercase().substringBefore(' ') in SECTION_WORDS) {
+            return label to m.groupValues[2]
+        }
+        return null
+    }
+    val alone = line.trim().trimEnd(':')
+    val aloneWords = alone.lowercase().split(' ')
+    if (alone.length <= 20 && (aloneWords.joinToString("-") in SECTION_WORDS ||
+            aloneWords.first() in SECTION_WORDS && (aloneWords.size == 1 || aloneWords[1].all { it.isDigit() }))
+    ) return alone to ""
+    return null
+}
+
+/** A line with chords written inline in brackets, "[C]word [G]word", read like an Ultimate Guitar line; null when it has none. */
+private fun inlineBracketSegments(line: String): List<ChordSegment>? {
+    val marks = Regex("""\[([A-G][#b]?[^\]\s]{0,10})]""").findAll(line)
+        .filter { isChordToken(it.groupValues[1]) }.toList()
+    if (marks.isEmpty()) return null
+    val segments = mutableListOf<ChordSegment>()
+    val leading = line.substring(0, marks.first().range.first)
+    if (leading.isNotBlank()) segments += ChordSegment(null, leading)
+    marks.forEachIndexed { i, mark ->
+        val end = marks.getOrNull(i + 1)?.range?.first ?: line.length
+        segments += ChordSegment(bareToken(mark.groupValues[1]), line.substring(mark.range.last + 1, end))
+    }
+    return segments
+}
+
+/** Tabs widened to spaces, so a chord's column over its lyric word can be counted. */
+private fun expandTabs(line: String): String {
+    if ('\t' !in line) return line
+    val out = StringBuilder()
+    for (c in line) {
+        if (c == '\t') repeat(8 - out.length % 8) { out.append(' ') } else out.append(c)
+    }
+    return out.toString()
+}
+
+/**
+ * A plain chords-over-words sheet (Chordtela's shape) read into lines: a chord row over a lyric row joins it by
+ * column, each chord over the lyric text from its column to the next chord's; a chord row with no lyric under it
+ * stands alone; "Intro : F G C" and its kin are sections carrying their chords.
+ */
+internal fun parseChordsOverWords(text: String): List<ChordLine> {
+    val raw = text.replace("\r\n", "\n").replace('\r', '\n').lines().map { expandTabs(it).trimEnd() }
+    val lines = mutableListOf<ChordLine>()
+    var i = 0
+    while (i < raw.size) {
+        val line = raw[i]
+        val section = if (line.isBlank()) null else plainSection(line)
+        when {
+            line.isBlank() -> {
+                lines += ChordLine(ChordLineKind.BLANK, emptyList()); i++
+            }
+            section != null -> {
+                lines += sectionLine(section.first, section.second); i++
+            }
+            inlineBracketSegments(line) != null -> {
+                lines += ChordLine(ChordLineKind.LYRIC, inlineBracketSegments(line)!!); i++
+            }
+            isChordLine(line) -> {
+                val next = raw.getOrNull(i + 1)
+                val lyricUnder = next != null && next.isNotBlank() && plainSection(next) == null &&
+                    !isChordLine(next) && inlineBracketSegments(next) == null
+                if (!lyricUnder) {
+                    lines += ChordLine(ChordLineKind.LYRIC, chordOnlySegments(line)); i++
+                } else {
+                    val lyric = next!!
+                    val chords = tokensOf(line).filter { isChordToken(it.second) }
+                    val segments = mutableListOf<ChordSegment>()
+                    val firstColumn = chords.first().first
+                    if (firstColumn > 0) {
+                        val prefix = lyric.take(firstColumn)
+                        if (prefix.isNotBlank()) segments += ChordSegment(null, prefix)
+                    }
+                    chords.forEachIndexed { n, (column, token) ->
+                        val start = minOf(column, lyric.length)
+                        val end = minOf(chords.getOrNull(n + 1)?.first ?: lyric.length, lyric.length)
+                        var text = if (end > start) lyric.substring(start, end) else ""
+                        // a chord past the lyric's end still needs its space from the next chord
+                        if (text.isEmpty() && n < chords.lastIndex) text = " "
+                        segments += ChordSegment(bareToken(token), text)
+                    }
+                    val last = segments.last()
+                    segments[segments.lastIndex] = last.copy(text = last.text.trimEnd())
+                    lines += ChordLine(ChordLineKind.LYRIC, segments)
+                    i += 2
+                }
+            }
+            else -> {
+                lines += ChordLine(ChordLineKind.PLAIN, listOf(ChordSegment(null, line.trim()))); i++
+            }
+        }
+    }
+    return finishSheet(lines)
+}
+
+/**
+ * The Chordtela articles on a search page whose address names this song, in the page's order. Their slugs carry
+ * packaging ("chord-gitar-…-nella-kharisma") around the title, so the title must mostly be there, and the artist
+ * too — unless the whole of a multi-word title is, which names the song on its own.
+ */
+internal fun chordtelaCandidates(html: String, title: String, artist: String): List<String> {
+    val wanted = nameWords(title)
+    if (wanted.isEmpty()) return emptyList()
+    return Regex("""href\s*=\s*["'](https?://(?:www\.)?chordtela\.com/([a-z0-9][a-z0-9\-]*)/?)["']""")
+        .findAll(html).map { it.groupValues[1] to it.groupValues[2] }
+        .filter { (_, slug) ->
+            val words = slug.split('-').filter { it.isNotEmpty() }.toMutableList()
+            while (words.isNotEmpty() && words[0] in setOf("chord", "gitar", "kunci", "lirik", "lagu")) words.removeAt(0)
+            while (words.lastOrNull() == "chord") words.removeAt(words.lastIndex)
+            if (words.isEmpty() || slug.startsWith("category") || slug.startsWith("tag") || slug.startsWith("author")) {
+                false
+            } else {
+                val hit = wanted.count { w -> words.any { sameWord(w, it) } }
+                hit * 2 > wanted.size && (artistMatches(words, artist) && nameWords(artist).any { a -> words.any { sameWord(a, it) } } ||
+                    hit == wanted.size && wanted.size >= 2 || nameWords(artist).isEmpty())
+            }
+        }
+        .map { it.first }.distinct().toList()
+}
+
+/** Web codes turned back into characters: the shared decoder, plus the named quotes and dashes article pages use. */
+private fun decodeHtmlEntities(s: String): String = decodeEntities(s)
+    .replace("&rsquo;", "’").replace("&lsquo;", "‘").replace("&rdquo;", "”").replace("&ldquo;", "“")
+    .replace("&hellip;", "…").replace("&mdash;", "—").replace("&ndash;", "–").replace("&middot;", "·")
+
+/** HTML read as the text a reader sees: line breaks where the markup breaks lines, tags gone, web codes decoded. */
+private fun htmlToText(html: String): String {
+    val text = html
+        .replace(Regex("""(?is)<(script|style|noscript)\b[^>]*>.*?</\1>"""), " ")
+        .replace(Regex("""(?i)<br\s*/?>"""), "\n")
+        .replace(Regex("""(?i)</(p|div|li|tr|h[1-6]|pre|blockquote|section|article)>"""), "\n")
+        .replace(Regex("""<[^>]+>"""), "")
+    return decodeHtmlEntities(text).replace('\u00A0', ' ')
+        .lines().joinToString("\n") { it.trimEnd() }
+}
+
+/**
+ * The article text of a Chordtela page: the preformatted block carrying the most chord rows when there is one (that
+ * is where the sheet sits, columns and all), else the article body with the page around it cut away.
+ */
+internal fun chordtelaText(html: String): String {
+    val pres = Regex("""(?is)<pre\b[^>]*>(.*?)</pre>""").findAll(html).map { htmlToText(it.groupValues[1]) }.toList()
+    val bestPre = pres.maxByOrNull { pre -> pre.lines().count(::isChordLine) * 1000 + pre.length }
+    if (bestPre != null && bestPre.lines().count(::isChordLine) >= 2) return bestPre
+    var start = html.indexOf("entry-content")
+    if (start < 0) start = html.indexOf("<article")
+    if (start < 0) start = 0
+    val end = listOf("entry-footer", "post-navigation", "comments-area", "sharedaddy", "jp-relatedposts", "</article", "site-footer")
+        .map { html.indexOf(it, start + 1) }.filter { it > start }.minOrNull() ?: html.length
+    return htmlToText(html.substring(start, end))
+}

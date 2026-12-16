@@ -97,7 +97,7 @@ sealed interface SaveUi {
 internal val Faint @Composable get() = LocalContentColor.current.copy(alpha = if (com.volvasight.muvyn.ui.theme.isDark()) .72f else .66f)
 
 /** Behind the round ⋯, the bar's empty part and a picked mode button. */
-private val Dim @Composable get() = LocalContentColor.current.copy(alpha = if (com.volvasight.muvyn.ui.theme.isDark()) .22f else .16f)
+internal val Dim @Composable get() = LocalContentColor.current.copy(alpha = if (com.volvasight.muvyn.ui.theme.isDark()) .22f else .16f)
 
 /** What fills Now playing: the big cover, or lyrics or the queue in place of it, with the cover shrunk into a row. */
 enum class NowPlayingMode { Cover, Lyrics, Queue }
@@ -131,6 +131,8 @@ fun NowPlayingContent(
     onQuality: () -> Unit = {},
     /** Milliseconds this song's lyrics run earlier (negative: later), set in lyrics mode. */
     lyricsShift: Int = 0, onLyricsShift: (Int) -> Unit = {}, onLyricsSource: () -> Unit = {}, lyricsTranslate: Boolean = true,
+    /** Chords for this song, shown in place of the lyrics while the Chord toggle in the lyrics panel is on. */
+    chords: ChordUi = ChordUi.Off, onChordsToggle: (Boolean) -> Unit = {}, onRetryChords: () -> Unit = {},
     /** The listener's note on this song, one quiet line under the artist; tapping it edits it. */
     note: String? = null, onNote: () -> Unit = {},
     /** The output button in the bottom row: opens the Audio output sheet. */
@@ -152,6 +154,12 @@ fun NowPlayingContent(
         lyricsSongId = song.id
         if (previous != null && previous != song.id && mode == NowPlayingMode.Lyrics) onMode(NowPlayingMode.Cover)
     }
+    // the Chord toggle in the lyrics panel, off until asked for; saveable so turning the phone keeps it.
+    // Re-said to the view model whenever it changes or this screen is remade (rotation, process death), which
+    // is also what starts the lookup — never before the toggle is on. While it stays on, a new song is looked
+    // up as it starts, even though the panel itself closes back to the cover on a song change.
+    var chordsOn by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(chordsOn) { onChordsToggle(chordsOn) }
     val client = LocalImageClient.current
     val files = androidx.compose.ui.platform.LocalContext.current.contentResolver
     val tint by produceState<Color?>(null, song.id, client) { value = coverTint(client, song.thumbnailUrl, song.localThumbPath, files) }
@@ -235,6 +243,7 @@ fun NowPlayingContent(
             } else ModeView(
                 m, state, lyrics, onRetryLyrics, position, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onSeek, onTrim, onQuality,
                 onToggle, onNext, onPrev, onShuffle, onRepeat, onMore, onMode, output, onOutput, saved, onPick, onSuggestionMore, onMove, onRemove, top, onOpenArtist,
+                chords, chordsOn, { chordsOn = it }, onRetryChords,
             )
         }
     }
@@ -457,10 +466,13 @@ private fun ModeView(
     onMode: (NowPlayingMode) -> Unit, output: OutputInfo, onOutput: () -> Unit,
     saved: Set<String>, onPick: (Int) -> Unit, onSuggestionMore: (Int) -> Unit, onMove: (Int, Int) -> Unit, onRemove: (Int) -> Unit, rowColor: Color,
     onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit = {},
+    chords: ChordUi = ChordUi.Off, chordsOn: Boolean = false, onChordsToggle: (Boolean) -> Unit = {}, onRetryChords: () -> Unit = {},
 ) {
     val song = state.current ?: return
     val hider = remember(mode) { Hider() }
     val ready = (lyrics as? LyricsUi.Ready)?.lyrics
+    // semitones the chord sheet is shifted by, for this song only: a new song starts back at its own key
+    var transpose by androidx.compose.runtime.saveable.rememberSaveable(song.id) { androidx.compose.runtime.mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         var pulled by remember { mutableStateOf(0f) }
@@ -493,7 +505,9 @@ private fun ModeView(
         }
         Box(Modifier.weight(1f).fillMaxWidth().fadeEdges().nestedScroll(hider)) {
             if (mode == NowPlayingMode.Lyrics) {
-                if (ready != null) LyricsLines(state, position, ready, onSeek, speed = speed, shift = shift, translate = translate, onReading = { if (!it) hider.hidden = false })
+                // chords take the lyrics' place while the toggle is on; keyed by song so a new sheet starts at its top
+                if (chordsOn) androidx.compose.runtime.key(song.id) { ChordSheetView(chords, transpose, song.title, song.artist, onRetryChords) }
+                else if (ready != null) LyricsLines(state, position, ready, onSeek, speed = speed, shift = shift, translate = translate, onReading = { if (!it) hider.hidden = false })
                 else Column(Modifier.fillMaxWidth().padding(24.dp)) {
                     Text(
                         when (lyrics) { LyricsUi.Loading -> "Looking for lyrics…"; LyricsUi.Failed -> "Couldn't load lyrics. Check your connection."; else -> "No lyrics for this song." },
@@ -525,9 +539,18 @@ private fun ModeView(
                 else com.volvasight.muvyn.ui.QueueList(state, saved, onSuggestionMore, onMove, onRemove, Modifier.weight(1f), rowColor = rowColor, onPick = onPick)
             }
         }
-        androidx.compose.animation.AnimatedVisibility(!hider.hidden) {
+        // while chords are showing the controls stay put, so the toggle is always there to turn them back off
+        androidx.compose.animation.AnimatedVisibility(!hider.hidden || (mode == NowPlayingMode.Lyrics && chordsOn)) {
             Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = if (mode == NowPlayingMode.Lyrics) 24.dp else 20.dp)) {
-                if (mode == NowPlayingMode.Lyrics && ready != null) TimingRow(ready, shift, onShift, Modifier.padding(start = 12.dp), onSource)
+                if (mode == NowPlayingMode.Lyrics) {
+                    if (chordsOn) ChordControlsRow(chords, transpose, { transpose = it.coerceIn(-11, 11) }, onChordsToggle, Modifier.padding(start = 12.dp))
+                    else Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // the timing row keeps its place; the Chord toggle sits after it, at the same spot
+                        // whether or not lyrics have loaded, so it never jumps under a finger
+                        Box(Modifier.weight(1f)) { if (ready != null) TimingRow(ready, shift, onShift, onSource = onSource) }
+                        ChordToggle(on = false, onToggle = onChordsToggle)
+                    }
+                }
                 ProgressBar(state, position, Modifier.padding(horizontal = 12.dp), onSeek, onTrim, onQuality)
                 if (mode == NowPlayingMode.Queue) {
                     Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, Modifier.padding(top = 6.dp))

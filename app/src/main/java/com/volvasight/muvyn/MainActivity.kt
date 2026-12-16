@@ -248,7 +248,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     } })
     val importVm: ImportViewModel = viewModel(factory = viewModelFactory { initializer { ImportViewModel({ SpotifyImport.fetch(c.client, it) }, c.source, c.db.playlists(), c.db.songs()) } })
     val artistsVm: com.volvasight.muvyn.ui.home.ArtistsHomeViewModel = viewModel(factory = viewModelFactory { initializer { com.volvasight.muvyn.ui.home.ArtistsHomeViewModel(c.settings, com.volvasight.muvyn.data.ArtistSongs(c.source)) } })
-    val npVm: NowPlayingViewModel = viewModel(factory = viewModelFactory { initializer { NowPlayingViewModel(c.player, c.downloads, c.db.songs(), c.lyrics, c.db.notes(), picks = c.settings.lyricsPick) } })
+    val npVm: NowPlayingViewModel = viewModel(factory = viewModelFactory { initializer { NowPlayingViewModel(c.player, c.downloads, c.db.songs(), c.lyrics, c.db.notes(), picks = c.settings.lyricsPick, chordFinder = { title, artist -> c.chords.find(title, artist) }) } })
 
     val player by c.player.state.collectAsStateWithLifecycle()
     // not read here, only inside the progress bars and lyrics, so its ticks don't redraw the whole app
@@ -259,6 +259,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     val save by npVm.save.collectAsStateWithLifecycle()
     val keepScreenOn by c.settings.keepScreenOn.collectAsStateWithLifecycle()
     val lyrics by npVm.lyrics.collectAsStateWithLifecycle()
+    val chords by npVm.chords.collectAsStateWithLifecycle()
     val note by npVm.note.collectAsStateWithLifecycle()
     // the song and its note as the editor opened, so a song change while typing doesn't move the note
     var editNote by remember { mutableStateOf<Pair<Song, String>?>(null) }
@@ -580,6 +581,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     lyricsShift = player.current?.let { lyricsShifts[it.id] } ?: 0,
                     onLyricsShift = { ms -> player.current?.let { c.settings.setLyricsShift(it.id, ms) } },
                     onLyricsSource = { showLyricsSource = true; npVm.checkSources() }, lyricsTranslate = lyricsTranslate,
+                    chords = chords, onChordsToggle = npVm::onChordsToggled, onRetryChords = npVm::retryChords,
                     note = note, onNote = { player.current?.let { editNote = it to note.orEmpty() } },
                     onOutput = { showOutput = true }, onMove = c.player::move,
                     onOpenArtist = { song ->
