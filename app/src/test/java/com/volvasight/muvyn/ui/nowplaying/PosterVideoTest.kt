@@ -33,7 +33,8 @@ class PosterVideoTest {
 
     @Test fun posterHeroIs61PercentButNeverPushesControlsOff() {
         assertEquals(891f * .61f, posterHeroDp(891f, 300f), .01f)
-        assertEquals(591f, posterHeroDp(891f, 300f + 300f), .01f)
+        // a taller body leaves only what is left of the screen for the hero
+        assertEquals(291f, posterHeroDp(891f, 300f + 300f), .01f)
         assertEquals(0f, posterHeroDp(500f, 600f), .01f)
     }
 

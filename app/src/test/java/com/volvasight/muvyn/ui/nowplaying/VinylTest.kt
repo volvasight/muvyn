@@ -34,7 +34,8 @@ class VinylTest {
     @Test fun turnedSidewaysTheDeckTakesTheLeftPane() {
         val wide = vinylGeometry(891f, 411f)
         assertEquals(411f, wide.deckHeight, .01f)
-        assertEquals(1.02f * .52f * 891f, wide.radius * 2, .5f)
+        // Sonora caps the disc at .997 of the deck height, which binds before 1.02 pane widths here
+        assertEquals(.997f * 411f, wide.radius * 2, .5f)
         assertEquals(.245f * .52f * 891f, wide.center.x, .01f)
         assertEquals(.925f * .52f * 891f, wide.pivot.x, .01f)
         assertEquals(29f, wide.armRest, .001f)
