@@ -246,7 +246,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     val settingsVm: SettingsViewModel = viewModel(factory = viewModelFactory { initializer {
         SettingsViewModel(c.settings, c.recentSearches, c.db.history(), c.db.plays(), c.db.listens(), c.db.songs(), java.io.File(c.filesDir, "songs"), c.imageClient.cache, c.songCache, c.resolver::clear, appContext.getDatabasePath("music.db").parentFile, c::setFanartKey, c.addOns)
     } })
-    val importVm: ImportViewModel = viewModel(factory = viewModelFactory { initializer { ImportViewModel({ SpotifyImport.fetch(c.client, it) }, c.source, c.db.playlists(), c.db.songs()) } })
+    val importVm: ImportViewModel = viewModel(factory = viewModelFactory { initializer { ImportViewModel({ SpotifyImport.fetch(c.client, it) }, c.source, c.db.playlists(), c.db.songs(), localSongs = { c.localMusic.refresh(); c.localMusic.songs.value }) } })
     val artistsVm: com.volvasight.muvyn.ui.home.ArtistsHomeViewModel = viewModel(factory = viewModelFactory { initializer { com.volvasight.muvyn.ui.home.ArtistsHomeViewModel(c.settings, com.volvasight.muvyn.data.ArtistSongs(c.source)) } })
     val npVm: NowPlayingViewModel = viewModel(factory = viewModelFactory { initializer { NowPlayingViewModel(c.player, c.downloads, c.db.songs(), c.lyrics, c.db.notes(), picks = c.settings.lyricsPick, chordFinder = { title, artist -> c.chords.find(title, artist) }) } })
 
@@ -275,7 +275,10 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     val lyricsPicks by c.settings.lyricsPick.collectAsStateWithLifecycle()
     val lyricsTranslate by c.settings.lyricsTranslate.collectAsStateWithLifecycle()
     val pitch by c.settings.pitch.collectAsStateWithLifecycle()
-    val speedLabel = com.volvasight.muvyn.data.speedPitchLabel(speed, pitch)
+    val soundStyle by c.settings.soundStyle.collectAsStateWithLifecycle()
+    // the pill and menu name the style first, then the listener's own speed and pitch under it
+    val speedLabel = listOfNotNull(soundStyle.takeIf { it.active }?.label, com.volvasight.muvyn.data.speedPitchLabel(speed, pitch))
+        .joinToString(" · ").ifEmpty { null }
 
     var menu by remember { mutableStateOf<MenuTarget?>(null) }
     var addTo by remember { mutableStateOf<Song?>(null) }
@@ -576,12 +579,13 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     lyrics = lyrics, onRetryLyrics = npVm::retryLyrics, mode = npMode, onMode = { npModeName = it.name },
                     position = position,
                     sleep = sleep, sleepLeft = c.sleepTimer::remainingMs, onSleep = { showSleep = true },
-                    speedLabel = speedLabel, onSpeed = { showSpeed = true }, speed = speed,
+                    speedLabel = speedLabel, onSpeed = { showSpeed = true }, speed = soundStyle.effectiveSpeed(speed),
                     onSuggestionMore = suggestionMenu, onTrim = { showTrim = true }, onQuality = { showAudioPath = true },
                     lyricsShift = player.current?.let { lyricsShifts[it.id] } ?: 0,
                     onLyricsShift = { ms -> player.current?.let { c.settings.setLyricsShift(it.id, ms) } },
                     onLyricsSource = { showLyricsSource = true; npVm.checkSources() }, lyricsTranslate = lyricsTranslate,
                     chords = chords, onChordsToggle = npVm::onChordsToggled, onRetryChords = npVm::retryChords,
+                    savedAudioPath = { id -> c.db.songs().get(id)?.filePath },
                     note = note, onNote = { player.current?.let { editNote = it to note.orEmpty() } },
                     onOutput = { showOutput = true }, onMove = c.player::move,
                     onOpenArtist = { song ->
@@ -665,7 +669,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     }
                     add(MenuAction("Keep screen on", Icons.ScreenOn, lineAbove = true, switch = keepScreenOn) { c.settings.setKeepScreenOn(!keepScreenOn) })
                     add(MenuAction("Sleep timer$left", Icons.Clock) { showSleep = true })
-                    add(MenuAction("Speed and pitch" + (speedLabel?.let { " · $it" } ?: ""), Icons.Speed) { showSpeed = true })
+                    add(MenuAction("Speed, pitch and style" + (speedLabel?.let { " · $it" } ?: ""), Icons.Speed) { showSpeed = true })
                     add(MenuAction(if (note == null) "Add a note" else "Edit note", Icons.Edit) { editNote = target.song to note.orEmpty() })
                     // Trim: only here, as setting a point needs the song playing. Once trimmed, the sheet moves the points.
                     val s = target.song
@@ -758,7 +762,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
             ) { showTrim = false }
         }
         editNote?.let { (s, old) -> com.volvasight.muvyn.ui.nowplaying.NoteDialog(old, { npVm.setNote(s.id, it) }) { editNote = null } }
-        if (showSpeed) com.volvasight.muvyn.ui.SpeedPitchSheet(speed, pitch, c.settings::setSpeed, c.settings::setPitch) { showSpeed = false }
+        if (showSpeed) com.volvasight.muvyn.ui.SpeedPitchSheet(speed, pitch, soundStyle, c.settings::setSpeed, c.settings::setPitch, c.settings::setSoundStyle) { showSpeed = false }
         shareSong?.let { s -> ShareSongSheet(s, { picture = ShareTarget.of(s) }) { shareSong = null } }
         sharePlaylist?.let { t -> SharePlaylistSheet(t, { picture = t }, { sharePlaylist = null }, { PlaylistLink.make(c.client, t.title, t.songs) }) }
         if (showOutput) {

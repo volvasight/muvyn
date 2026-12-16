@@ -1,5 +1,7 @@
 package com.volvasight.muvyn.ui.playlists
 
+import com.volvasight.muvyn.data.PlaylistFileEntry
+import com.volvasight.muvyn.data.PlaylistFileImport
 import com.volvasight.muvyn.data.SpotifyImport
 import com.volvasight.muvyn.data.SpotifyPlaylist
 import com.volvasight.muvyn.data.SpotifyTrack
@@ -9,6 +11,7 @@ import com.volvasight.muvyn.data.db.PlaylistDao
 import com.volvasight.muvyn.data.db.SongDao
 import com.volvasight.muvyn.data.db.toEntity
 import com.volvasight.muvyn.data.source.MusicSource
+import com.volvasight.muvyn.data.source.Song
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -37,7 +40,7 @@ sealed interface ImportState {
 /** A link [ImportViewModel.start] takes: a Spotify or YouTube playlist. */
 fun isPlaylistLink(text: String) = YouTubeImport.playlistUrl(text) != null || SpotifyImport.playlistId(text) != null
 
-/** Spotify or YouTube link in, playlist out. Lives as long as [scope], so switching pages does not stop it. */
+/** Spotify or YouTube link, or a playlist file, in; playlist out. Lives as long as [scope], so switching pages does not stop it. */
 class PlaylistImport(
     private val scope: CoroutineScope,
     private val fetch: suspend (String) -> SpotifyPlaylist,
@@ -45,6 +48,10 @@ class PlaylistImport(
     private val playlists: PlaylistDao,
     private val songs: SongDao,
     private val fetchYouTube: suspend (String) -> YouTubePlaylist = YouTubeImport::fetch,
+    /** The music files on this phone, for matching an M3U's local paths; empty when there is no access to them. */
+    private val localSongs: suspend () -> List<Song> = { emptyList() },
+    /** One YouTube video as a song, for a file entry that held its address but no title. */
+    private val youtubeSong: suspend (String) -> Song? = YouTubeImport::song,
 ) {
     private val _state = MutableStateFlow<ImportState>(ImportState.Closed)
     val state: StateFlow<ImportState> = _state
@@ -123,7 +130,24 @@ class PlaylistImport(
                 setState(gen, ImportState.Failed(OPEN_FAILED)); return@launchImport
             }
             if (list.tracks.isEmpty()) { setState(gen, ImportState.Failed(EMPTY)); return@launchImport }
-            run(list, gen)
+            run(list.name, list.tracks.map { PlaylistFileEntry(it) }, gen)
+        }
+    }
+
+    /** A playlist file the listener picked (M3U or CSV), already read as text by the picker. */
+    fun startFile(fileName: String, text: String) {
+        if (job?.isActive == true) return
+        launchImport { gen ->
+            val file = PlaylistFileImport.parse(fileName, text)
+            if (file.entries.isEmpty()) {
+                setState(gen, ImportState.Failed("No songs were found in that file. Pick an M3U or CSV playlist."))
+                return@launchImport
+            }
+            val note = listOfNotNull(
+                if (file.skipped > 0) "${file.skipped} ${if (file.skipped == 1) "row" else "rows"} skipped: nothing usable in ${if (file.skipped == 1) "it" else "them"}." else null,
+                if (file.capped) "Only the first ${PlaylistFileImport.MAX_ENTRIES} songs were taken." else null,
+            ).joinToString(" ").ifEmpty { null }
+            run(file.name, file.entries, gen, note, file.skipped)
         }
     }
 
@@ -155,8 +179,13 @@ class PlaylistImport(
         }
     }
 
-    private suspend fun run(list: SpotifyPlaylist, gen: Int) {
-        val playlistId = playlists.create(list.name)
+    /**
+     * Fills a new playlist from [entries] in order: a known YouTube video goes straight in, a local path
+     * matches a song file on this phone when there is one, and the rest are looked up like a Spotify import.
+     * [skipped] rows never became entries; they count in the total the Done step reports.
+     */
+    private suspend fun run(name: String, entries: List<PlaylistFileEntry>, gen: Int, note: String? = null, skipped: Int = 0) {
+        val playlistId = playlists.create(name)
         importing = playlistId
         val recent = ArrayDeque<Pair<SpotifyTrack, Boolean?>>()
         val missing = mutableListOf<SpotifyTrack>()
@@ -164,20 +193,25 @@ class PlaylistImport(
         val started = System.currentTimeMillis()
         var done = 0
         try {
-            // 3 YouTube searches at a time: about 3x faster, still a polite rate. Added in Spotify's order.
-            list.tracks.chunked(PARALLEL).forEach { group ->
-                val left = if (done == 0) null else (System.currentTimeMillis() - started) / done * (list.tracks.size - done) / 1000
-                group.forEach { recent.addFirst(it to null) }
-                setState(gen, ImportState.Running(list.name, done, list.tracks.size, left, recent.take(5)))
-                // ponytail: a failed search counts as not found; offline mid-import gives a long not-found list
+            // read once, and only when the file actually points at files on this phone
+            val local = if (entries.any { it.localPath != null })
+                try { localSongs() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            else emptyList()
+            // 3 lookups at a time: about 3x faster, still a polite rate. Added in the file's order.
+            entries.chunked(PARALLEL).forEach { group ->
+                val left = if (done == 0) null else (System.currentTimeMillis() - started) / done * (entries.size - done) / 1000
+                group.forEach { recent.addFirst(display(it) to null) }
+                setState(gen, ImportState.Running(name, done, entries.size, left, recent.take(5)))
+                // ponytail: a failed lookup counts as not found; offline mid-import gives a long not-found list
                 val found = coroutineScope {
-                    group.map { track -> async { try { SpotifyImport.match(source, track) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } } }.awaitAll()
+                    group.map { entry -> async { try { resolve(entry, local) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } } }.awaitAll()
                 }
-                group.zip(found).forEach { (track, song) ->
+                group.zip(found).forEach { (entry, song) ->
                     if (song != null) {
                         songs.upsert(song.toEntity()); playlists.addSong(playlistId, song.id); added++
-                    } else missing += track
-                    recent[recent.indexOfFirst { it.first === track && it.second == null }] = track to (song != null)
+                    } else missing += display(entry)
+                    val shown = recent.indexOfFirst { it.second == null && it.first == display(entry) }
+                    if (shown >= 0) recent[shown] = display(entry) to (song != null)
                 }
                 done += group.size
                 while (recent.size > 5) recent.removeLast()
@@ -186,8 +220,30 @@ class PlaylistImport(
             if (added == 0 || gen == discardGeneration) withContext(NonCancellable) { playlists.delete(playlistId) }
             if (importing == playlistId) importing = null
         }
-        setState(gen, if (added == 0) ImportState.Failed("None of the songs were found on YouTube. Check you're online, then try again.")
-        else ImportState.Done(playlistId, list.name, added, list.tracks.size, missing))
+        setState(gen, if (added == 0) ImportState.Failed("None of the songs were found. Check you're online, then try again.")
+        else ImportState.Done(playlistId, name, added, entries.size + skipped, missing, note))
+    }
+
+    /** How an entry shows while it is looked up and in the not-found list: a bare YouTube address still needs a name. */
+    private fun display(entry: PlaylistFileEntry): SpotifyTrack =
+        if (entry.track.title.isBlank()) entry.track.copy(title = "YouTube song") else entry.track
+
+    private suspend fun resolve(entry: PlaylistFileEntry, local: List<Song>): Song? {
+        val id = entry.youtubeId
+        if (id != null) {
+            if (entry.track.title.isBlank()) youtubeSong(id)?.let { return it }
+            // the address is the song, title or no title: it goes in even when its name can't be read
+            return Song(
+                id,
+                entry.track.title.ifBlank { "Unknown song" },
+                entry.track.artist.ifBlank { "Unknown artist" },
+                entry.track.durationSec,
+                "https://i.ytimg.com/vi/$id/mqdefault.jpg",
+            )
+        }
+        if (entry.localPath != null) PlaylistFileImport.localMatch(entry, local)?.let { return it }
+        if (entry.track.title.isBlank()) return null
+        return SpotifyImport.match(source, entry.track)
     }
 
     private companion object {

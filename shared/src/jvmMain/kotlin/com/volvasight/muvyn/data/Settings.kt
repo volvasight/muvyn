@@ -5,6 +5,7 @@ import com.volvasight.muvyn.player.EqShape
 import com.volvasight.muvyn.player.EQ_PRESETS
 import com.volvasight.muvyn.player.AUTOEQ_PREFIX
 import com.volvasight.muvyn.player.eqFromOldBands
+import com.volvasight.muvyn.player.SoundStyle
 import com.volvasight.muvyn.data.source.AddOn
 import com.volvasight.muvyn.data.source.validated
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +56,11 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
     /** Pitch in semitones, -6 to +6, separate from speed. */
     val pitch: StateFlow<Int> = _pitch
     fun setPitch(steps: Int) { _pitch.value = steps; prefs.edit().putInt(PITCH, steps).apply() }
+
+    private val _soundStyle = MutableStateFlow(runCatching { SoundStyle.valueOf(prefs.getString(SOUND_STYLE, null)!!) }.getOrDefault(SoundStyle.Normal))
+    /** The one-tap sound style, a layer over speed, pitch and tuning. Kept until set back to Normal. */
+    val soundStyle: StateFlow<SoundStyle> = _soundStyle
+    fun setSoundStyle(s: SoundStyle) { _soundStyle.value = s; prefs.edit().putString(SOUND_STYLE, s.name).apply() }
 
     private val _fadeSeconds = MutableStateFlow(prefs.getInt(FADE, 0))
     /** Seconds the end of a song fades out and the next fades in, when one runs into the next. 0 is off. */
@@ -463,6 +469,7 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
         const val SMART_TRIM = "smart_trim"
         const val SPEED = "speed"
         const val PITCH = "pitch"
+        const val SOUND_STYLE = "sound_style"
         const val FADE = "fade_seconds"
         const val EQ_ON = "eq_on"
         const val MONO = "mono"
@@ -492,7 +499,7 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
         const val SOUND_SET = "sound_set"
         const val HEADPHONES = "headphones"
         const val SPEAKER = "speaker"
-        /** Each set keeps its own copy of these under its prefix. Speed and pitch stay the same everywhere. */
+        /** Each set keeps its own copy of these under its prefix. Speed, pitch and the sound style stay the same everywhere. */
         val SOUND_KEYS = listOf(
             EQ_ON, EQ_PRESET, EQ_BANDS_KEY, EQ_LEVELS, EQ_SHAPE, EQ_BASE, EQ_BEFORE, SAME_LOUDNESS, MONO,
             SPATIAL_ON, SPATIAL_HZ, SPATIAL_DB, SPATIAL_AMOUNT,

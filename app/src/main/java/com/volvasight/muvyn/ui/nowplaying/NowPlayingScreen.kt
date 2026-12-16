@@ -143,6 +143,8 @@ fun NowPlayingContent(
     starred: Boolean = false, onStar: () -> Unit = {},
     /** Tapping the artist under the title opens their page; not offered for local files or radio. */
     onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit = {},
+    /** A downloaded song's file on the phone, for cutting sound into a shared lyric video; null when not downloaded. */
+    savedAudioPath: suspend (String) -> String? = { null },
 ) {
     val song = state.current ?: return
     val live = song.isRadio
@@ -243,7 +245,7 @@ fun NowPlayingContent(
             } else ModeView(
                 m, state, lyrics, onRetryLyrics, position, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onSeek, onTrim, onQuality,
                 onToggle, onNext, onPrev, onShuffle, onRepeat, onMore, onMode, output, onOutput, saved, onPick, onSuggestionMore, onMove, onRemove, top, onOpenArtist,
-                chords, chordsOn, { chordsOn = it }, onRetryChords,
+                chords, chordsOn, { chordsOn = it }, onRetryChords, savedAudioPath,
             )
         }
     }
@@ -305,7 +307,7 @@ private fun BigCover(
                     )
                 }
                 if (sleep != SleepState.Off || speedLabel != null) Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                    if (speedLabel != null) InfoPill(Icons.Speed, speedLabel, "Change speed and pitch", onSpeed)
+                    if (speedLabel != null) InfoPill(Icons.Speed, speedLabel, "Change speed, pitch and style", onSpeed)
                     if (sleep != SleepState.Off) SleepPill(sleep, sleepLeft, onSleep)
                 }
             }
@@ -467,10 +469,19 @@ private fun ModeView(
     saved: Set<String>, onPick: (Int) -> Unit, onSuggestionMore: (Int) -> Unit, onMove: (Int, Int) -> Unit, onRemove: (Int) -> Unit, rowColor: Color,
     onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit = {},
     chords: ChordUi = ChordUi.Off, chordsOn: Boolean = false, onChordsToggle: (Boolean) -> Unit = {}, onRetryChords: () -> Unit = {},
+    savedAudioPath: suspend (String) -> String? = { null },
 ) {
     val song = state.current ?: return
     val hider = remember(mode) { Hider() }
     val ready = (lyrics as? LyricsUi.Ready)?.lyrics
+    // sharing the lyrics as a picture/video takes the panel over; playback carries on behind it
+    var sharing by remember(song.id) { mutableStateOf(false) }
+    if (sharing && mode == NowPlayingMode.Lyrics && ready != null) {
+        com.volvasight.muvyn.ui.share.LyricSharePage(
+            song, ready, shift, position() + (state.trim?.startMs ?: 0L), savedAudioPath,
+        ) { sharing = false }
+        return
+    }
     // semitones the chords are shifted by, for this song only: a new song starts back at its own key
     var transpose by androidx.compose.runtime.saveable.rememberSaveable(song.id) { androidx.compose.runtime.mutableIntStateOf(0) }
     // the found sheet matched onto the lyric lines, so its chords can ride over the synced lyrics; null when
@@ -522,6 +533,9 @@ private fun ModeView(
                         Text(song.title, style = mid.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         ArtistText(song, mid.copy(fontWeight = FontWeight.Normal), onOpenArtist)
                     }
+                }
+                if (mode == NowPlayingMode.Lyrics && ready != null) IconButton({ sharing = true }, Modifier.size(48.dp)) {
+                    Icon(Icons.Share, "Share lyrics", Modifier.size(24.dp))
                 }
                 RoundMore(onMore)
             }

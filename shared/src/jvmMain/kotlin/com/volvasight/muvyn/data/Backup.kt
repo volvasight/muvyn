@@ -46,7 +46,7 @@ private fun plainSettingTypes(): Map<String, String> =
         listOf(Settings.PITCH, Settings.FADE, Settings.TRANSITION, Settings.SILENCE_DB, Settings.SILENCE_CUT, Settings.ACCENT_COLOR, Settings.SPATIAL_HZ, Settings.SPATIAL_DB, Settings.SPATIAL_AMOUNT,
             Settings.TUNE_BALANCE, Settings.TUNE_WIDTH, Settings.TUNE_GAIN, Settings.TUNE_HIGH_PASS, Settings.TUNE_LOW_PASS, Settings.TUNE_NIGHT, Settings.CACHE_MB, Settings.RECAP_YEAR).associateWith { "int" } +
         (Settings.SPEED to "float") +
-        listOf(Settings.ARTISTS, Settings.NAME, Settings.THEME, Settings.EQ_PRESET, Settings.EQ_LEVELS, Settings.EQ_BANDS_KEY, Settings.EQ_BEFORE, Settings.EQ_SHAPE, Settings.EQ_BASE, Settings.SOUND_SET, Settings.ACCENT, Settings.ARTIST_NAMES, Settings.ADD_ONS, Settings.ADD_ON_NAMES, Settings.LOSSLESS_ORDER, Settings.LYRICS_OFF, Settings.RADIO_FAVOURITES, "recent_searches").associateWith { "string" } +
+        listOf(Settings.ARTISTS, Settings.NAME, Settings.THEME, Settings.EQ_PRESET, Settings.EQ_LEVELS, Settings.EQ_BANDS_KEY, Settings.EQ_BEFORE, Settings.EQ_SHAPE, Settings.EQ_BASE, Settings.SOUND_SET, Settings.SOUND_STYLE, Settings.ACCENT, Settings.ARTIST_NAMES, Settings.ADD_ONS, Settings.ADD_ON_NAMES, Settings.LOSSLESS_ORDER, Settings.LYRICS_OFF, Settings.RADIO_FAVOURITES, "recent_searches").associateWith { "string" } +
         ("not_suggested" to "set")
 
 /** The range each number setting can be picked in; a restored value outside it is pulled back to the nearest end. */
@@ -93,6 +93,7 @@ private fun cleanSetting(key: String, value: Any, addOnsOff: Boolean): Any? {
         // a position in TransitionStyle, which the reader already falls back from; a position past the end is dropped
         Settings.TRANSITION -> (value as Int).takeIf { it in 0..3 }
         Settings.THEME -> (value as String).takeIf { v -> ThemeMode.entries.any { it.name == v } }
+        Settings.SOUND_STYLE -> (value as String).takeIf { v -> com.volvasight.muvyn.player.SoundStyle.entries.any { it.name == v } }
         Settings.SOUND_SET -> (value as String).takeIf { it == Settings.HEADPHONES || it == Settings.SPEAKER }
         Settings.NAME -> cleanName(value as String)
         else -> when {

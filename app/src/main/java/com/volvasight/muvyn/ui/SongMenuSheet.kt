@@ -56,6 +56,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.layout.offset
+import com.volvasight.muvyn.player.SoundStyle
 import com.volvasight.muvyn.player.Trim
 import com.volvasight.muvyn.player.clipText
 import kotlinx.coroutines.delay
@@ -265,14 +266,31 @@ fun SleepTimerSheet(state: SleepState, left: () -> Long?, onMinutes: (Int) -> Un
     }
 }
 
-/** Speed (half to double) and pitch (6 steps either way), heard at once. Kept until "Back to normal". */
+/**
+ * The one-tap sound styles, then speed (half to double) and pitch (6 steps either way), all heard at once and
+ * kept until "Back to normal". A style is a layer over the speed and pitch below it, so Normal brings back
+ * exactly what was set there.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SpeedPitchSheet(speed: Float, pitch: Int, onSpeed: (Float) -> Unit, onPitch: (Int) -> Unit, onDismiss: () -> Unit) {
+fun SpeedPitchSheet(speed: Float, pitch: Int, style: SoundStyle, onSpeed: (Float) -> Unit, onPitch: (Int) -> Unit, onStyle: (SoundStyle) -> Unit, onDismiss: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     ModalBottomSheet(onDismiss, containerColor = scheme.surface, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 20.dp)) {
-            Text("Speed and pitch", style = MaterialTheme.typography.headlineSmall)
+            Text("Speed, pitch and style", style = MaterialTheme.typography.headlineSmall)
+            Text("Sound style", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyLarge)
+            SoundStyle.entries.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+                    row.forEach { s ->
+                        androidx.compose.material3.FilterChip(
+                            s == style, { onStyle(s) },
+                            { Text(s.label, Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1) },
+                            Modifier.weight(1f), shape = CircleShape,
+                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = scheme.primary, selectedLabelColor = scheme.onPrimary),
+                        )
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.SpaceBetween) {
                 Text("Speed", style = MaterialTheme.typography.bodyLarge)
                 Text(speedPitchLabel(speed, 0) ?: "1×", style = MaterialTheme.typography.titleMedium, color = scheme.primary)
@@ -302,7 +320,8 @@ fun SpeedPitchSheet(speed: Float, pitch: Int, onSpeed: (Float) -> Unit, onPitch:
                 androidx.compose.material3.OutlinedIconButton({ onPitch(pitch + 1) }, enabled = pitch < 6, modifier = Modifier.size(48.dp)) { Text("+", style = MaterialTheme.typography.titleLarge) }
             }
             androidx.compose.material3.OutlinedButton(
-                { onSpeed(1f); onPitch(0) }, Modifier.fillMaxWidth().padding(top = 20.dp).height(48.dp), enabled = speed != 1f || pitch != 0,
+                { onSpeed(1f); onPitch(0); onStyle(SoundStyle.Normal) }, Modifier.fillMaxWidth().padding(top = 20.dp).height(48.dp),
+                enabled = speed != 1f || pitch != 0 || style.active,
             ) { Text("Back to normal") }
         }
     }

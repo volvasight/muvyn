@@ -52,6 +52,16 @@ class SettingsTest {
         assertEquals(256, Settings(prefs).cacheMb.value)
     }
 
+    @Test fun soundStyleIsNormalUntilChosenAndSurvivesARestart() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("sound-style", 0)
+        assertEquals(com.volvasight.muvyn.player.SoundStyle.Normal, Settings(prefs).soundStyle.value)
+        Settings(prefs).setSoundStyle(com.volvasight.muvyn.player.SoundStyle.SlowedReverb)
+        assertEquals(com.volvasight.muvyn.player.SoundStyle.SlowedReverb, Settings(prefs).soundStyle.value)
+        // a name no version knows falls back to Normal instead of stopping the app opening
+        prefs.edit().putString(Settings.SOUND_STYLE, "bogus").apply()
+        assertEquals(com.volvasight.muvyn.player.SoundStyle.Normal, Settings(prefs).soundStyle.value)
+    }
+
     @Test fun keepScreenOnIsOffUntilChosenAndSurvivesARestart() {
         val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("keep-on", 0)
         assertFalse(Settings(prefs).keepScreenOn.value)

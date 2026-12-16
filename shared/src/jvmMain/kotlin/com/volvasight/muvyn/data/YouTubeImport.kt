@@ -9,6 +9,7 @@ import org.schabi.newpipe.extractor.ListExtractor.InfoItemsPage
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList.YouTube
 import org.schabi.newpipe.extractor.exceptions.PrivateContentException
+import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 
 /** [skipped]: entries that were deleted, private, live or too long. [capped]: a mix cut at [YouTubeImport.MIX_LIMIT]. */
@@ -27,6 +28,20 @@ object YouTubeImport {
         val video = Regex("(?:[?&]v=|youtu\\.be/)([A-Za-z0-9_-]{11})").find(text)?.groupValues?.get(1)
         return if (id.startsWith("RD") && video != null) "https://www.youtube.com/watch?v=$video&list=$id"
         else "https://www.youtube.com/playlist?list=$id"
+    }
+
+    /** One video as a song, for a playlist file that held its address but no title; null when it can't be read. */
+    suspend fun song(id: String): Song? = withContext(Dispatchers.IO) {
+        runCatching {
+            val info = StreamInfo.getInfo(YouTube, "https://www.youtube.com/watch?v=$id")
+            Song(
+                id,
+                info.name.orEmpty().trim().ifEmpty { "Unknown song" },
+                info.uploaderName.orEmpty().removeSuffix(" - Topic").trim().ifEmpty { "Unknown artist" },
+                0, "https://i.ytimg.com/vi/$id/mqdefault.jpg",
+                artistUrl = info.uploaderUrl?.takeIf { it.isNotBlank() },
+            )
+        }.getOrNull()
     }
 
     suspend fun fetch(url: String): YouTubePlaylist = withContext(Dispatchers.IO) {

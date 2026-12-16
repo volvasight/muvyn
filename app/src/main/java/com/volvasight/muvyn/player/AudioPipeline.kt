@@ -31,6 +31,8 @@ data class PipelineInput(
     val mixerRateHz: Int?, val directSupport: Int?, val output: OutputInfo,
     /** Anything in the equalizer page's Tuning tab is changed. */
     val tuning: Boolean = false,
+    /** The sound style in use, by name; null is Normal. [speed] and [pitch] already include what it does. */
+    val styleLabel: String? = null,
     /** Whose sound is in use while headphones and the speaker each keep their own: [com.volvasight.muvyn.data.Settings.HEADPHONES] or SPEAKER; null when they share one. */
     val soundSet: String? = null,
     /** An add-on's name by its key, for the Source row. */
@@ -46,7 +48,7 @@ fun pipelineGroups(i: PipelineInput): List<PipelineGroup> {
         PipelineRow(PipelineIcon.File, codecName(r.mime), formatDetail(r, i.bitrateKbps), note = "The file as it arrives, before anything touches it."),
         PipelineRow(PipelineIcon.Decoder, "Decoder", decoderDetail(r), note = "The part of Android that turns the file into raw sound."),
     ))
-    val on = i.eqOn || i.leveling || i.fadeSeconds > 0 || i.speed != 1f || i.pitch != 0 || i.trimText != null || i.skipSilence || i.spatial || i.tuning
+    val on = i.eqOn || i.leveling || i.fadeSeconds > 0 || i.speed != 1f || i.pitch != 0 || i.trimText != null || i.skipSilence || i.spatial || i.tuning || i.styleLabel != null
     val muvyn = PipelineGroup("MUVYN", on, buildList {
         i.soundSet?.let { add(PipelineRow(PipelineIcon.Headphones, "Sound set", if (it == com.volvasight.muvyn.data.Settings.SPEAKER) "Phone speaker" else "Headphones",
             note = "Headphones and the phone speaker each keep their own equalizer and tuning. The app switches by itself when headphones come or go.")) }
@@ -56,6 +58,8 @@ fun pipelineGroups(i: PipelineInput): List<PipelineGroup> {
             note = "Quiet songs are raised and loud ones lowered so you never reach for the volume."))
         add(PipelineRow(PipelineIcon.Fade, "Fade between songs", if (i.fadeSeconds > 0) "${i.fadeSeconds} s" else "Off", hot = i.fadeSeconds > 0))
         add(PipelineRow(PipelineIcon.Speed, "Speed and pitch", speedText(i.speed, i.pitch), hot = i.speed != 1f || i.pitch != 0))
+        i.styleLabel?.let { add(PipelineRow(PipelineIcon.Spatial, "Sound style", it, hot = true,
+            note = "A one-tap style sitting on top of your own speed, pitch, equalizer and tuning. Normal brings back exactly what you set.")) }
         add(PipelineRow(PipelineIcon.Trim, "Start and end of the song", i.trimText ?: "Whole song", hot = i.trimText != null))
         // not in every list: only when they are on, since then they change the sound
         if (i.skipSilence) add(PipelineRow(PipelineIcon.Silence, "Skip silence", "On", hot = true))
@@ -92,6 +96,7 @@ fun pipelineVerdict(i: PipelineInput): String {
         i.eqOn -> "the equalizer is on"
         i.leveling -> "same volume for every song is on"
         i.fadeSeconds > 0 -> "fade between songs is on"
+        i.styleLabel != null -> "the ${i.styleLabel} sound style is on"
         i.speed != 1f || i.pitch != 0 -> "speed or pitch is changed"
         i.skipSilence -> "skip silence is on"
         i.spatial -> "spatial sound is on"

@@ -129,6 +129,7 @@ fun AudioPipelineHost(c: com.volvasight.muvyn.AppContainer, songId: String, whol
     val fade by c.settings.fadeSeconds.collectAsStateWithLifecycle()
     val speed by c.settings.speed.collectAsStateWithLifecycle()
     val pitch by c.settings.pitch.collectAsStateWithLifecycle()
+    val soundStyle by c.settings.soundStyle.collectAsStateWithLifecycle()
     val silence by c.settings.skipSilence.collectAsStateWithLifecycle()
     val spatial by c.settings.spatialOn.collectAsStateWithLifecycle()
     var codec by remember { mutableStateOf<com.volvasight.muvyn.player.BtCodec?>(null) }
@@ -147,7 +148,9 @@ fun AudioPipelineHost(c: com.volvasight.muvyn.AppContainer, songId: String, whol
     androidx.compose.runtime.LaunchedEffect(songId) { saved = c.db.songs().get(songId)?.filePath != null }
     val input = com.volvasight.muvyn.player.PipelineInput(
             origin = com.volvasight.muvyn.player.songSource(songId, saved, c.songOrigin(songId), c.resolver.knownOrigin(songId)), readings = readings, bitrateKbps = c.streamKbps(songId, wholeMs),
-            eqOn = eqOn, eqName = eqName, leveling = leveling, gainDb = c.audioTap.gainDb(), fadeSeconds = fade, speed = speed, pitch = pitch,
+            eqOn = eqOn, eqName = eqName, leveling = leveling, gainDb = c.audioTap.gainDb(), fadeSeconds = fade,
+            speed = soundStyle.effectiveSpeed(speed), pitch = pitch + kotlin.math.round(soundStyle.pitchSteps).toInt(),
+            styleLabel = soundStyle.takeIf { it.active }?.label,
             trimText = trimText(trim), skipSilence = silence, spatial = spatial,
             mixerRateHz = com.volvasight.muvyn.player.mixerRateHz(context), directSupport = com.volvasight.muvyn.player.directSupport(context, readings),
             output = com.volvasight.muvyn.player.outputInfo(context, codec), tuning = !tune.neutral,

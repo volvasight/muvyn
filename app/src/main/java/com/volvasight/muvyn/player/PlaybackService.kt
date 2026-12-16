@@ -47,7 +47,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.pow
 
 /** Who is holding the controls. The service is exported, so any app may connect; what it may do differs. */
 internal enum class ControllerTier { OWN, TRUSTED, THIRD_PARTY }
@@ -126,6 +125,7 @@ class PlaybackService : MediaSessionService() {
     private var tailLoudness: LoudnessProcessor? = null
     private var tailSpatial: SpatialProcessor? = null
     private var tailTune: FineTuneProcessor? = null
+    private var tailStyle: SoundStyleProcessor? = null
     private var mainSweep: SweepProcessor? = null
     private var tailSweep: SweepProcessor? = null
 
@@ -159,12 +159,13 @@ class PlaybackService : MediaSessionService() {
         val loudness = LoudnessProcessor(c.spectrum)
         val spatial = SpatialProcessor()
         val tune = FineTuneProcessor()
+        val style = SoundStyleProcessor()
         val sweep = SweepProcessor().also { mainSweep = it }
         val levels = LoudnessMemory(getSharedPreferences("loudness", MODE_PRIVATE))
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                 DefaultAudioSink.Builder(context).setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams).setAudioProcessorChain(SilenceChain(soundChain(equalizer, loudness, spatial, sweep, tune)) { c.settings.silenceDb.value to c.settings.silenceCut.value }).build()
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams).setAudioProcessorChain(SilenceChain(soundChain(equalizer, loudness, spatial, sweep, tune, style)) { c.settings.silenceDb.value to c.settings.silenceCut.value }).build()
         }
         val player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(sources)
@@ -182,9 +183,9 @@ class PlaybackService : MediaSessionService() {
         scope.launch { c.settings.sameLoudness.collect { loudness.enabled = it; tailLoudness?.enabled = it } }
         scope.launch { c.settings.skipSilence.collect { player.skipSilenceEnabled = it } }
         scope.launch {
-            kotlinx.coroutines.flow.combine(c.settings.speed, c.settings.pitch) { s, p -> s to p }.collect { (s, p) ->
-                // pitch in semitones: each one is the twelfth root of 2
-                player.playbackParameters = androidx.media3.common.PlaybackParameters(s, 2.0.pow(p / 12.0).toFloat())
+            // the sound style is a layer over the listener's own speed and pitch, never a replacement for them
+            kotlinx.coroutines.flow.combine(c.settings.speed, c.settings.pitch, c.settings.soundStyle) { s, p, st -> Triple(s, p, st) }.collect { (s, p, st) ->
+                player.playbackParameters = androidx.media3.common.PlaybackParameters(st.effectiveSpeed(s), st.effectivePitch(p))
             }
         }
 
@@ -196,6 +197,7 @@ class PlaybackService : MediaSessionService() {
             kotlinx.coroutines.flow.combine(c.settings.mono, c.settings.spatial) { m, sp -> m to sp }.collect { (m, sp) -> spatial.set(m, sp); tailSpatial?.set(m, sp) }
         }
         scope.launch { kotlinx.coroutines.flow.combine(c.settings.tune, c.settings.compare) { t, cmp -> if (cmp) com.volvasight.muvyn.player.FineTuneSetting() else t }.collect { tune.set(it); tailTune?.set(it) } }
+        scope.launch { c.settings.soundStyle.collect { style.set(it); tailStyle?.set(it) } }
         // not immediate: a wake must run after the listener that sent it has finished, never inside it
         scope.launch(Dispatchers.Main) {
             // ponytail: polls the position 20 times a second while a fade is set and music plays; a timer per song end if battery shows it
@@ -515,12 +517,13 @@ class PlaybackService : MediaSessionService() {
                 val level = LoudnessProcessor().apply { enabled = c.settings.sameLoudness.value; leveler.hold(loudness.gainDb) }
                 val spatial = SpatialProcessor().apply { set(c.settings.mono.value, c.settings.spatial.value) }
                 val tune = FineTuneProcessor().apply { set(if (c.settings.compare.value) com.volvasight.muvyn.player.FineTuneSetting() else c.settings.tune.value) }
-                tailEqualizer = eq; tailLoudness = level; tailSpatial = spatial; tailTune = tune
+                val style = SoundStyleProcessor().apply { set(c.settings.soundStyle.value) }
+                tailEqualizer = eq; tailLoudness = level; tailSpatial = spatial; tailTune = tune; tailStyle = style
                 val sweep = SweepProcessor().also { tailSweep = it }
                 val renderers = object : DefaultRenderersFactory(this@PlaybackService) {
                     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                         DefaultAudioSink.Builder(context).setEnableFloatOutput(enableFloatOutput)
-                            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams).setAudioProcessorChain(SilenceChain(soundChain(eq, level, spatial, sweep, tune)) { c.settings.silenceDb.value to c.settings.silenceCut.value }).build()
+                            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams).setAudioProcessorChain(SilenceChain(soundChain(eq, level, spatial, sweep, tune, style)) { c.settings.silenceDb.value to c.settings.silenceCut.value }).build()
                 }
                 ExoPlayer.Builder(this, renderers)
                     .setMediaSourceFactory(sources)
@@ -555,7 +558,7 @@ class PlaybackService : MediaSessionService() {
             beatsAllowed = { !player.skipSilenceEnabled && !c.streamLow() },
             stopsAfterSong = { player.pauseAtEndOfMediaItems },
             sleepGain = { c.sleepTimer.sleepGain },
-            wanted = { androidx.media3.common.PlaybackParameters(c.settings.speed.value, 2.0.pow(c.settings.pitch.value / 12.0).toFloat()) },
+            wanted = { val st = c.settings.soundStyle.value; androidx.media3.common.PlaybackParameters(st.effectiveSpeed(c.settings.speed.value), st.effectivePitch(c.settings.pitch.value)) },
             wake = { wakeTick.trySend(Unit) },
             style = { TransitionStyle.of(c.settings.transition.value) },
             filter = { onTail, mode, hz -> (if (onTail) tailSweep else mainSweep)?.set(mode, hz) },

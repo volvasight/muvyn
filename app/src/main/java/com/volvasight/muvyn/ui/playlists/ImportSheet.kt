@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +50,7 @@ fun ImportSheet(
     state: ImportState, covers: List<SongEntity>, onImport: (String) -> Unit, onOpen: (Long) -> Unit,
     onSearch: (SpotifyTrack) -> Unit, onRetry: () -> Unit, onClose: () -> Unit, onCancel: () -> Unit = onClose,
     onShared: (com.volvasight.muvyn.data.ShareText.Shared) -> Unit = {}, openLink: suspend (String) -> com.volvasight.muvyn.data.ShareText.Shared? = { null },
+    onImportFile: (String, String) -> Unit = { _, _ -> },
 ) {
     if (state == ImportState.Closed) return
     ModalBottomSheet(
@@ -57,7 +59,7 @@ fun ImportSheet(
     ) {
         Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, bottom = 24.dp)) {
             when (state) {
-                is ImportState.Input -> LinkStep(state.error, onImport, onShared, openLink)
+                is ImportState.Input -> LinkStep(state.error, onImport, onShared, openLink, onImportFile)
                 ImportState.Opening -> { Opening(); CancelButton(onCancel) }
                 is ImportState.Running -> { Running(state); CancelButton(onCancel) }
                 is ImportState.Done -> Done(state, covers, onOpen, onSearch, onClose)
@@ -75,10 +77,32 @@ internal fun Title(text: String, sub: String?) {
 }
 
 @Composable
-private fun LinkStep(error: String?, onImport: (String) -> Unit, onShared: (com.volvasight.muvyn.data.ShareText.Shared) -> Unit, openLink: suspend (String) -> com.volvasight.muvyn.data.ShareText.Shared?) {
+private fun LinkStep(error: String?, onImport: (String) -> Unit, onShared: (com.volvasight.muvyn.data.ShareText.Shared) -> Unit, openLink: suspend (String) -> com.volvasight.muvyn.data.ShareText.Shared?, onImportFile: (String, String) -> Unit) {
     val clip = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var openFailed by remember { mutableStateOf(false) }
+    var fileError by remember { mutableStateOf<String?>(null) }
+    var reading by remember { mutableStateOf(false) }
+    val resolver = LocalContext.current.contentResolver
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null && !reading) {
+            reading = true; fileError = null
+            scope.launch {
+                try {
+                    val (name, text) = readPlaylistFile(resolver, uri)
+                    onImportFile(name, text)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: FileTooBig) {
+                    fileError = "That file is too big for a playlist."
+                } catch (e: Exception) {
+                    fileError = "Couldn't open that file."
+                } finally { reading = false }
+            }
+        }
+    }
     // a short MUVYN playlist link copied from the chat
     val code = remember { clip.getText()?.text?.let(com.volvasight.muvyn.data.PlaylistLink::codeIn) }
     // a song list a friend sent from MUVYN, copied from the chat: offered as is, no Spotify needed
@@ -89,7 +113,7 @@ private fun LinkStep(error: String?, onImport: (String) -> Unit, onShared: (com.
     var shownFor by remember(error) { mutableStateOf(link) }
     val err = error?.takeIf { link == shownFor }
     val keyboard = LocalSoftwareKeyboardController.current
-    Title("Import a playlist", "Paste a Spotify or YouTube playlist link: Share, then Copy link.")
+    Title("Import a playlist", "Paste a Spotify or YouTube playlist link: Share, then Copy link. Or pick a playlist file.")
     OutlinedTextField(
         link, { link = it }, Modifier.fillMaxWidth().padding(top = 18.dp), singleLine = true,
         placeholder = { Text("Spotify or YouTube link") }, leadingIcon = { Icon(Icons.Link, null) },
@@ -98,6 +122,21 @@ private fun LinkStep(error: String?, onImport: (String) -> Unit, onShared: (com.
     )
     val scheme = MaterialTheme.colorScheme
     Pill(null, "Import", scheme.primary, scheme.onPrimary, { keyboard?.hide(); onImport(link) }, Modifier.fillMaxWidth().padding(top = 12.dp))
+    Pill(
+        Icons.Folder, if (reading) "Opening the file…" else "Import from a file (M3U or CSV)",
+        scheme.surfaceContainerHigh, scheme.onSurface,
+        {
+            if (!reading) picker.launch(
+                // file apps name these endings all sorts of things; the contents are checked after picking
+                arrayOf(
+                    "audio/x-mpegurl", "application/x-mpegurl", "audio/mpegurl", "application/vnd.apple.mpegurl",
+                    "text/csv", "text/comma-separated-values", "text/plain", "application/octet-stream",
+                ),
+            )
+        },
+        Modifier.fillMaxWidth().padding(top = 10.dp),
+    )
+    fileError?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = scheme.error) }
     if (shared != null) Pill(
         Icons.List, "Open the copied song list: ${shared.title}", scheme.surfaceContainerHigh, scheme.onSurface,
         { onShared(shared) }, Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -185,3 +224,34 @@ private fun TrackRow(t: SpotifyTrack, found: Boolean?, note: String?, trailing: 
 @Composable
 private fun Small(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+private class FileTooBig : Exception()
+
+/** The picked file's name and text, read no further than a playlist file may be. Excel's UTF-16 CSVs are read too. */
+private suspend fun readPlaylistFile(resolver: android.content.ContentResolver, uri: android.net.Uri): Pair<String, String> =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val name = resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+        val bytes = resolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val n = input.read(chunk)
+                if (n < 0) break
+                total += n
+                if (total > com.volvasight.muvyn.data.PlaylistFileImport.MAX_BYTES) throw FileTooBig()
+                out.write(chunk, 0, n)
+            }
+            out.toByteArray()
+        } ?: error("no stream")
+        val text = when {
+            bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() ->
+                String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+            bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() ->
+                String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+            else -> String(bytes, Charsets.UTF_8)
+        }
+        (name?.takeIf { it.isNotBlank() } ?: "Imported playlist") to text
+    }

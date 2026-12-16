@@ -67,7 +67,7 @@ fun PlaylistsScreen(vm: PlaylistsViewModel, importVm: ImportViewModel, onOpen: (
         importing, (importing as? ImportState.Done)?.let { covers[it.playlistId] }.orEmpty(), importVm::start,
         onOpen = { importVm.close(); onOpen(it) }, onSearch = { importVm.searchFor(it); onSearch("${it.title} ${it.artist}") },
         onRetry = importVm::retry, onClose = importVm::close, onCancel = importVm::cancel,
-        onShared = { importVm.close(); onShared(it) }, openLink = openLink,
+        onShared = { importVm.close(); onShared(it) }, openLink = openLink, onImportFile = importVm::startFile,
     )
     if (creating) NameDialog("New playlist", "Create", "", { creating = false }) { vm.create(it); creating = false }
 }

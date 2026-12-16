@@ -146,6 +146,54 @@ class ImportViewModelTest {
         assertEquals((1..7).map { "yt$it" }, db.playlists().observeSongs(done.playlistId).first().map { it.id })
     }
 
+    @Test fun fileImportMatchesLocalYouTubeAndSearchedSongs() = runBlocking<Unit> {
+        val vm = ImportViewModel(
+            { error("no Spotify here") }, source, db.playlists(), db.songs(),
+            localSongs = { listOf(Song("local:7", "Kangen", "Dewa 19", 213, null)) },
+            youtubeSong = { id -> Song(id, "Dari YouTube", "Artis", 0, null) },
+        )
+        vm.startFile(
+            "campuran.m3u",
+            """
+            #EXTM3U
+            #EXTINF:213,Dewa 19 - Kangen
+            /storage/emulated/0/Music/Kangen.mp3
+            https://youtu.be/dQw4w9WgXcQ
+            #EXTINF:201,A - Found
+            /music/found.mp3
+            #EXTINF:180,B - Missing
+            /music/missing.mp3
+            https://example.com/stream.mp3
+            """.trimIndent(),
+        )
+        val done = vm.awaitEnd() as ImportState.Done
+        assertEquals("campuran", done.name)
+        assertEquals(3, done.added)
+        assertEquals(5, done.total) // 4 songs plus the skipped stream row
+        assertEquals(listOf("Missing"), done.missing.map { it.title })
+        assertEquals("1 row skipped: nothing usable in it.", done.note)
+        assertEquals(
+            listOf("local:7", "dQw4w9WgXcQ", "yt1"),
+            db.playlists().observeSongs(done.playlistId).first().map { it.id },
+        )
+    }
+
+    @Test fun csvFileImportSearchesByTitleAndArtist() = runBlocking<Unit> {
+        val vm = vm(emptyList())
+        vm.startFile("daftar.csv", "title,artist\nFound,A\nMissing,B\n,blank title\n")
+        val done = vm.awaitEnd() as ImportState.Done
+        assertEquals(1, done.added)
+        assertEquals(3, done.total)
+        assertEquals(listOf("Missing"), done.missing.map { it.title })
+    }
+
+    @Test fun fileWithNoSongsFailsWithoutAPlaylist() = runBlocking<Unit> {
+        val vm = vm(emptyList())
+        vm.startFile("kosong.csv", "title,artist\n,\n")
+        assertTrue(vm.awaitEnd() is ImportState.Failed)
+        assertTrue(db.playlists().observePlaylists().first().isEmpty())
+    }
+
     @Test fun wrongLinkSaysSo() {
         val vm = vm(emptyList())
         vm.start("https://youtube.com/watch?v=1")

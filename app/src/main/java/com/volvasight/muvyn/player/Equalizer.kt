@@ -102,7 +102,7 @@ class Equalizer {
  * song's own and don't move with the curve. The price: a big boost stays quieter overall, because of [EqDesign.preamp].
  */
 @UnstableApi
-fun soundChain(equalizer: EqualizerProcessor, loudness: LoudnessProcessor, spatial: SpatialProcessor, sweep: SweepProcessor, tune: FineTuneProcessor = FineTuneProcessor()): Array<AudioProcessor> = arrayOf(loudness, equalizer, spatial, tune, sweep)
+fun soundChain(equalizer: EqualizerProcessor, loudness: LoudnessProcessor, spatial: SpatialProcessor, sweep: SweepProcessor, tune: FineTuneProcessor = FineTuneProcessor(), style: SoundStyleProcessor = SoundStyleProcessor()): Array<AudioProcessor> = arrayOf(loudness, equalizer, spatial, tune, style, sweep)
 
 /**
  * Puts [Equalizer] in the player's sound path. It stays in the path while off, because joining or leaving the path
