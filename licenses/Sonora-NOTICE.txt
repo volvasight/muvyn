@@ -1,0 +1,18 @@
+MUVYN's vinyl Now Playing deck follows the geometry of Sonora's vinyl layout
+(https://github.com/kenzojulian111/Sanora-Music-Player):
+
+- app/src/main/java/com/volvasight/muvyn/ui/nowplaying/Vinyl.kt takes its deck
+  proportions from Sonora's ui/nowplaying/PlayerThemes.kt (VinylDeck) and
+  NowPlayingScreen.kt: disc diameter 1.22x the pane width (1.02x turned
+  sideways), centre at 17% of the pane width (24.5% sideways), cover label 54%
+  of the disc, tonearm pivot at 90% of the pane width and 13% of the deck
+  height (92.5% sideways), arm length 71% of the deck height, arm swing 19
+  degrees at rest and 25 playing (29/35 sideways) plus 6 degrees over the
+  song, and the label turning at 15 degrees a second. The idea of rendering
+  the disc face once into a cached bitmap texture (sweep-lit grooves) rather
+  than drawing it every frame is also Sonora's.
+
+The rendering code itself is MUVYN's own; no Sonora code or artwork was copied.
+
+Sonora is free software under the GNU General Public License v3.0, the same
+licence as MUVYN (see LICENSE).

@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -145,6 +146,11 @@ fun NowPlayingContent(
     onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit = {},
     /** A downloaded song's file on the phone, for cutting sound into a shared lyric video; null when not downloaded. */
     savedAudioPath: suspend (String) -> String? = { null },
+    /** Cover, vinyl or poster in the cover area, and the small switch in its corner that cycles them. Kept in Settings. */
+    art: com.volvasight.muvyn.data.NowPlayingArt = com.volvasight.muvyn.data.NowPlayingArt.Cover,
+    onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit = {},
+    /** The song's own music video as a light stream URL, asked on the side; null when there is none. */
+    videoStream: suspend (com.volvasight.muvyn.data.source.Song) -> String? = { null },
 ) {
     val song = state.current ?: return
     val live = song.isRadio
@@ -197,6 +203,60 @@ fun NowPlayingContent(
     val drift = if (mode == NowPlayingMode.Lyrics && !calm || amount.value > 0f) androidx.compose.animation.core.rememberInfiniteTransition(label = "drift")
         .animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(45_000, easing = androidx.compose.animation.core.LinearEasing)), label = "t") else null
     val blobs = remember(top, dark) { listOf(hueShift(top, -40f), hueShift(top, 40f), lerp(top, if (dark) Color.Black else Color.White, .55f)) }
+    // the vinyl's turn, kept here so lyrics or the queue opening over it does not restart it
+    val vinylSpin = remember { VinylSpinState() }
+    // The song's own video, the Sonora way: fetched on the side so asking for it can never delay the
+    // audio, played muted by its own player, synced to the song. Local files and radio have none, and
+    // any failure is quietly no video — the cover simply stays.
+    val wantVideo = mode == NowPlayingMode.Cover && !song.isLocal && !song.isRadio
+    val videoUrl by produceState<String?>(null, song.id, wantVideo) {
+        value = if (wantVideo) runCatching { videoStream(song) }.getOrNull() else null
+    }
+    var videoMode by androidx.compose.runtime.saveable.rememberSaveable(song.id) { mutableStateOf(true) }
+    var videoFailed by remember(song.id, videoUrl) { mutableStateOf(false) }
+    val appContext = remember(context) { context.applicationContext }
+    val videoPlayer = remember(videoUrl) {
+        val url = videoUrl ?: return@remember null
+        androidx.media3.exoplayer.ExoPlayer.Builder(appContext).build().apply {
+            volume = 0f
+            repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
+            addListener(object : androidx.media3.common.Player.Listener {
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) { videoFailed = true }
+            })
+            setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
+            prepare()
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(videoPlayer) { onDispose { videoPlayer?.release() } }
+    // background or screen off: the video stops with the page, the audio is the service's business
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var pageResumed by remember { mutableStateOf(true) }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> pageResumed = true
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> pageResumed = false
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val videoAt = remember(position, trimStart) { { position() + trimStart } }
+    LaunchedEffect(videoPlayer, state.isPlaying, pageResumed, speed) {
+        val pl = videoPlayer ?: return@LaunchedEffect
+        pl.setPlaybackSpeed(speed)
+        if (state.isPlaying && pageResumed) {
+            if (videoNeedsSeek(pl.currentPosition, videoAt())) pl.seekTo(videoAt())
+            pl.play()
+            while (true) {
+                kotlinx.coroutines.delay(500)
+                if (videoNeedsSeek(pl.currentPosition, videoAt())) pl.seekTo(videoAt())
+            }
+        } else pl.pause()
+    }
+    val showVideo = videoPlayer != null && !videoFailed
+    val heroVideo = showVideo && videoMode && art != com.volvasight.muvyn.data.NowPlayingArt.Vinyl
     Box(modifier.fillMaxSize().drawBehind {
         drawRect(Brush.verticalGradient(listOf(veilTop, veilBottom)))
         blur?.let { b ->
@@ -218,6 +278,18 @@ fun NowPlayingContent(
             }
         }
     }) {
+        // the vinyl's blurred moving background: the same muted video, blurred behind the record and
+        // veiled, as in Sonora; sharp in the artwork box instead on Cover and Poster (see BigCover)
+        if (showVideo && art == com.volvasight.muvyn.data.NowPlayingArt.Vinyl && mode == NowPlayingMode.Cover) {
+            VideoSurface(
+                videoPlayer!!,
+                Modifier.fillMaxSize().then(
+                    if (android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(22.dp)
+                    else Modifier.graphicsLayer { alpha = .55f },
+                ),
+            )
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .42f)))
+        }
         androidx.compose.animation.Crossfade(mode, animationSpec = tween(220), label = "now playing mode") { m ->
             if (m == NowPlayingMode.Cover) BoxWithConstraints(Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
@@ -226,7 +298,27 @@ fun NowPlayingContent(
                 val room = (maxHeight - body - 16.dp).coerceAtLeast(0.dp)
                 val side = room.coerceIn(maxWidth + 48.dp, maxWidth + 88.dp)
                 val shown = minOf(side, room)
-                BigCover(state, onClose, sleep, sleepLeft, onSleep, speedLabel, onSpeed, side, shown)
+                // the poster's hero: 61% of the screen as in Sonora, giving way only so the controls
+                // below keep their size and place; the title row does not move for it
+                val poster = art == com.volvasight.muvyn.data.NowPlayingArt.Poster
+                val hero = if (poster) posterHeroDp(maxHeight.value, body.value + 16f).dp else shown
+                if (art == com.volvasight.muvyn.data.NowPlayingArt.Vinyl) {
+                    // the record fills the whole screen over the page's one background — the cover colour
+                    // blurred and veiled, top to bottom — and under the header and every control, so there
+                    // is no fade, panel or horizontal edge anywhere behind or under it
+                    VinylArt(
+                        song, state.isPlaying, position,
+                        state.durationMs.takeIf { it > 0 } ?: (song.durationSec * 1000L),
+                        calm, vinylSpin, Modifier.fillMaxSize(),
+                    )
+                }
+                BigCover(
+                    state, onClose, sleep, sleepLeft, onSleep, speedLabel, onSpeed, side, hero,
+                    art, onArt,
+                    videoPlayer = if (heroVideo) videoPlayer else null,
+                    videoAvailable = showVideo && art != com.volvasight.muvyn.data.NowPlayingArt.Vinyl,
+                    videoMode = videoMode, onVideoMode = { videoMode = !videoMode },
+                )
                 Column(
                     Modifier.fillMaxWidth().offset(y = minOf(maxHeight - body, shown + 16.dp)).onSizeChanged { body = with(density) { it.height.toDp() } }
                         .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 20.dp),
@@ -236,7 +328,7 @@ fun NowPlayingContent(
                         LiveBar(state.onAir, Modifier.padding(horizontal = 12.dp).padding(top = 18.dp))
                         LiveControls(state, onToggle, Modifier.padding(top = 16.dp))
                     } else {
-                        LyricsPeek(lyrics, sung, { onMode(NowPlayingMode.Lyrics) }, onRetryLyrics, Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp))
+                        LyricsPeek(lyrics, sung, { onMode(NowPlayingMode.Lyrics) }, onRetryLyrics, Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp), big = poster)
                         ProgressBar(state, position, Modifier.padding(horizontal = 12.dp).padding(top = 8.dp), onSeek, onTrim, onQuality)
                         Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, Modifier.padding(top = 16.dp))
                     }
@@ -266,6 +358,9 @@ private fun pale(c: Color, keep: Float, value: Float): Color {
 private fun BigCover(
     state: PlayerUiState, onClose: () -> Unit, sleep: SleepState, sleepLeft: () -> Long?, onSleep: () -> Unit, speedLabel: String?, onSpeed: () -> Unit,
     side: androidx.compose.ui.unit.Dp, shown: androidx.compose.ui.unit.Dp,
+    art: com.volvasight.muvyn.data.NowPlayingArt, onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit,
+    videoPlayer: androidx.media3.exoplayer.ExoPlayer? = null,
+    videoAvailable: Boolean = false, videoMode: Boolean = true, onVideoMode: () -> Unit = {},
 ) {
     val song = state.current ?: return
     val density = LocalDensity.current
@@ -277,12 +372,48 @@ private fun BigCover(
             onDragStopped = { v -> if (pulled > with(density) { 72.dp.toPx() } || v > 1_800f) onClose() },
         ),
     ) {
-        // no box around it: the cover itself turns clear by [shown], over the page's one background, so there is no edge to see
-        Cover(
-            song.id, song.thumbnailUrl, song.localThumbPath, side,
-            Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true).fadeOut(if (side > 0.dp) shown / side else 1f), radius = 0.dp, label = song.title,
+        if (art == com.volvasight.muvyn.data.NowPlayingArt.Vinyl) {
+            // nothing here: the record is already drawn full-screen behind this area (see above), over the
+            // one background; the header, the switch below and every control keep their places over it
+        } else if (art == com.volvasight.muvyn.data.NowPlayingArt.Poster) {
+            // the poster hero, after Sonora: artwork (or the sharp video) filling the hero, its lower
+            // edge curved, over the page's one background; the big sung line sits under it in the body
+            Box(Modifier.fillMaxSize().posterCurve()) {
+                Cover(
+                    song.id, song.thumbnailUrl, song.localThumbPath, maxOf(side, shown),
+                    Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true), radius = 0.dp, label = song.title,
+                )
+                if (videoPlayer != null) VideoSurface(videoPlayer, Modifier.fillMaxSize())
+                Box(
+                    Modifier.fillMaxWidth().height(160.dp).align(Alignment.BottomCenter).background(
+                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .45f))),
+                    ),
+                )
+            }
+        } else {
+            // no box around it: the cover itself turns clear by [shown], over the page's one background, so there is no edge to see
+            Box(Modifier.fillMaxSize()) {
+                Cover(
+                    song.id, song.thumbnailUrl, song.localThumbPath, side,
+                    Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true).fadeOut(if (side > 0.dp) shown / side else 1f), radius = 0.dp, label = song.title,
+                )
+                // the sharp video in the artwork box, over the cover so a slow first frame still shows it,
+                // its lower edge shaded into the page like the cover's fade
+                if (videoPlayer != null) {
+                    VideoSurface(videoPlayer, Modifier.fillMaxSize())
+                    Box(
+                        Modifier.fillMaxWidth().height(140.dp).align(Alignment.BottomCenter).background(
+                            Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .5f))),
+                        ),
+                    )
+                }
+            }
+        }
+        if (videoAvailable) VideoModePill(
+            videoMode, onVideoMode,
+            Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 68.dp),
         )
-        Box(
+        if (art != com.volvasight.muvyn.data.NowPlayingArt.Vinyl) Box(
             Modifier.fillMaxWidth().height(200.dp).background(
                 Brush.verticalGradient(*(0..12).map { k -> k / 12f to Color.Black.copy(alpha = .8f * (1f - smooth01(k / 12f))) }.toTypedArray()),
             ),
@@ -312,7 +443,46 @@ private fun BigCover(
                 }
             }
         }
+        // cover, vinyl or poster: a small round switch in the cover area's corner, over the art and clear
+        // of every control below, so swapping never moves anything else on the page
+        val nextArt = when (art) {
+            com.volvasight.muvyn.data.NowPlayingArt.Cover -> com.volvasight.muvyn.data.NowPlayingArt.Vinyl
+            com.volvasight.muvyn.data.NowPlayingArt.Vinyl -> com.volvasight.muvyn.data.NowPlayingArt.Poster
+            com.volvasight.muvyn.data.NowPlayingArt.Poster -> com.volvasight.muvyn.data.NowPlayingArt.Cover
+        }
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp).size(48.dp).clip(CircleShape)
+                .clickable(role = Role.Button, onClickLabel = "Show the ${nextArt.name.lowercase()} layout") { onArt(nextArt) }
+                .semantics { contentDescription = nextArt.name; selected = art != com.volvasight.muvyn.data.NowPlayingArt.Cover },
+            Alignment.Center,
+        ) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = .38f)), Alignment.Center) {
+                Icon(
+                    when (nextArt) {
+                        com.volvasight.muvyn.data.NowPlayingArt.Cover -> Icons.Picture
+                        com.volvasight.muvyn.data.NowPlayingArt.Vinyl -> Icons.Vinyl
+                        com.volvasight.muvyn.data.NowPlayingArt.Poster -> Icons.Poster
+                    },
+                    null, Modifier.size(22.dp), tint = Color.White,
+                )
+            }
+        }
     }
+}
+
+/**
+ * The poster hero's curved lower edge, after Sonora: the left side ends higher, the right side sweeps
+ * up further, and the page's background shows under the curve.
+ */
+private fun Modifier.posterCurve() = drawWithContent {
+    val edge = size.height - 26.4.dp.toPx()
+    val curve = androidx.compose.ui.graphics.Path().apply {
+        lineTo(0f, edge)
+        quadraticTo(size.width / 2, edge, size.width, edge - 51.2.dp.toPx())
+        lineTo(size.width, 0f)
+        close()
+    }
+    with(drawContext.canvas) { save(); clipPath(curve); this@drawWithContent.drawContent(); restore() }
 }
 
 /** Fades what is drawn to clear on a smooth curve, fully gone at [end] (a share of its height) and below. */

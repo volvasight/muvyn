@@ -62,6 +62,16 @@ class SettingsTest {
         assertEquals(com.volvasight.muvyn.player.SoundStyle.Normal, Settings(prefs).soundStyle.value)
     }
 
+    @Test fun nowPlayingArtIsCoverUntilChosenAndSurvivesARestart() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("now-playing-art", 0)
+        assertEquals(NowPlayingArt.Cover, Settings(prefs).nowPlayingArt.value)
+        Settings(prefs).setNowPlayingArt(NowPlayingArt.Vinyl)
+        assertEquals(NowPlayingArt.Vinyl, Settings(prefs).nowPlayingArt.value)
+        // a name no version knows falls back to the cover instead of stopping the app opening
+        prefs.edit().putString(Settings.NOW_PLAYING_ART, "bogus").apply()
+        assertEquals(NowPlayingArt.Cover, Settings(prefs).nowPlayingArt.value)
+    }
+
     @Test fun keepScreenOnIsOffUntilChosenAndSurvivesARestart() {
         val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("keep-on", 0)
         assertFalse(Settings(prefs).keepScreenOn.value)

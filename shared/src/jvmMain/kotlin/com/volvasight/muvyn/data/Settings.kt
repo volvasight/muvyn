@@ -14,6 +14,9 @@ import kotlinx.coroutines.flow.stateIn
 
 enum class ThemeMode { PHONE, LIGHT, DARK }
 
+/** What fills Now playing's cover area: the plain cover, the big spinning vinyl, or the poster hero. */
+enum class NowPlayingArt { Cover, Vinyl, Poster }
+
 const val FIRST_LAUNCH_SEEN = "first_launch_seen"
 
 /**
@@ -254,6 +257,11 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
         _accent.value = choice; _accentColor.value = color
         prefs.edit().putString(ACCENT, choice).putInt(ACCENT_COLOR, color).apply()
     }
+
+    private val _nowPlayingArt = MutableStateFlow(runCatching { NowPlayingArt.valueOf(prefs.getString(NOW_PLAYING_ART, null)!!) }.getOrDefault(NowPlayingArt.Cover))
+    /** Cover or vinyl in Now playing's cover area. The plain cover until vinyl is chosen there or in Settings > Look. */
+    val nowPlayingArt: StateFlow<NowPlayingArt> = _nowPlayingArt
+    fun setNowPlayingArt(art: NowPlayingArt) { _nowPlayingArt.value = art; prefs.edit().putString(NOW_PLAYING_ART, art.name).apply() }
 
     private val _pureBlack = MutableStateFlow(prefs.getBoolean(PURE_BLACK, false))
     /** The dark theme in true black instead of dark grey. */
@@ -506,6 +514,7 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
             TUNE_BALANCE, TUNE_WIDTH, TUNE_GAIN, TUNE_LIMITER, TUNE_HIGH_PASS, TUNE_LOW_PASS, TUNE_NIGHT,
         )
         val SET_PREFIX = mapOf(HEADPHONES to "set_headphones_", SPEAKER to "set_speaker_")
+        const val NOW_PLAYING_ART = "now_playing_art"
         const val ACCENT = "accent"
         const val PURE_BLACK = "pure_black"
         const val RECAP_YEAR = "recap_shown_year"

@@ -98,4 +98,49 @@ class LyricShareModelTest {
         assertEquals(30, frameCount(1_000))
         assertEquals(1, frameCount(1))
     }
+
+    @Test fun theVinylSitsOnTopAndTheWordsUnderItNeverOverlap() {
+        // every shape, picture and video, however many lines were picked
+        for (ratio in LyricShareRatio.entries) {
+            for ((w, h) in listOf(ratio.pictureW to ratio.pictureH, ratio.videoW to ratio.videoH)) {
+                for (lines in 1..MAX_SHARE_LINES) {
+                    val place = lyricShareLayout(w, h, lines)
+                    val where = "$ratio ${w}x$h lines=$lines"
+                    // watermark, words and footer inside the frame; the disc is cropped only by the top edge
+                    for (r in listOf(place.watermark, place.lyricBand, place.footer, place.footerText, place.vinylLabel)) {
+                        assertTrue(where, r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h)
+                    }
+                    assertTrue(where, place.vinyl.left >= 0 && place.vinyl.right <= w && place.vinyl.top < 0 && place.vinyl.bottom < h)
+                    // the disc is the big element across the top, centred, its cover label 47% of it
+                    assertEquals(where, w / 2f, place.vinyl.centerX, .01f)
+                    assertEquals(where, .47f, place.vinylLabel.width / place.vinyl.width, .001f)
+                    assertTrue(where, place.vinyl.width > w * .45f)
+                    assertTrue(where, place.vinylLabel.width > w * .2f)
+                    // nothing overlaps the words: not the watermark, the disc, its label or the footer
+                    assertFalse(where, place.lyricBand.overlaps(place.watermark))
+                    assertFalse(where, place.lyricBand.overlaps(place.vinyl))
+                    assertFalse(where, place.lyricBand.overlaps(place.vinylLabel))
+                    assertFalse(where, place.lyricBand.overlaps(place.footer))
+                    assertFalse(where, place.lyricBand.overlaps(place.footerText))
+                    // the order down the frame: watermark, disc, words, names along the bottom
+                    assertTrue(where, place.watermark.bottom < place.lyricBand.top)
+                    assertTrue(where, place.vinyl.bottom < place.lyricBand.top)
+                    assertTrue(where, place.footer.top > place.lyricBand.bottom)
+                    assertEquals(where, w / 2f, place.lyricBand.centerX, .01f)
+                    assertTrue(where, place.lyricBand.width > w * .8f)
+                    assertTrue(where, place.lyricBand.height > h * .22f)
+                }
+            }
+        }
+    }
+
+    @Test fun fewerPickedLinesGetBiggerWords() {
+        val sizes = (1..MAX_SHARE_LINES).map { lyricShareLayout(608, 1080, it).lyricTextEm }
+        assertEquals(sizes.sortedDescending(), sizes)
+        // even four lines start bigger than the old fixed size, and the names stay readable under them
+        assertTrue(sizes.last() > 1.5f)
+        val place = lyricShareLayout(608, 1080, 2)
+        assertTrue(place.titleEm > place.artistEm)
+        assertTrue(place.lyricTextEm > place.titleEm)
+    }
 }

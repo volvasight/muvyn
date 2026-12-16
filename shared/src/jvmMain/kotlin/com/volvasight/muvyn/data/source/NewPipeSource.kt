@@ -173,6 +173,29 @@ class NewPipeSource : MusicSource {
     }
 
     /**
+     * The song's own video, fetched on the side for Now playing's muted video (the Sonora way: asking for it
+     * can never break or delay the audio). Light only, at most 480p; any failure is quietly no video.
+     */
+    override suspend fun videoStream(song: Song): String? {
+        if (song.isLocal || song.isRadio) return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val info = StreamInfo.getInfo(YouTube, song.url)
+                val candidates = (info.videoOnlyStreams.map { it to true } + info.videoStreams.map { it to false })
+                    .map { (s, only) ->
+                        VideoCandidate(
+                            url = s.content,
+                            height = s.height.takeIf { it > 0 }
+                                ?: Regex("(\\d+)p").find(s.resolution.orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: 0,
+                            videoOnly = only,
+                        )
+                    }
+                pickVideoCandidate(candidates)?.url
+            }.getOrNull()
+        }
+    }
+
+    /**
      * YouTube Music's mix for the song (the "RDAMVM" list), which holds only music. YouTube's plain related videos
      * also hold talks and podcasts, so they are only the fallback when the mix can't be loaded.
      */

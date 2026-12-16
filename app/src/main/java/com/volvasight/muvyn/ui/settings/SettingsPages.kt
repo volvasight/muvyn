@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.volvasight.muvyn.BuildConfig
 import com.volvasight.muvyn.R
 import com.volvasight.muvyn.data.Lyrics
+import com.volvasight.muvyn.data.NowPlayingArt
 import com.volvasight.muvyn.data.ThemeMode
 import com.volvasight.muvyn.data.UpdateState
 import com.volvasight.muvyn.ui.Icons
@@ -120,6 +121,7 @@ fun SoundSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, on
 fun LookSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
     val s = vm.settings
     val theme by s.theme.collectAsStateWithLifecycle()
+    val nowPlayingArt by s.nowPlayingArt.collectAsStateWithLifecycle()
     val pureBlack by s.pureBlack.collectAsStateWithLifecycle()
     val accent by s.accent.collectAsStateWithLifecycle()
     val accentColor by s.accentColor.collectAsStateWithLifecycle()
@@ -139,6 +141,11 @@ fun LookSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
                 androidx.compose.foundation.layout.Box(
                     Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape).padding(3.dp).size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
                 )
+            }
+        }
+        Group("Now playing") {
+            Item("Cover, vinyl or poster", below = true) {
+                Segments(listOf("Cover", "Vinyl", "Poster"), nowPlayingArt.ordinal, Modifier.fillMaxWidth(), fill = true) { s.setNowPlayingArt(NowPlayingArt.entries[it]) }
             }
         }
         Group("Artist pages") {

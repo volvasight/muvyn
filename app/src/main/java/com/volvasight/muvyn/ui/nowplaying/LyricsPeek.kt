@@ -45,11 +45,12 @@ internal fun peekLine(lyrics: Lyrics?, at: Long): String? = when (lyrics) {
  * lyrics too, so the controls don't move between songs or while lyrics load.
  */
 @Composable
-internal fun LyricsPeek(lyrics: LyricsUi, sung: () -> Long, onShowAll: () -> Unit, onRetry: () -> Unit = {}, modifier: Modifier = Modifier) {
+internal fun LyricsPeek(lyrics: LyricsUi, sung: () -> Long, onShowAll: () -> Unit, onRetry: () -> Unit = {}, modifier: Modifier = Modifier, big: Boolean = false) {
     val ready = (lyrics as? LyricsUi.Ready)?.lyrics
     // changes only when the sung line does, so the position ticks stop here
     val line by remember(ready, sung) { derivedStateOf { peekLine(ready, sung()) } }
-    val base = modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("lyrics peek")
+    // the poster layout's preview: the sung line large under the hero, two lines tall, same tap to open
+    val base = modifier.fillMaxWidth().heightIn(min = if (big) 72.dp else 48.dp).testTag("lyrics peek")
     when {
         line != null -> Row(
             base.clip(RoundedCornerShape(8.dp))
@@ -60,7 +61,13 @@ internal fun LyricsPeek(lyrics: LyricsUi, sung: () -> Long, onShowAll: () -> Uni
         ) {
             Icon(Icons.Note, null, Modifier.size(20.dp), tint = Faint)
             Crossfade(line, Modifier.weight(1f), animationSpec = tween(150), label = "lyric peek") { t ->
-                Text(t.orEmpty(), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    t.orEmpty(),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = if (big) 24.sp else 16.sp, lineHeight = if (big) 30.sp else 22.sp, fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis,
+                )
             }
             Icon(Icons.Chevron, null, Modifier.size(18.dp), tint = Faint)
         }

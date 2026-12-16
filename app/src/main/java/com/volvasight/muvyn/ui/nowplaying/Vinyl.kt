@@ -1,0 +1,492 @@
+// The vinyl deck's geometry — disc diameter and centre, cover-label share, tonearm pivot, arm
+// length and angles, and the label's turn rate — follows Sonora's vinyl layout
+// (https://github.com/kenzojulian111/Sanora-Music-Player, GPL-3.0), see licenses/Sonora-NOTICE.txt.
+// The rendering below is MUVYN's own.
+package com.volvasight.muvyn.ui.nowplaying
+
+import android.util.LruCache
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.volvasight.muvyn.data.source.Song
+import com.volvasight.muvyn.ui.components.Cover
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * MUVYN's vinyl, sized like Sonora's deck (see the notice at the top of this file): the record lives
+ * in a deck across the top of Now playing, 1.22 screen-widths across with its centre at 17% of the
+ * width, so its left side runs off the screen. The cover is the label — 54% of the disc across — and
+ * turns at 15 degrees a second while the disc itself, a cached bitmap texture of sweep-lit grooves,
+ * stands still. The tonearm pivots at 90% across and 13% down the deck, 71% of the deck tall: it
+ * lifts and swings to its rest angle when the song changes or playback pauses, settles onto the
+ * groove to play, and walks 6 degrees further across the record over the song.
+ *
+ * Everything is drawn here — no borrowed artwork — over the page's one full-screen background and
+ * behind the header and every control, whose sizes and places are exactly the cover layout's.
+ *
+ * The pure geometry and spin maths sit above the composable so they are unit-tested directly.
+ */
+
+/** A point in the same units as the width and height handed to [vinylGeometry] (pixels on screen, dp in tests). */
+data class VinylPoint(val x: Float, val y: Float)
+
+/** Where the deck, the record, its label and the tonearm sit on a screen of a given size. */
+data class VinylGeometry(
+    val deckHeight: Float,
+    val center: VinylPoint,
+    val radius: Float,
+    val labelRadius: Float,
+    val pivot: VinylPoint,
+    val armLength: Float,
+    val armRest: Float,
+    val armPlay: Float,
+)
+
+fun vinylGeometry(width: Float, height: Float): VinylGeometry {
+    val w = width.coerceAtLeast(1f)
+    val h = height.coerceAtLeast(1f)
+    // turned sideways the deck takes the left pane, a little over half the width, full height;
+    // upright it is the band across the top, as tall as the width wants, at most 63% of the screen
+    val wide = w > h
+    val pane = if (wide) .52f * w else w
+    val deck = if (wide) h else minOf(1.28f * w, .63f * h)
+    val diameter = minOf(.997f * deck, (if (wide) 1.02f else 1.22f) * pane)
+    return VinylGeometry(
+        deckHeight = deck,
+        // centre at 17% across the pane and half the deck down: left side off screen, right rim
+        // near 78% of the width upright
+        center = VinylPoint((if (wide) .245f else .17f) * pane, deck / 2),
+        radius = diameter / 2,
+        // the cover label is 54% of the disc across
+        labelRadius = .27f * diameter,
+        pivot = VinylPoint((if (wide) .925f else .90f) * pane, .13f * deck),
+        armLength = .71f * deck,
+        armRest = if (wide) 29f else VINYL_ARM_REST,
+        armPlay = if (wide) 35f else VINYL_ARM_PLAY,
+    )
+}
+
+/** How far through the song, 0..1; a song with no known length (radio) sits at the outer groove. */
+fun vinylProgress(positionMs: Long, durationMs: Long): Float =
+    if (durationMs <= 0) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+
+/** The tonearm's swing from rest, degrees: 19 at rest, 25 settled on the groove, 6 more across the song. */
+const val VINYL_ARM_REST = 19f
+const val VINYL_ARM_PLAY = 25f
+const val VINYL_ARM_WALK = 6f
+
+/** The arm's swing while playing at [progress], needle down: settled, then walking in over the song. */
+fun vinylArmAngle(progress: Float, geometry: VinylGeometry): Float =
+    geometry.armPlay + VINYL_ARM_WALK * progress.coerceIn(0f, 1f)
+
+/**
+ * Where the needle touches for an arm swung [swingDeg] from rest: one arm's length from the pivot,
+ * pointing down and to the left across the record. At rest it sits on the outer groove; playing, it
+ * walks in toward the label as the swing grows.
+ */
+fun vinylNeedle(swingDeg: Float, geometry: VinylGeometry): VinylPoint {
+    val a = Math.toRadians((90f + swingDeg).toDouble())
+    return VinylPoint(
+        geometry.pivot.x + (cos(a) * geometry.armLength).toFloat(),
+        geometry.pivot.y + (sin(a) * geometry.armLength).toFloat(),
+    )
+}
+
+/** The groove the needle rides at [progress] while playing, as a distance from the record's centre. */
+fun vinylGrooveRadius(progress: Float, geometry: VinylGeometry): Float {
+    val n = vinylNeedle(vinylArmAngle(progress, geometry), geometry)
+    return hypot(n.x - geometry.center.x, n.y - geometry.center.y)
+}
+
+/** The label's turn: where it points and how fast it is going, degrees and degrees a second. */
+data class VinylSpin(val angleDeg: Float = 0f, val speedDegPerSec: Float = 0f)
+
+/** The label turns 15 degrees a second while playing — one turn every 24 seconds, like a real deck. */
+const val VINYL_FULL_SPEED = 15f
+
+/**
+ * The spin [dtMs] later. Playing spins it up over about two thirds of a second, pausing lets it
+ * coast down a little slower, and the angle only ever moves by the speed it actually had — so
+ * resuming picks up exactly where the coast left it, never jumping. With the system's animations
+ * off ([reducedMotion]) the label stands still at whatever angle it had.
+ */
+fun advanceVinylSpin(spin: VinylSpin, playing: Boolean, dtMs: Float, reducedMotion: Boolean = false): VinylSpin {
+    if (reducedMotion) return spin.copy(speedDegPerSec = 0f)
+    val dt = dtMs.coerceIn(0f, 100f) / 1000f
+    if (dt == 0f) return spin
+    val target = if (playing) VINYL_FULL_SPEED else 0f
+    val rate = if (playing) 24f else 18f
+    val speed = when {
+        spin.speedDegPerSec < target -> minOf(target, spin.speedDegPerSec + rate * dt)
+        spin.speedDegPerSec > target -> maxOf(target, spin.speedDegPerSec - rate * dt)
+        else -> target
+    }
+    val angle = (spin.angleDeg + (spin.speedDegPerSec + speed) / 2 * dt) % 360f
+    return VinylSpin(angle, speed)
+}
+
+/** The spin, kept by Now playing so opening lyrics or the queue and coming back does not restart the turn. */
+class VinylSpinState {
+    var spin by mutableStateOf(VinylSpin())
+}
+
+private val Lime = Color(0xFFC6FF3D)
+
+/**
+ * The disc's face as one bitmap: sweep-lit black vinyl, hundreds of fine grooves, smoother track
+ * bands and a polished rim. Rendered once per size and cached — the disc never turns, only the
+ * cover label on it does, so nothing here is redrawn per frame.
+ */
+private val discTextures = LruCache<Int, ImageBitmap>(2)
+
+private fun discTexture(edge: Int): ImageBitmap {
+    discTextures.get(edge)?.let { return it }
+    val bitmap = ImageBitmap(edge, edge)
+    val r = edge / 2f
+    val c = Offset(r, r)
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap), Size(edge.toFloat(), edge.toFloat())) {
+        // the face: black vinyl under a sweep of room light, bright wedges opposite each other
+        drawCircle(
+            Brush.sweepGradient(
+                listOf(
+                    Color(0xFF26282E), Color(0xFF0B0B0D), Color(0xFF17181C), Color(0xFF050506),
+                    Color(0xFF2A2C33), Color(0xFF0B0B0D), Color(0xFF141519), Color(0xFF26282E),
+                ),
+                center = c,
+            ),
+            r, c,
+        )
+        // a soft falloff so the rim reads darker than the middle, like a real pressing
+        drawCircle(
+            Brush.radialGradient(
+                listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = .38f)),
+                center = c, radius = r,
+            ),
+            r, c,
+        )
+        // fine grooves from just outside the label to the rim; each ring's brightness breathes a
+        // little (deterministic pseudo-noise) so the surface reads as cut, not flat
+        var i = 0
+        val rings = 170
+        while (i <= rings) {
+            val gr = r * (.555f + i * (.415f / rings))
+            val n = kotlin.math.abs(sin(i * 12.9898f) * 43758.5453f) % 1f
+            val light = .02f + .05f * n
+            drawCircle(
+                if (i % 2 == 0) Color.White.copy(alpha = light) else Color.Black.copy(alpha = light + .06f),
+                gr, c, style = Stroke(width = maxOf(.7f, r * .0018f)),
+            )
+            i++
+        }
+        // track bands: smoother, darker stretches with a polished edge line
+        for (band in listOf(.64f, .75f, .86f)) {
+            drawCircle(Color.Black.copy(alpha = .30f), r * band, c, style = Stroke(width = r * .018f))
+            drawCircle(Color.White.copy(alpha = .11f), r * (band + .010f), c, style = Stroke(width = maxOf(.8f, r * .0022f)))
+            drawCircle(Color.White.copy(alpha = .05f), r * (band - .010f), c, style = Stroke(width = maxOf(.8f, r * .0022f)))
+        }
+        // specular sweep: two soft wedges of light across the grooves, many translucent arcs so
+        // the falloff is photographic; fixed to the room, it never turns
+        val disc = Path().apply { addOval(Rect(c.x - r, c.y - r, c.x + r, c.y + r)) }
+        clipPath(disc) {
+            for ((base, peak) in listOf(118f to .15f, 298f to .09f)) {
+                var k = -26
+                while (k <= 26) {
+                    val fall = 1f - kotlin.math.abs(k) / 27f
+                    drawArc(
+                        Color.White.copy(alpha = peak * fall * fall),
+                        startAngle = base + k * 1.35f, sweepAngle = 1.6f, useCenter = true,
+                        topLeft = c - Offset(r, r), size = Size(2 * r, 2 * r),
+                    )
+                    k++
+                }
+            }
+        }
+        // dead wax just outside the label, then the rim: bright where it catches the light,
+        // dark opposite, with MUVYN's lime hairline just inside it
+        drawCircle(Color.White.copy(alpha = .06f), r * .545f, c, style = Stroke(width = r * .016f))
+        drawArc(
+            Color.White.copy(alpha = .50f), startAngle = 150f, sweepAngle = 130f, useCenter = false,
+            topLeft = c - Offset(r * .996f, r * .996f), size = Size(2 * r * .996f, 2 * r * .996f),
+            style = Stroke(width = maxOf(1f, r * .004f)),
+        )
+        drawArc(
+            Color.Black.copy(alpha = .85f), startAngle = -30f, sweepAngle = 130f, useCenter = false,
+            topLeft = c - Offset(r * .996f, r * .996f), size = Size(2 * r * .996f, 2 * r * .996f),
+            style = Stroke(width = maxOf(1f, r * .005f)),
+        )
+        drawCircle(Lime.copy(alpha = .32f), r * .985f, c, style = Stroke(width = maxOf(.8f, r * .0028f)))
+    }
+    bitmap.prepareToDraw()
+    discTextures.put(edge, bitmap)
+    return bitmap
+}
+
+/**
+ * The vinyl deck behind everything else Now playing draws: the record, the cover turning as its
+ * label, the tonearm with its needle on the groove. It only animates while it is on screen (Now
+ * playing open, cover mode, app in front) and stops once a pause has coasted to rest.
+ */
+@Composable
+fun VinylArt(
+    song: Song,
+    playing: Boolean,
+    position: () -> Long,
+    durationMs: Long,
+    reducedMotion: Boolean,
+    holder: VinylSpinState,
+    modifier: Modifier = Modifier,
+) {
+    var progress by remember { mutableFloatStateOf(vinylProgress(position(), durationMs)) }
+    // a seek while paused (or with animations off) still moves the needle: read the place on every recompose
+    SideEffect { progress = vinylProgress(position(), durationMs) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val shown by lifecycle.currentStateFlow.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.CREATED)
+    val inFront = shown.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    LaunchedEffect(playing, reducedMotion, inFront) {
+        if (reducedMotion) {
+            holder.spin = advanceVinylSpin(holder.spin, playing = false, dtMs = 0f, reducedMotion = true)
+            return@LaunchedEffect
+        }
+        if (!inFront) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (playing || holder.spin.speedDegPerSec > 0f) {
+            val t = withFrameNanos { it }
+            val dtMs = (t - last) / 1_000_000f
+            last = t
+            holder.spin = advanceVinylSpin(holder.spin, playing, dtMs)
+            progress = vinylProgress(position(), durationMs)
+        }
+    }
+    // the arm's swing and lift: lifted and at rest before the first play, down on the groove while
+    // playing, lifted a touch back when paused; a new song lifts, swings home and settles again
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >
+        androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val armRest = if (wide) 29f else VINYL_ARM_REST
+    val armPlay = if (wide) 35f else VINYL_ARM_PLAY
+    val arm = remember { Animatable(armRest) }
+    val lift = remember { Animatable(1f) }
+    var played by remember { mutableStateOf(false) }
+    var previousId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(song.id, playing, reducedMotion, armRest, armPlay) {
+        val changed = previousId != null && previousId != song.id
+        previousId = song.id
+        val target = when {
+            playing -> armPlay
+            played -> armPlay - 2f
+            else -> armRest
+        }
+        if (reducedMotion) {
+            arm.snapTo(target)
+            lift.snapTo(if (playing) 0f else 1f)
+        } else {
+            if ((!playing || changed) && lift.value < 1f) lift.animateTo(1f, tween(95))
+            if (playing && changed) arm.animateTo(armRest, tween(140))
+            if (arm.value != target) arm.animateTo(target, tween(if (played) 145 else if (changed) 190 else 330))
+            if (playing && lift.value > 0f) lift.animateTo(0f, tween(110))
+        }
+        if (playing) played = true
+    }
+    BoxWithConstraints(modifier.clipToBounds()) {
+        val geoDp = vinylGeometry(maxWidth.value, maxHeight.value)
+        val label = (geoDp.labelRadius * 2).dp
+        val density = LocalDensity.current
+        val edge = with(density) { (geoDp.radius * 2).dp.roundToPx() }.coerceIn(1, 1024)
+        val disc by produceState(discTextures.get(edge), edge) {
+            value = discTextures.get(edge) ?: withContext(Dispatchers.Default) { discTexture(edge) }
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            val g = vinylGeometry(size.width, size.height)
+            val c = Offset(g.center.x, g.center.y)
+            val r = g.radius
+            // cast shadow: soft layers offset down-right, denser near the rim, dissolving outward
+            for (i in 12 downTo 1) {
+                drawCircle(
+                    Color.Black.copy(alpha = .05f),
+                    r * (1f + .004f * i), c + Offset(r * .009f * i, r * .014f * i),
+                )
+            }
+            // the record's edge wall under the face, so the disc has thickness
+            drawCircle(Color(0xFF050506), r, c + Offset(0f, r * .010f))
+            drawCircle(Color(0xFF1A1C20), r, c + Offset(0f, r * .005f))
+            val image = disc
+            if (image != null) {
+                drawImage(
+                    image,
+                    dstOffset = IntOffset((c.x - r).roundToInt(), (c.y - r).roundToInt()),
+                    dstSize = IntSize((2 * r).roundToInt(), (2 * r).roundToInt()),
+                )
+            } else {
+                drawCircle(Color(0xFF111113), r, c)
+            }
+        }
+        // the cover as the label, turning with the record
+        Cover(
+            song.id, song.thumbnailUrl, song.localThumbPath, label,
+            Modifier
+                .offset(x = (geoDp.center.x - geoDp.labelRadius).dp, y = (geoDp.center.y - geoDp.labelRadius).dp)
+                .graphicsLayer { rotationZ = holder.spin.angleDeg },
+            radius = label / 2, label = song.title,
+        )
+        Canvas(Modifier.fillMaxSize()) {
+            val g = vinylGeometry(size.width, size.height)
+            val c = Offset(g.center.x, g.center.y)
+            val w = size.width
+            // the paper label's edge: a soft shadow where paper meets vinyl, a light catch
+            // opposite, then the lime ring and the spindle with its metal collar
+            drawCircle(Color.Black.copy(alpha = .45f), g.labelRadius + w * .003f, c + Offset(w * .002f, w * .004f), style = Stroke(width = w * .008f))
+            drawArc(
+                Color.White.copy(alpha = .32f), startAngle = 140f, sweepAngle = 120f, useCenter = false,
+                topLeft = c - Offset(g.labelRadius, g.labelRadius), size = Size(2 * g.labelRadius, 2 * g.labelRadius),
+                style = Stroke(width = maxOf(1f, w * .003f)),
+            )
+            drawCircle(Lime.copy(alpha = .85f), g.labelRadius, c, style = Stroke(width = maxOf(1.5f, w * .004f)))
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0xFF6A7078), Color(0xFF23262B), Color(0xFF0B0B0C)), center = c - Offset(w * .008f, w * .008f), radius = w * .035f),
+                g.radius * .030f, c,
+            )
+            drawCircle(Color(0xFF050506), g.radius * .014f, c)
+            drawCircle(Color.White.copy(alpha = .35f), g.radius * .014f, c, style = Stroke(width = maxOf(.8f, w * .002f)))
+
+            // the tonearm: polished metal tube on a cylinder base, casting its own shadow; the
+            // needle walks in with the song while it is down, and the shadow grows as it lifts
+            val swing = arm.value + VINYL_ARM_WALK * progress * (1f - lift.value)
+            val needlePoint = vinylNeedle(swing, g)
+            val needle = Offset(needlePoint.x, needlePoint.y)
+            val pivot = Offset(g.pivot.x, g.pivot.y)
+            val dir = (needle - pivot) / g.armLength
+            var perp = Offset(-dir.y, dir.x)
+            if (perp.y > 0) perp = -perp
+            val ctrl = (pivot + needle) / 2f + perp * (g.armLength * .018f)
+            fun armPath(shift: Offset) = Path().apply {
+                moveTo(pivot.x + shift.x, pivot.y + shift.y)
+                quadraticBezierTo(ctrl.x + shift.x, ctrl.y + shift.y, needle.x + shift.x, needle.y + shift.y)
+            }
+            val shadowShift = Offset(w * .004f, w * (.006f + .010f * lift.value))
+            for (i in 3 downTo 1) {
+                drawPath(
+                    armPath(shadowShift * i.toFloat()),
+                    Color.Black.copy(alpha = .08f),
+                    style = Stroke(width = w * (.013f + .0025f * i), cap = StrokeCap.Round),
+                )
+            }
+            // counterweight: a stub and a fat metal cylinder behind the base
+            val stub = pivot - dir * (w * .085f)
+            drawLine(Color.Black.copy(alpha = .35f), pivot + shadowShift, stub + shadowShift, strokeWidth = w * .030f, cap = StrokeCap.Round)
+            drawLine(
+                Brush.linearGradient(listOf(Color(0xFF8B929D), Color(0xFF3A3F47), Color(0xFF14161A)), start = pivot + perp * w * .02f, end = pivot - perp * w * .02f),
+                pivot, stub, strokeWidth = w * .026f, cap = StrokeCap.Round,
+            )
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0xFF7D848F), Color(0xFF2B2F36), Color(0xFF101216)), center = stub - Offset(w * .012f, w * .012f), radius = w * .048f),
+                w * .030f, stub,
+            )
+            drawCircle(Color.White.copy(alpha = .22f), w * .030f, stub, style = Stroke(width = maxOf(1f, w * .003f)))
+            drawCircle(Color.Black.copy(alpha = .5f), w * .017f, stub, style = Stroke(width = maxOf(1f, w * .003f)))
+            // the tube: dark underside, mid metal, then a thin bright highlight line along its top
+            drawPath(armPath(Offset(0f, w * .004f)), Color(0xFF20232A), style = Stroke(width = w * .015f, cap = StrokeCap.Round))
+            drawPath(
+                armPath(Offset.Zero),
+                Brush.linearGradient(listOf(Color(0xFFD7DBE2), Color(0xFF9AA1AD), Color(0xFF6B727E)), start = pivot, end = needle),
+                style = Stroke(width = w * .0125f, cap = StrokeCap.Round),
+            )
+            drawPath(
+                armPath(perp * (w * .004f)),
+                Color.White.copy(alpha = .75f),
+                style = Stroke(width = maxOf(1f, w * .003f), cap = StrokeCap.Round),
+            )
+            // headshell: black shell along the groove tangent, gradient top, finger lift, screws, lime stripe
+            val tangent = Math.toDegrees(atan2((needle.y - c.y).toDouble(), (needle.x - c.x).toDouble())).toFloat() + 90f
+            rotate(degrees = tangent, pivot = needle) {
+                drawRoundRect(
+                    Color.Black.copy(alpha = .40f),
+                    topLeft = needle + Offset(-w * .052f, -w * .011f), size = Size(w * .108f, w * .034f),
+                    cornerRadius = CornerRadius(w * .010f, w * .010f),
+                )
+                drawRoundRect(
+                    Brush.linearGradient(listOf(Color(0xFF3C414B), Color(0xFF17191E), Color(0xFF0B0C0F)), start = needle + Offset(0f, -w * .018f), end = needle + Offset(0f, w * .018f)),
+                    topLeft = needle + Offset(-w * .056f, -w * .017f), size = Size(w * .108f, w * .034f),
+                    cornerRadius = CornerRadius(w * .010f, w * .010f),
+                )
+                drawRoundRect(
+                    Color.White.copy(alpha = .20f),
+                    topLeft = needle + Offset(-w * .056f, -w * .017f), size = Size(w * .108f, w * .009f),
+                    cornerRadius = CornerRadius(w * .007f, w * .007f),
+                )
+                drawLine(Color(0xFF9AA1AD), needle + Offset(w * .026f, -w * .017f), needle + Offset(w * .046f, -w * .034f), strokeWidth = maxOf(1.5f, w * .004f), cap = StrokeCap.Round)
+                for (sx in listOf(-w * .036f, -w * .016f)) {
+                    drawCircle(Color(0xFF565D68), w * .0045f, needle + Offset(sx, 0f))
+                    drawCircle(Color.White.copy(alpha = .5f), w * .0018f, needle + Offset(sx - w * .0015f, -w * .0015f))
+                }
+                drawRoundRect(
+                    Lime.copy(alpha = .9f),
+                    topLeft = needle + Offset(w * .032f, -w * .017f), size = Size(w * .010f, w * .034f),
+                    cornerRadius = CornerRadius(w * .004f, w * .004f),
+                )
+            }
+            // the stylus point itself, a bright tip in a dark collar
+            drawCircle(Color(0xFF101216), w * .008f, needle)
+            drawCircle(Color.White, w * .003f, needle)
+            // the base: a machined cylinder — plinth shadow, brushed top, inner bearing, lime index dot
+            drawCircle(Color.Black.copy(alpha = .45f), w * .052f, pivot + Offset(w * .005f, w * .010f))
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0xFF565D68), Color(0xFF23262C), Color(0xFF0C0D10)), center = pivot - Offset(w * .020f, w * .024f), radius = w * .09f),
+                w * .050f, pivot,
+            )
+            drawArc(
+                Color.White.copy(alpha = .5f), startAngle = 150f, sweepAngle = 120f, useCenter = false,
+                topLeft = pivot - Offset(w * .050f, w * .050f), size = Size(w * .100f, w * .100f),
+                style = Stroke(width = maxOf(1f, w * .003f)),
+            )
+            drawCircle(Color(0xFF17191E), w * .032f, pivot)
+            drawCircle(Color.White.copy(alpha = .14f), w * .032f, pivot, style = Stroke(width = maxOf(1f, w * .0025f)))
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0xFF8B929D), Color(0xFF2B2F36)), center = pivot - Offset(w * .007f, w * .007f), radius = w * .026f),
+                w * .014f, pivot,
+            )
+            drawCircle(Lime, w * .0055f, pivot + Offset(w * .036f, -w * .036f))
+        }
+    }
+}

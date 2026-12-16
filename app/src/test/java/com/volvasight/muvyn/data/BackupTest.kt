@@ -371,6 +371,7 @@ class BackupTest {
         s.setEqShape(com.volvasight.muvyn.player.EqShape.DEFAULT.with(3, hz = 300.0))
         s.setMonochrome(true); s.setCacheMb(2048); s.setHideNonMusic(false); s.setLyricsSource("lrclib", false)
         s.setLyricsTranslate(false); s.setRecapShownYear(2025); s.setName("Ali"); s.setTransition(1); s.setSilence(-40, 50)
+        s.setNowPlayingArt(NowPlayingArt.Vinyl)
         s.setArtistName("a", NameLook()); s.addAddOn(com.volvasight.muvyn.data.source.AddOn("box", "https://box.example", "Box"))
         s.setLyricsShift("a", 100); s.setLyricsPick("a", "lrclib")
         RadioFavourites(app.asPrefs()).toggle(com.volvasight.muvyn.data.source.RadioStation("u", "Radio", "https://r.example", null, "", "", "", 0))

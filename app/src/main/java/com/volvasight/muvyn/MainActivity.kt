@@ -258,6 +258,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     val playlists by plVm.playlists.collectAsStateWithLifecycle()
     val save by npVm.save.collectAsStateWithLifecycle()
     val keepScreenOn by c.settings.keepScreenOn.collectAsStateWithLifecycle()
+    val nowPlayingArt by c.settings.nowPlayingArt.collectAsStateWithLifecycle()
     val lyrics by npVm.lyrics.collectAsStateWithLifecycle()
     val chords by npVm.chords.collectAsStateWithLifecycle()
     val note by npVm.note.collectAsStateWithLifecycle()
@@ -585,6 +586,8 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     onLyricsShift = { ms -> player.current?.let { c.settings.setLyricsShift(it.id, ms) } },
                     onLyricsSource = { showLyricsSource = true; npVm.checkSources() }, lyricsTranslate = lyricsTranslate,
                     chords = chords, onChordsToggle = npVm::onChordsToggled, onRetryChords = npVm::retryChords,
+                    art = nowPlayingArt, onArt = c.settings::setNowPlayingArt,
+                    videoStream = { song -> c.source.videoStream(song) },
                     savedAudioPath = { id -> c.db.songs().get(id)?.filePath },
                     note = note, onNote = { player.current?.let { editNote = it to note.orEmpty() } },
                     onOutput = { showOutput = true }, onMove = c.player::move,

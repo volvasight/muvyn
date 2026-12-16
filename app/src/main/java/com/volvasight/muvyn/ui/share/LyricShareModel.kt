@@ -107,3 +107,78 @@ fun plainLinesShown(count: Int, elapsedMs: Long, totalMs: Long): Int {
 
 /** Frames in a video of [durationMs] at [fps]. */
 fun frameCount(durationMs: Long, fps: Int = 30): Int = ((durationMs * fps + 999) / 1000).toInt().coerceAtLeast(1)
+
+/** A rectangle in the shared picture's own pixels. */
+data class ShareRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    val width: Float get() = right - left
+    val height: Float get() = bottom - top
+    val centerX: Float get() = (left + right) / 2
+    val centerY: Float get() = (top + bottom) / 2
+    fun overlaps(other: ShareRect): Boolean =
+        width > 0 && height > 0 && other.width > 0 && other.height > 0 &&
+            left < other.right && other.left < right && top < other.bottom && other.top < bottom
+}
+
+/**
+ * Where everything sits in one shared lyric picture/video frame, in pixels: the watermark small at the top,
+ * the vinyl — a grooved disc with the cover as its big label — across the top, cropped a little by the top
+ * edge, the picked lines big under it, and the song's name and artist centred in a footer along the bottom.
+ * The preview and the rendered picture/video all draw through this one layout, so what is previewed is what
+ * is saved. Text sizes are in em, a twentieth of the width.
+ */
+data class LyricShareLayout(
+    val sideMargin: Float,
+    val watermark: ShareRect,
+    /** The disc across the top; its top runs a little off the frame, the rest is in view. */
+    val vinyl: ShareRect,
+    /** The cover on the disc: 47% of its diameter, the same share as Now playing's vinyl, fully in view. */
+    val vinylLabel: ShareRect,
+    val lyricBand: ShareRect,
+    val footer: ShareRect,
+    val footerText: ShareRect,
+    val lyricTextEm: Float,
+    val titleEm: Float,
+    val artistEm: Float,
+)
+
+fun lyricShareLayout(width: Int, height: Int, lineCount: Int): LyricShareLayout {
+    val w = width.toFloat().coerceAtLeast(1f)
+    val h = height.toFloat().coerceAtLeast(1f)
+    val em = w / 20f
+    val side = 1.6f * em
+    // clear of the bars a story is viewed under, whichever way the frame is shaped
+    val topMargin = maxOf(1.4f * em, .055f * h)
+    val bottomMargin = maxOf(1.4f * em, .05f * h)
+    val watermark = ShareRect(side, topMargin, w - side, topMargin + .95f * em)
+    // the disc: as wide as the frame allows and never more than half its height, centred across, its centre
+    // 30% of its diameter below the top margin so the top is cropped but the label sits clear under the
+    // watermark; whatever the shape, the words below keep the rest of the frame
+    val disc = minOf(.98f * w, .50f * h)
+    val discCenterY = topMargin + .30f * disc
+    val vinyl = ShareRect((w - disc) / 2, discCenterY - disc / 2, (w + disc) / 2, discCenterY + disc / 2)
+    val label = .47f * disc
+    val vinylLabel = ShareRect((w - label) / 2, discCenterY - label / 2, (w + label) / 2, discCenterY + label / 2)
+    // the name and artist centred along the bottom; the cover itself is already on the disc
+    val footerHeight = 2.3f * em
+    val footer = ShareRect(side, h - bottomMargin - footerHeight, w - side, h - bottomMargin)
+    // the words own everything between the disc and the footer, clear of both
+    val lyricBand = ShareRect(side, vinyl.bottom + .55f * em, w - side, footer.top - .55f * em)
+    return LyricShareLayout(
+        sideMargin = side,
+        watermark = watermark,
+        vinyl = vinyl,
+        vinylLabel = vinylLabel,
+        lyricBand = lyricBand,
+        footer = footer,
+        footerText = footer,
+        // fewer picked lines, bigger words; the draw still shrinks them until the block fits the band
+        lyricTextEm = when (lineCount.coerceIn(1, MAX_SHARE_LINES)) {
+            1 -> 2.05f
+            2 -> 1.9f
+            3 -> 1.75f
+            else -> 1.6f
+        },
+        titleEm = 1.02f,
+        artistEm = .86f,
+    )
+}

@@ -143,5 +143,12 @@ val Headphones = icon("headphones", "M12 1c-4.97 0-9 4.03-9 9v7c0 1.66 1.34 3 3 
         fill = SolidColor(Color.Black), pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd,
     ).build()
     // what the sound plays through, on Now playing's output button: the phone's speaker is [Output], over-ear is [Headphones]
+    /** A record: the disc with its centre hole cut out, for Now playing's cover/vinyl switch. */
+    val Vinyl = ImageVector.Builder("vinyl", 24.dp, 24.dp, 24f, 24f).addPath(
+        addPathNodes("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM12 5.6a6.4 6.4 0 1 0 0 12.8 6.4 6.4 0 0 0 0-12.8zM12 6.9a5.1 5.1 0 1 0 0 10.2 5.1 5.1 0 0 0 0-10.2z"),
+        fill = SolidColor(Color.Black), pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd,
+    ).build()
+    /** A poster: a tall picture with a curved lower edge, for Now playing's layout switch. */
+    val Poster = icon("poster", "M5 2h14a2 2 0 0 1 2 2v13.2c-5.6 2.8-11.4 2.8-18 0V4a2 2 0 0 1 2-2zm3 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-3 10.6c2-2.6 4-3.9 6-3.9s4 1.3 6 3.9c1.2-.5 2.4-1.1 3.5-1.9V4H4v11.1c.3.2.7.4 1 .5z")
     val Earbuds = icon("earbuds", "M7.5 3a4.5 4.5 0 0 0-1 8.89V19a2 2 0 0 0 4 0v-8.15A4.5 4.5 0 0 0 7.5 3zm9 0a4.5 4.5 0 0 1 1 8.89V19a2 2 0 0 1-4 0v-8.15A4.5 4.5 0 0 1 16.5 3z")
 }
