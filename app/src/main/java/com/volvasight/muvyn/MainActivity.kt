@@ -635,7 +635,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                 ) { incoming = null }
             }
             // lyric times count from the whole song's start, the player from the trim's
-            picture?.let { t -> MakePicturePage(t, c.lyrics, player.current?.id == t.songs.firstOrNull()?.id && !t.playlist, { position() + (player.trim?.startMs ?: 0) + (lyricsShifts[player.current?.id] ?: 0) }) { picture = null } }
+            picture?.let { t -> MakePicturePage(t, c.lyrics, player.current?.id == t.songs.firstOrNull()?.id && !t.playlist, { position() + (player.trim?.startMs ?: 0) + (lyricsShifts[player.current?.id] ?: 0) }, art = nowPlayingArt) { picture = null } }
             // above the mini player, tabs and Now playing; not over the first-open screens
             if (!covered) com.volvasight.muvyn.ui.LosslessCheckHost(c.losslessCheck, c.playbackSession, { c.settings.monochrome.value }, FadeBarSpec.solid(mini, navInset))
             if (!firstSeen && fresh == null) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))

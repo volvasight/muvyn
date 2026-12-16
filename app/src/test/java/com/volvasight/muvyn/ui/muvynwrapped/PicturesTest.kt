@@ -26,6 +26,7 @@ import com.volvasight.muvyn.data.muvynwrapped.ageStats
 import com.volvasight.muvyn.data.muvynwrapped.stats
 import com.volvasight.muvyn.ui.components.loadCover
 import com.volvasight.muvyn.ui.share.CardBackground
+import com.volvasight.muvyn.ui.share.SharePlayerArt
 import com.volvasight.muvyn.ui.share.drawCard
 import com.volvasight.muvyn.ui.share.clearSharedPictures
 import com.volvasight.muvyn.ui.share.sharePictures
@@ -135,6 +136,23 @@ class PicturesTest {
         // the hash recorded from drawCard with the MUVYN watermark (CI run 49327322322)
         val band = IntArray(1080 * 160).also { b.getPixels(it, 0, 1080, 0, 0, 1080, 160) }
         assertEquals(996037014, band.contentHashCode())
+    }
+
+    @Test fun makeAPictureMirrorsThePlayerLayout() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        fun card(art: SharePlayerArt, story: Boolean = true, playlist: Boolean = false) =
+            drawCard(ctx, "All Angels Cry", "SID Official Channel", "Most of their life", listOf(null), playlist, story, CardBackground.BLACK, null, Color(0xFFC6FF3D), art, .4f)
+        fun hash(b: Bitmap): Int { val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height); return px.contentHashCode() }
+        val cover = card(SharePlayerArt.Cover); val vinyl = card(SharePlayerArt.Vinyl); val poster = card(SharePlayerArt.Poster)
+        // vinyl and poster are their own pictures, not the plain cover card
+        assertTrue(hash(vinyl) != hash(cover)); assertTrue(hash(poster) != hash(cover)); assertTrue(hash(vinyl) != hash(poster))
+        // square keeps the layout too, at square size
+        val square = card(SharePlayerArt.Vinyl, story = false)
+        assertEquals(1080, square.width); assertEquals(1080, square.height)
+        assertTrue(hash(square) != hash(card(SharePlayerArt.Cover, story = false)))
+        // a playlist has no player to mirror: its card is unchanged by the layout
+        assertEquals(hash(card(SharePlayerArt.Cover, playlist = true)), hash(card(SharePlayerArt.Vinyl, playlist = true)))
+        listOf(cover, vinyl, poster, square).forEach { it.recycle() }
     }
 
     @Test fun topSongWaitsForTheCover() {

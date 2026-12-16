@@ -52,6 +52,42 @@ internal const val POSTER_HERO_SHARE = .61f
 internal fun posterHeroDp(screenDp: Float, bodyDp: Float): Float =
     minOf(screenDp * POSTER_HERO_SHARE, (screenDp - bodyDp).coerceAtLeast(0f))
 
+/** The layout switch's touch area, the same in every layout. */
+internal const val LAYOUT_SWITCH_SIZE_DP = 48f
+
+/** How far the layout switch sits from the right edge, the same in every layout. */
+internal const val LAYOUT_SWITCH_END_DP = 16f
+
+/** Cover and Vinyl: how far the layout switch sits above the artwork box's bottom edge. */
+internal const val LAYOUT_SWITCH_BOTTOM_DP = 12f
+
+/**
+ * Poster: how far below the status bar the layout switch sits — under the 48 dp header with 8 dp
+ * of air. The poster's hero can run taller than the cover height the title row is placed from, so
+ * the artwork box's bottom-right corner lands on the title row's ⋯ (and right under the Video
+ * pill); the top-right corner under the header is clear of both, and of the lyric preview below.
+ */
+internal const val POSTER_LAYOUT_SWITCH_TOP_DP = 56f
+
+/** Poster with the speed/sleep pills showing under the header: the switch drops below that row too. */
+internal const val POSTER_LAYOUT_SWITCH_TOP_WITH_PILLS_DP = 94f
+
+/** Where the layout switch's touch area lands, in dp from the screen's top-left. */
+internal data class LayoutSwitchBoundsDp(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+/**
+ * The layout switch's bounds on a [widthDp]-wide screen whose artwork box is [heroDp] tall.
+ * Cover and Vinyl keep it in the artwork box's bottom-right corner, which sits a clear 32 dp
+ * above the title row's ⋯ there; Poster puts it top-right under the header instead (see
+ * [POSTER_LAYOUT_SWITCH_TOP_DP]), below the speed/sleep pill row when [headerPills] show.
+ */
+internal fun layoutSwitchBoundsDp(poster: Boolean, headerPills: Boolean, widthDp: Float, heroDp: Float, statusBarDp: Float): LayoutSwitchBoundsDp {
+    val right = widthDp - LAYOUT_SWITCH_END_DP
+    val top = if (poster) statusBarDp + if (headerPills) POSTER_LAYOUT_SWITCH_TOP_WITH_PILLS_DP else POSTER_LAYOUT_SWITCH_TOP_DP
+        else heroDp - LAYOUT_SWITCH_BOTTOM_DP - LAYOUT_SWITCH_SIZE_DP
+    return LayoutSwitchBoundsDp(right - LAYOUT_SWITCH_SIZE_DP, top, right, top + LAYOUT_SWITCH_SIZE_DP)
+}
+
 /**
  * The muted video itself, centre-cropped to fill its box like a cover. A TextureView, so the blurred
  * background behind the vinyl can blur the frames too. The player is owned by the caller and rehomed

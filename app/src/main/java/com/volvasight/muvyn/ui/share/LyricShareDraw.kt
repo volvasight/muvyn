@@ -178,7 +178,7 @@ private val ShareLime = Color(0xFFC6FF3D)
  * it with its needle on the groove at [armProgress] through the song. With no cover to show, the label
  * is the cover colour or the accent, deepened.
  */
-private fun drawShareVinyl(
+internal fun drawShareVinyl(
     c: Canvas, place: LyricShareLayout, cover: Bitmap?, tint: Color?, accent: Color, em: Float,
     labelAngleDeg: Float, armProgress: Float,
 ) {
@@ -358,7 +358,7 @@ private fun drawCoverFill(c: Canvas, dst: RectF, cover: Bitmap?, tint: Color?, a
  * edge curved (left side ending higher, right sweeping up), shaded at the top for the watermark and
  * at the bottom into the page. In a video it pushes in slowly by [heroZoom].
  */
-private fun drawSharePoster(c: Canvas, place: LyricShareLayout, cover: Bitmap?, tint: Color?, accent: Color, heroZoom: Float) {
+internal fun drawSharePoster(c: Canvas, place: LyricShareLayout, cover: Bitmap?, tint: Color?, accent: Color, heroZoom: Float) {
     val hero = place.hero
     val w = hero.width
     val edge = hero.bottom - .045f * w
@@ -381,7 +381,7 @@ private fun drawSharePoster(c: Canvas, place: LyricShareLayout, cover: Bitmap?, 
 }
 
 /** The plain cover in the share: square, rounded, soft shadow, pushing in slowly by [heroZoom] in a video. */
-private fun drawShareCover(c: Canvas, place: LyricShareLayout, cover: Bitmap?, tint: Color?, accent: Color, em: Float, heroZoom: Float) {
+internal fun drawShareCover(c: Canvas, place: LyricShareLayout, cover: Bitmap?, tint: Color?, accent: Color, em: Float, heroZoom: Float) {
     val hero = place.hero
     val dst = RectF(hero.left, hero.top, hero.right, hero.bottom)
     val radius = .045f * hero.width

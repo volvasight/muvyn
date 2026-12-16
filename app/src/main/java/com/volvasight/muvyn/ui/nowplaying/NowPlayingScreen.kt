@@ -460,15 +460,23 @@ private fun BigCover(
                 }
             }
         }
-        // cover, vinyl or poster: a small round switch in the cover area's corner, over the art and clear
-        // of every control below, so swapping never moves anything else on the page
+        // cover, vinyl or poster: a small round switch over the art, clear of every control below, so
+        // swapping never moves anything else on the page. Cover and Vinyl keep it in the artwork box's
+        // bottom-right corner; Poster's hero can run past where the title row starts, so there that
+        // corner lands on the title row's ⋯ under the Video pill — Poster puts the switch top-right
+        // under the header instead, below the speed/sleep pills when they show (see PosterVideo.kt)
         val nextArt = when (art) {
             com.volvasight.muvyn.data.NowPlayingArt.Cover -> com.volvasight.muvyn.data.NowPlayingArt.Vinyl
             com.volvasight.muvyn.data.NowPlayingArt.Vinyl -> com.volvasight.muvyn.data.NowPlayingArt.Poster
             com.volvasight.muvyn.data.NowPlayingArt.Poster -> com.volvasight.muvyn.data.NowPlayingArt.Cover
         }
+        val poster = art == com.volvasight.muvyn.data.NowPlayingArt.Poster
         Box(
-            Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp).size(48.dp).clip(CircleShape)
+            Modifier.then(
+                if (poster) Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(end = LAYOUT_SWITCH_END_DP.dp, top = (if (sleep != SleepState.Off || speedLabel != null) POSTER_LAYOUT_SWITCH_TOP_WITH_PILLS_DP else POSTER_LAYOUT_SWITCH_TOP_DP).dp)
+                else Modifier.align(Alignment.BottomEnd).padding(end = LAYOUT_SWITCH_END_DP.dp, bottom = LAYOUT_SWITCH_BOTTOM_DP.dp),
+            ).size(LAYOUT_SWITCH_SIZE_DP.dp).clip(CircleShape)
                 .clickable(role = Role.Button, onClickLabel = "Show the ${nextArt.name.lowercase()} layout") { onArt(nextArt) }
                 .semantics { contentDescription = nextArt.name; selected = art != com.volvasight.muvyn.data.NowPlayingArt.Cover },
             Alignment.Center,

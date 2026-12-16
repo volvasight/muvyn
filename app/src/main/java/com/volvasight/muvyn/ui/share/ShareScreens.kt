@@ -112,7 +112,7 @@ fun ShareSongSheet(song: Song, onPicture: () -> Unit, onDismiss: () -> Unit) {
             Option(Icons.Link, "Send a link", "The song's name and its YouTube link. Anyone can open it, with or without MUVYN.") { sendText(context, ShareText.song(song)); onDismiss() }
             Message(ShareText.song(song))
         }
-        Option(Icons.Picture, "Make a picture", "Cover, name and one line of the lyrics, for a story or a chat.", Modifier.padding(top = 6.dp)) { onPicture(); onDismiss() }
+        Option(Icons.Picture, "Make a picture", "The player as you have it, name and one line of the lyrics, for a story or a chat.", Modifier.padding(top = 6.dp)) { onPicture(); onDismiss() }
     }
 }
 
@@ -200,7 +200,22 @@ private fun Label(text: String, modifier: Modifier = Modifier) =
  * [isPlaying] and [position] pick the line being sung now as the first choice.
  */
 @Composable
-fun MakePicturePage(target: ShareTarget, lyricsSource: LyricsSource, isPlaying: Boolean, position: () -> Long, onBack: () -> Unit) {
+fun MakePicturePage(
+    target: ShareTarget, lyricsSource: LyricsSource, isPlaying: Boolean, position: () -> Long,
+    art: com.volvasight.muvyn.data.NowPlayingArt = com.volvasight.muvyn.data.NowPlayingArt.Cover,
+    onBack: () -> Unit,
+) {
+    // the picture mirrors the player layout in use, the same one the lyric share shows
+    val playerArt = when (art) {
+        com.volvasight.muvyn.data.NowPlayingArt.Cover -> SharePlayerArt.Cover
+        com.volvasight.muvyn.data.NowPlayingArt.Vinyl -> SharePlayerArt.Vinyl
+        com.volvasight.muvyn.data.NowPlayingArt.Poster -> SharePlayerArt.Poster
+    }
+    // where the tonearm's needle sits, taken once when the page opens
+    val armProgress = remember(target) {
+        val songMs = target.songs.firstOrNull()?.durationSec?.times(1000L) ?: 0L
+        if (isPlaying && songMs > 0) (position().toFloat() / songMs).coerceIn(0f, 1f) else 0f
+    }
     val context = LocalContext.current
     val client = LocalImageClient.current
     val accent = LocalAccent.current.dark
@@ -211,7 +226,7 @@ fun MakePicturePage(target: ShareTarget, lyricsSource: LyricsSource, isPlaying: 
     var picking by remember { mutableStateOf(false) }
 
     // covers and the cover's colour, loaded once
-    val art by produceState<Pair<List<Bitmap?>, androidx.compose.ui.graphics.Color?>?>(null, target) {
+    val loaded by produceState<Pair<List<Bitmap?>, androidx.compose.ui.graphics.Color?>?>(null, target) {
         value = withContext(Dispatchers.Default) {
             val covers = target.songs.take(4).map { coverBitmap(client, it.thumbnailUrl, it.localThumbPath, context.contentResolver) }
             covers to covers.firstOrNull { it != null }?.let(::tintOf)
@@ -225,9 +240,9 @@ fun MakePicturePage(target: ShareTarget, lyricsSource: LyricsSource, isPlaying: 
         line = (if (isPlaying && l is Lyrics.Timed) l.lines.lastOrNull { it.atMs <= position() && it.text.isNotBlank() }?.text?.trim() else null) ?: clean.firstOrNull()
         value = clean
     }
-    val card by produceState<Bitmap?>(null, art, story, bg, line, accent) {
-        val (covers, tint) = art ?: return@produceState
-        value = withContext(Dispatchers.Default) { drawCard(context, target.title, target.subtitle, line, covers, target.playlist, story, bg, tint, accent) }
+    val card by produceState<Bitmap?>(null, loaded, story, bg, line, accent, playerArt) {
+        val (covers, tint) = loaded ?: return@produceState
+        value = withContext(Dispatchers.Default) { drawCard(context, target.title, target.subtitle, line, covers, target.playlist, story, bg, tint, accent, playerArt, armProgress) }
     }
 
     if (picking) {
@@ -246,7 +261,7 @@ fun MakePicturePage(target: ShareTarget, lyricsSource: LyricsSource, isPlaying: 
             Label("Background")
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                 CardBackground.entries.forEach { b ->
-                    val ink = cardInk(b, art?.second, accent)
+                    val ink = cardInk(b, loaded?.second, accent)
                     val on = b == bg
                     Column(Modifier.weight(1f).clickable { bg = b }, horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(

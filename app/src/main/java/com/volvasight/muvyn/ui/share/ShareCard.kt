@@ -56,7 +56,13 @@ internal fun cardInk(bg: CardBackground, tint: Color?, accent: Color): CardInk =
 fun drawCard(
     context: Context, title: String, subtitle: String, line: String?, covers: List<Bitmap?>, playlist: Boolean,
     story: Boolean, bg: CardBackground, tint: Color?, accent: Color,
+    art: SharePlayerArt = SharePlayerArt.Cover, armProgress: Float = 0f,
 ): Bitmap {
+    // a song picture mirrors the player the listener has: the vinyl deck or the poster hero, drawn
+    // through the lyric share's own layout and art so every share path shows the same player.
+    // The plain cover and playlists keep the card below.
+    if (!playlist && art != SharePlayerArt.Cover)
+        return drawPlayerCard(context, title, subtitle, line, covers.firstOrNull(), story, bg, tint, accent, art, armProgress)
     val w = 1080f
     val h = if (story) 1920f else 1080f
     val em = w / 20
@@ -243,3 +249,65 @@ fun clearSharedPictures(cacheDir: File) { File(cacheDir, "shares").listFiles()?.
 /** Hands [text] to Android's share list. */
 fun sendText(context: Context, text: String) =
     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+
+/**
+ * A song picture in the player's own layout: [art] Vinyl draws the deck with its cover label and
+ * tonearm, Poster the full-width hero with its curved lower edge — the same layout and drawing the
+ * lyric share uses, so "Make a picture" and the lyric share can never show different players.
+ * Story/Square, the background choice and the one lyric line work as on the plain card.
+ */
+private fun drawPlayerCard(
+    context: Context, title: String, subtitle: String, line: String?, cover: Bitmap?,
+    story: Boolean, bg: CardBackground, tint: Color?, accent: Color,
+    art: SharePlayerArt, armProgress: Float,
+): Bitmap {
+    val w = 1080; val h = if (story) 1920 else 1080
+    val em = w / 20f
+    val ink = cardInk(bg, tint, accent)
+    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val c = Canvas(out)
+    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply {
+        shader = LinearGradient(0f, 0f, 0f, h.toFloat(), ink.top.toArgb(), ink.bottom.toArgb(), Shader.TileMode.CLAMP)
+    })
+    val font = ResourcesCompat.getFont(context, R.font.albertsans)
+    fun paint(size: Float, color: Color, weight: Int = 700) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = font; textSize = size * em; this.color = color.toArgb(); setWeight(weight); letterSpacing = -.02f
+    }
+    fun layout(text: String, p: TextPaint, width: Float, maxLines: Int): StaticLayout {
+        val natural = p.fontMetrics.let { it.descent - it.ascent }
+        return StaticLayout.Builder.obtain(text, 0, text.length, p, width.toInt().coerceAtLeast(1))
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setMaxLines(maxLines).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false)
+            .setLineSpacing(1.16f * p.textSize - natural, 1f)
+            .setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED).build()
+    }
+    fun StaticLayout.drawAt(x: Float, y: Float) { c.save(); c.translate(x, y); draw(c); c.restore() }
+
+    val place = lyricShareLayout(w, h, 1, art)
+    when (art) {
+        SharePlayerArt.Vinyl -> drawShareVinyl(c, place, cover, tint, accent, em, 0f, armProgress)
+        SharePlayerArt.Poster -> drawSharePoster(c, place, cover, tint, accent, 1f)
+        SharePlayerArt.Cover -> drawShareCover(c, place, cover, tint, accent, em, 1f)
+    }
+    drawWatermark(c, font, em, place.sideMargin, place.watermark.top, ink, shadow = true)
+
+    val name = layout(title, paint(place.titleEm, ink.text), place.footerText.width, 1)
+    val who = layout(subtitle, paint(place.artistEm, ink.soft, 400), place.footerText.width, 1)
+    val nameTop = place.footer.centerY - (name.height + who.height) / 2
+    name.drawAt(place.footerText.left, nameTop)
+    who.drawAt(place.footerText.left, nameTop + name.height)
+
+    // the one lyric line, big in the band under the player; a long one gets smaller until it fits
+    if (line != null) {
+        var size = place.lyricTextEm
+        while (true) {
+            val l = layout(line, paint(size, ink.text), place.lyricBand.width, 4)
+            if ((l.height <= place.lyricBand.height && l.getEllipsisCount(l.lineCount - 1) == 0) || size < .8f) {
+                l.drawAt(place.lyricBand.left, place.lyricBand.centerY - l.height / 2)
+                break
+            }
+            size *= .92f
+        }
+    }
+    return out
+}
