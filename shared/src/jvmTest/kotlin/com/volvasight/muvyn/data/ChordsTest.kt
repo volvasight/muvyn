@@ -465,13 +465,15 @@ class ChordsTest {
     }
 
     @Test fun aChordRowOverItsLyricKeepsEachChordsColumn() {
-        // the shape Ultimate Guitar writes inside [tab] blocks (Mahadewi's sheet, as Kyra's phone showed it):
-        // a chord row aligned over its lyric line with non-breaking spaces, the row indented as a whole
+        // the shape Ultimate Guitar writes inside [tab] blocks, verbatim from Mahadewi's sheet (the one Kyra's
+        // phone showed): a chord row aligned over its lyric line with non-breaking spaces, the row indented as
+        // a whole. The chord names themselves take columns, so the spacing between them is not the distance
+        // between their starts.
         val nbsp = "\u00A0"
         val sheet = sheetOf(
-            "[tab]" + nbsp.repeat(6) + "[ch]C[/ch]" + nbsp.repeat(19) + "[ch]F[/ch] \n" +
+            "[tab]" + nbsp.repeat(6) + "[ch]C[/ch]" + nbsp.repeat(15) + " " + nbsp + "[ch]F[/ch] \n" +
                 "Namun${nbsp}satu${nbsp}bintang${nbsp}yang${nbsp}berpijar [/tab]\n" +
-                "[tab]" + nbsp.repeat(9) + "[ch]Am[/ch]" + nbsp.repeat(14) + "[ch]G[/ch] \n" +
+                "[tab]" + nbsp.repeat(9) + "[ch]Am[/ch]" + nbsp.repeat(9) + "[ch]G[/ch] \n" +
                 "Teruntai${nbsp}turun${nbsp}menyapa${nbsp}aku [/tab]"
         )
         val mapped = mapChordsToLyricLines(
@@ -484,8 +486,9 @@ class ChordsTest {
             listOf(ChordSegment("C", "Namun satu bintang "), ChordSegment("F", "yang berpijar")),
             mapped[0],
         )
+        // the sheet's own column for G falls inside "turun", so that is where it stands
         assertEquals(
-            listOf(ChordSegment("Am", "Teruntai turun "), ChordSegment("G", "menyapa aku")),
+            listOf(ChordSegment("Am", "Teruntai tu"), ChordSegment("G", "run menyapa aku")),
             mapped[1],
         )
         val columns = chordColumns(mapped[0])
