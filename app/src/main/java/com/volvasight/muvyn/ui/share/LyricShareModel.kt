@@ -40,8 +40,10 @@ fun nextSelection(current: IntRange?, tapped: Int, lineCount: Int): IntRange {
     if (current == null) return t..t
     val size = current.last - current.first + 1
     return when {
-        t == current.first - 1 && size < MAX_SHARE_LINES -> t..current.last
-        t == current.last + 1 && size < MAX_SHARE_LINES -> current.first..t
+        // a fifth line in a row is refused: the picked block stays as it is, it does not start again
+        (t == current.first - 1 || t == current.last + 1) && size >= MAX_SHARE_LINES -> current
+        t == current.first - 1 -> t..current.last
+        t == current.last + 1 -> current.first..t
         t == current.first && size > 1 -> (current.first + 1)..current.last
         t == current.last && size > 1 -> current.first..(current.last - 1)
         t in current -> t..t

@@ -60,10 +60,13 @@ class NowPlayingTest {
         compose.onNodeWithContentDescription("Next song").assertIsDisplayed()
     }
 
+    // a phone-sized screen, as above: on Robolectric's short default the cover's controls fall off the bottom
+    @Config(qualifiers = "w411dp-h891dp")
     @Test fun lyricsModeKeepsOnlyTheBarAndTheSmallCoverGoesBack() {
         showWithModes(lyrics = LyricsUi.Ready(com.volvasight.muvyn.data.Lyrics.Timed(listOf(com.volvasight.muvyn.data.LyricLine(0, "la la")))))
         compose.onNodeWithContentDescription("Show all lyrics. la la").performClick()
         compose.onNodeWithContentDescription("Song position").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Share lyrics").assertIsDisplayed()
         compose.onNodeWithText("Lyrics from", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Next song").assertDoesNotExist()
         compose.onNodeWithContentDescription("Queue").assertDoesNotExist()

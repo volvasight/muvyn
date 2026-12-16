@@ -87,11 +87,13 @@ class DownloadRepository(
         songsDir.listFiles { f -> f.extension == "part" }?.forEach { it.delete() }
         // whole files no saved row points at (a crash between the file landing and its row being marked, a
         // removal cut short) are orphans in the app's own songs folder: they go, in the background. If the
-        // rows can't be read, nothing is deleted.
+        // rows can't be read, nothing is deleted. Only files already there at start are candidates: a file
+        // that lands later belongs to a save of this run, however long the background check takes to run.
+        val atStart = songsDir.listFiles().orEmpty().toList()
         scope.launch {
             runCatching {
                 val keep = songs.savedSongs().flatMap { listOfNotNull(it.filePath, it.thumbPath) }.map { File(it).name }.toSet()
-                for (f in orphanSongFiles(songsDir, keep)) {
+                for (f in orphanSongFiles(atStart, keep)) {
                     // a save that started (or finished) meanwhile owns its files, whatever the list above said
                     val id = f.name.substringBeforeLast('.')
                     if (jobs.containsKey(id)) continue
@@ -306,7 +308,10 @@ fun enoughSpace(usable: Long, needed: Long): Boolean = usable <= 0 || needed <= 
  * short and whole songs or covers left behind by a crash. Only the shapes a save writes are ever named here,
  * and only directly in [dir] — nothing of the listener's outside the app folder is touched.
  */
-fun orphanSongFiles(dir: File, keep: Set<String>): List<File> =
-    dir.listFiles().orEmpty().filter { f ->
+fun orphanSongFiles(dir: File, keep: Set<String>): List<File> = orphanSongFiles(dir.listFiles().orEmpty().toList(), keep)
+
+/** The orphans among [files] (a snapshot, so files landing after it are never named). */
+fun orphanSongFiles(files: List<File>, keep: Set<String>): List<File> =
+    files.filter { f ->
         f.isFile && f.name !in keep && f.extension.lowercase() in setOf("part", "m4a", "webm", "flac", "jpg")
     }
