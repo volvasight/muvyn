@@ -208,12 +208,15 @@ class VinylTest {
         // placement, the poster's gaps tightening to absorb its preview, and the title row
         // lands at the same top in all three, 20 dp clear of the disc's bottom edge, with the
         // tools row on screen every time
-        fun titleTop(bodyDp: Float, poster: Boolean, heightDp: Float = 891f): Pair<Float, VinylBodyLayout> {
-            val layout = vinylBodyLayout(411f, heightDp, bodyDp, 0f, previewExtraDp = if (poster) 0f else 24f)
+        // the top is a function of the screen alone: whatever body a layout measures, the
+        // same screen hands back the same top — identical by construction, not by the
+        // measures happening to normalise to the same number
+        fun titleTop(bodyDp: Float, heightDp: Float = 891f, navInsetDp: Float = 0f): Pair<Float, VinylBodyLayout> {
+            val layout = vinylBodyLayout(411f, heightDp, bodyDp, 0f, navInsetDp = navInsetDp)
             return layout.titleTopDp to layout
         }
-        val (coverTop, cover) = titleTop(366f, poster = false)
-        val (posterTop, poster) = titleTop(390f, poster = true)
+        val (coverTop, cover) = titleTop(366f)
+        val (posterTop, poster) = titleTop(390f)
         assertEquals(geo.center.y + geo.radius + VINYL_BODY_GAP_DP, coverTop, .01f)
         assertEquals(coverTop, posterTop, .01f)
         assertEquals(0f, cover.reclaimDp, .01f)
@@ -224,8 +227,8 @@ class VinylTest {
         // same 4.75 dp in both layouts — figured from the poster's taller block either way —
         // the poster's gaps tighten fully to absorb its preview plus the inset, and the tools
         // row stays above the inset: this is the measure the phone actually reports
-        val (coverNavTop, _) = titleTop(390f, poster = false)
-        val (posterNavTop, posterNav) = titleTop(414f, poster = true)
+        val (coverNavTop, _) = titleTop(390f, navInsetDp = 24f)
+        val (posterNavTop, posterNav) = titleTop(414f, navInsetDp = 24f)
         assertEquals(529f, coverNavTop, .01f)
         assertEquals(coverNavTop, posterNavTop, .01f)
         assertEquals(VINYL_BODY_MAX_RECLAIM_DP, posterNav.reclaimDp, .01f)
@@ -234,8 +237,8 @@ class VinylTest {
         // of the display (843 of the 891): the top gives up more, but the same in both layouts,
         // the poster's gaps fully tightened and its tools row still on screen — figuring the
         // give-up from each layout's own measure is what moved the poster's title up alone here
-        val (coverShortTop, _) = titleTop(366f, poster = false, heightDp = 843f)
-        val (posterShortTop, posterShort) = titleTop(390f, poster = true, heightDp = 843f)
+        val (coverShortTop, _) = titleTop(366f, heightDp = 843f)
+        val (posterShortTop, posterShort) = titleTop(390f, heightDp = 843f)
         assertEquals(505f, coverShortTop, .01f)
         assertEquals(coverShortTop, posterShortTop, .01f)
         assertEquals(VINYL_BODY_MAX_RECLAIM_DP, posterShort.reclaimDp, .01f)
@@ -243,8 +246,8 @@ class VinylTest {
         // a tall phone (412x960) too: the title clears the disc by the same 20 dp in both
         // measures, where the poster's 61% hero would otherwise run over it
         val tallGeo = vinylGeometry(412f, 960f)
-        for ((bodyDp, extra) in listOf(366f to 24f, 390f to 0f)) {
-            val layout = vinylBodyLayout(412f, 960f, bodyDp, 0f, previewExtraDp = extra)
+        for (bodyDp in listOf(366f, 390f, 0f)) {
+            val layout = vinylBodyLayout(412f, 960f, bodyDp, 0f)
             assertEquals(tallGeo.center.y + tallGeo.radius + VINYL_BODY_GAP_DP, layout.titleTopDp, .01f)
         }
     }
@@ -252,7 +255,7 @@ class VinylTest {
     @Test fun noMeasureYetNoShift() {
         // unmeasured, the block already sits at its shared top — the usual measure stands in —
         // and the gaps settle once it measures
-        val unmeasured = vinylBodyLayout(411f, 891f, 0f, 0f, previewExtraDp = 24f)
+        val unmeasured = vinylBodyLayout(411f, 891f, 0f, 0f)
         assertEquals(18.75f, unmeasured.shiftDp, .01f)
         assertEquals(0f, unmeasured.reclaimDp, .01f)
         assertEquals(geo.center.y + geo.radius + VINYL_BODY_GAP_DP, unmeasured.titleTopDp, .01f)

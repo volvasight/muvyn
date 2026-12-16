@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -312,9 +313,11 @@ fun NowPlayingContent(
                 // kept outside snapshot state: it must stay paired with the body measure it was figured
                 // from, and writing it must not itself recompose (the body re-measure does that)
                 val bodyReclaim = remember { floatArrayOf(0f) }
-                // the poster's lyric preview is 24 dp taller than the other layouts' peek: the
-                // shared top is figured from that tallest block, so it is the same in all three
-                val bodyLayout = vinylBodyLayout(maxWidth.value, maxHeight.value, body.value, bodyReclaim[0], previewExtraDp = if (poster) 0f else 24f)
+                // the shared top is figured from the screen and the nav inset alone (see
+                // sharedTitleTopDp), never from this layout's measure, so switching layouts
+                // cannot move the block; only the gaps answer to the measure
+                val navInsetDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
+                val bodyLayout = vinylBodyLayout(maxWidth.value, maxHeight.value, body.value, bodyReclaim[0], navInsetDp = navInsetDp)
                 SideEffect { bodyReclaim[0] = bodyLayout.reclaimDp }
                 val shownUntightened = minOf((maxHeight - (body + bodyReclaim[0].dp) - 16.dp).coerceAtLeast(0.dp), maxWidth + 88.dp)
                 val titleTopDp = bodyLayout.titleTopDp

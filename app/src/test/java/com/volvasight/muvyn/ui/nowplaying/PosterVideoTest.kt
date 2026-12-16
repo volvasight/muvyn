@@ -104,9 +104,10 @@ class PosterVideoTest {
         compose.waitForIdle()
         val posterMore = compose.onNodeWithContentDescription("More options").fetchSemanticsNode().boundsInRoot
         val posterSwitch = compose.onNodeWithContentDescription("Cover").fetchSemanticsNode().boundsInRoot
-        assertEquals(coverMore.top, posterMore.top, 2f)
-        assertEquals(coverSwitch.left, posterSwitch.left, 2f)
-        assertEquals(coverSwitch.top, posterSwitch.top, 2f)
+        // the numbers ride in the message: if this ever fails again, CI says by how much
+        assertEquals("more-options top cover=${coverMore.top} poster=${posterMore.top}", coverMore.top, posterMore.top, 2f)
+        assertEquals("switch left cover=${coverSwitch.left} poster=${posterSwitch.left}", coverSwitch.left, posterSwitch.left, 2f)
+        assertEquals("switch top cover=${coverSwitch.top} poster=${posterSwitch.top}", coverSwitch.top, posterSwitch.top, 2f)
         assertTrue(posterSwitch.bottom < posterMore.top - 20f)
         val peek = compose.onNodeWithContentDescription("Show all lyrics").assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
