@@ -136,7 +136,11 @@ class LyricsPeekTest {
         compose.setContent { MusicTheme { NowPlayingContent(state, SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {}, lyrics = longSong, note = "A note") } }
         repeat(3) { compose.mainClock.advanceTimeByFrame() }
         val screen = compose.onRoot().getUnclippedBoundsInRoot().bottom
-        assertTrue(compose.onNodeWithContentDescription("Queue").getUnclippedBoundsInRoot().bottom <= screen)
-        assertTrue(compose.onNodeWithText("Title").getUnclippedBoundsInRoot().top > compose.onNodeWithText("Now playing").getUnclippedBoundsInRoot().bottom)
+        val queue = compose.onNodeWithContentDescription("Queue").getUnclippedBoundsInRoot()
+        val title = compose.onNodeWithText("Title").getUnclippedBoundsInRoot()
+        val header = compose.onNodeWithText("Now playing").getUnclippedBoundsInRoot()
+        System.err.println("short large text screen bottom=$screen queue=$queue title=$title header=$header")
+        assertTrue("queue bottom=${queue.bottom} screen bottom=$screen", queue.bottom <= screen)
+        assertTrue("title top=${title.top} header bottom=${header.bottom}", title.top > header.bottom)
     }
 }

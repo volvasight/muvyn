@@ -215,16 +215,31 @@ const val VINYL_BODY_MAX_RECLAIM_DP = 38f
 const val SHARED_BLOCK_TALLEST_DP = 390f
 
 /**
+ * How much taller that block stands per unit of font scale over 1: its words (title, artist,
+ * note, lyric preview, times, output name — about 180 dp of line height in the tallest
+ * layout) grow with the listener's text size while its buttons do not. Font scale is the
+ * same in every layout, so figuring it in keeps the top identical by construction while a
+ * short phone with large text still fits the whole block — with the constant alone the
+ * tools row ran off the bottom there, the gaps already tightened to their limit.
+ */
+const val SHARED_BLOCK_FONT_GROWTH_DP = 180f
+
+/** The tallest block at [fontScale], dp. */
+fun sharedBlockTallestDp(fontScale: Float = 1f): Float =
+    SHARED_BLOCK_TALLEST_DP + SHARED_BLOCK_FONT_GROWTH_DP * (fontScale - 1f).coerceAtLeast(0f)
+
+/**
  * The one title top every layout shares on a [widthDp] x [heightDp] screen with a
  * [navInsetDp] navigation inset under the block: 20 dp clear of the disc's bottom edge,
  * giving up only what the tallest block (gaps fully tightened, tools row 6 dp above the
- * inset) cannot hold. A function of the screen alone — identical in every layout.
+ * inset) cannot hold. A function of the screen and the font scale alone — both the same
+ * in every layout, so identical in every layout.
  */
-fun sharedTitleTopDp(widthDp: Float, heightDp: Float, navInsetDp: Float = 0f): Float {
+fun sharedTitleTopDp(widthDp: Float, heightDp: Float, navInsetDp: Float = 0f, fontScale: Float = 1f): Float {
     if (widthDp <= 0f || heightDp <= 0f) return 0f
     val geo = vinylGeometry(widthDp, heightDp)
     val desiredTop = geo.center.y + geo.radius + VINYL_BODY_GAP_DP
-    return minOf(desiredTop, heightDp - (SHARED_BLOCK_TALLEST_DP + navInsetDp.coerceAtLeast(0f)) + 14f + VINYL_BODY_MAX_RECLAIM_DP)
+    return minOf(desiredTop, heightDp - (sharedBlockTallestDp(fontScale) + navInsetDp.coerceAtLeast(0f)) + 14f + VINYL_BODY_MAX_RECLAIM_DP)
 }
 
 /**
@@ -260,12 +275,12 @@ fun vinylGapDp(baseDp: Float, minDp: Float, layout: VinylBodyLayout): Float =
  * screen's bottom from the shared top. Working from the un-tightened body height keeps that
  * stable frame to frame: re-measuring with the returned reclaim gives the same layout back.
  */
-fun vinylBodyLayout(widthDp: Float, heightDp: Float, bodyDp: Float, currentReclaimDp: Float, navInsetDp: Float = 0f): VinylBodyLayout {
+fun vinylBodyLayout(widthDp: Float, heightDp: Float, bodyDp: Float, currentReclaimDp: Float, navInsetDp: Float = 0f, fontScale: Float = 1f): VinylBodyLayout {
     if (widthDp <= 0f || heightDp <= 0f) return VinylBodyLayout(0f, 0f)
-    val titleTop = sharedTitleTopDp(widthDp, heightDp, navInsetDp)
+    val titleTop = sharedTitleTopDp(widthDp, heightDp, navInsetDp, fontScale)
     // the body as it measures with no tightening, so the current gaps don't feed back into the
     // answer; not measured yet, the block as it usually measures stands in
-    val body0 = if (bodyDp <= 0f) SHARED_BLOCK_TALLEST_DP - 24f
+    val body0 = if (bodyDp <= 0f) sharedBlockTallestDp(fontScale) - 24f
         else bodyDp + currentReclaimDp.coerceIn(0f, VINYL_BODY_MAX_RECLAIM_DP)
     // the tools row's bottom from that top, kept 6 dp above the screen's bottom edge
     // (a nav inset inside the measure cancels out)

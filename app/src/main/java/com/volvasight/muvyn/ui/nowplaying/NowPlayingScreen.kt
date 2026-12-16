@@ -317,7 +317,7 @@ fun NowPlayingContent(
                 // sharedTitleTopDp), never from this layout's measure, so switching layouts
                 // cannot move the block; only the gaps answer to the measure
                 val navInsetDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
-                val bodyLayout = vinylBodyLayout(maxWidth.value, maxHeight.value, body.value, bodyReclaim[0], navInsetDp = navInsetDp)
+                val bodyLayout = vinylBodyLayout(maxWidth.value, maxHeight.value, body.value, bodyReclaim[0], navInsetDp = navInsetDp, fontScale = density.fontScale)
                 SideEffect { bodyReclaim[0] = bodyLayout.reclaimDp }
                 val shownUntightened = minOf((maxHeight - (body + bodyReclaim[0].dp) - 16.dp).coerceAtLeast(0.dp), maxWidth + 88.dp)
                 val titleTopDp = bodyLayout.titleTopDp

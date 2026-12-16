@@ -252,6 +252,23 @@ class VinylTest {
         }
     }
 
+    @Test fun aShortPhoneWithLargeTextStillFitsTheWholeBlock() {
+        // 360x640 at font scale 1.3: the block's words stand taller (Cover with a note about
+        // 417, Poster's preview about 442) while its buttons do not, and the gaps alone cannot
+        // absorb that — the shared top itself gives up more, figured from the font scale (the
+        // same in every layout), so the top stays identical across layouts and the tools row
+        // still lands on screen
+        val cover = vinylBodyLayout(360f, 640f, 417f, 0f, fontScale = 1.3f)
+        val poster = vinylBodyLayout(360f, 640f, 442f, 0f, fontScale = 1.3f)
+        assertEquals(cover.titleTopDp, poster.titleTopDp, .01f)
+        assertTrue(cover.titleTopDp + (417f - cover.reclaimDp) - 20f <= 640f - 6f)
+        assertTrue(poster.titleTopDp + (442f - poster.reclaimDp) - 20f <= 640f - 6f)
+        // and the title still clears the header at the top of the artwork
+        assertTrue(cover.titleTopDp > 120f)
+        // normal text on the same phone keeps the higher top the constant alone gives
+        assertTrue(vinylBodyLayout(360f, 640f, 366f, 0f).titleTopDp > cover.titleTopDp)
+    }
+
     @Test fun noMeasureYetNoShift() {
         // unmeasured, the block already sits at its shared top — the usual measure stands in —
         // and the gaps settle once it measures

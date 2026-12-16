@@ -3,6 +3,7 @@ package com.volvasight.muvyn.ui.nowplaying
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.volvasight.muvyn.data.NowPlayingArt
@@ -104,14 +105,18 @@ class PosterVideoTest {
         compose.waitForIdle()
         val posterMore = compose.onNodeWithContentDescription("More options").fetchSemanticsNode().boundsInRoot
         val posterSwitch = compose.onNodeWithContentDescription("Cover").fetchSemanticsNode().boundsInRoot
-        // the numbers ride in the message: if this ever fails again, CI says by how much
+        // the numbers ride in the message and on stderr: if this ever fails again, CI says by how much
+        System.err.println("block place cover more=$coverMore switch=$coverSwitch poster more=$posterMore switch=$posterSwitch")
         assertEquals("more-options top cover=${coverMore.top} poster=${posterMore.top}", coverMore.top, posterMore.top, 2f)
         assertEquals("switch left cover=${coverSwitch.left} poster=${posterSwitch.left}", coverSwitch.left, posterSwitch.left, 2f)
         assertEquals("switch top cover=${coverSwitch.top} poster=${posterSwitch.top}", coverSwitch.top, posterSwitch.top, 2f)
-        assertTrue(posterSwitch.bottom < posterMore.top - 20f)
-        val peek = compose.onNodeWithContentDescription("Show all lyrics").assertIsDisplayed()
+        assertTrue("switch bottom=${posterSwitch.bottom} more top=${posterMore.top}", posterSwitch.bottom < posterMore.top - 20f)
+        // no lyrics in this song, so the peek is the quiet "Lyrics" row — it carries no
+        // "Show all lyrics" content description (that is the sung line's), only its test tag
+        val peek = compose.onNodeWithTag("lyrics peek").assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
-        assertTrue(peek.top >= posterMore.bottom)
+        System.err.println("poster peek=$peek more=$posterMore")
+        assertTrue("peek top=${peek.top} more bottom=${posterMore.bottom}", peek.top >= posterMore.bottom)
         compose.onNodeWithContentDescription("Queue").assertIsDisplayed()
     }
 
