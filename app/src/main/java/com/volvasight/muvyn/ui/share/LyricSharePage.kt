@@ -197,10 +197,12 @@ fun LyricSharePage(
                 val (cover, tint) = coverArt ?: (null to null)
                 val dir = File(context.cacheDir, "shares").apply { mkdirs() }
                 val stamp = System.currentTimeMillis()
-                val file: File
+                var file: File
                 var withSound = false
-                if (!asVideo) {
-                    file = File(dir, "muvyn-lyrics-$stamp.png")
+                var madeVideo = asVideo
+                var videoError: String? = null
+                suspend fun makePicture(): File {
+                    val picture = File(dir, "muvyn-lyrics-$stamp.png")
                     withContext(Dispatchers.Default) {
                         val bitmap = drawLyricFrame(
                             context, pickedRatio.pictureW, pickedRatio.pictureH, pickedBg, cover, tint, accent,
@@ -208,10 +210,14 @@ fun LyricSharePage(
                             art = playerArt,
                             armProgress = armAt(if (pickedWindow.timed) pickedWindow.startMs else sungMs),
                         )
-                        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                        picture.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
                         bitmap.recycle()
                     }
                     progress = 1f
+                    return picture
+                }
+                if (!asVideo) {
+                    file = makePicture()
                 } else {
                     file = File(dir, "muvyn-lyrics-$stamp.mp4")
                     // one frame kept at a time: redrawn only when the lit word or shown line changes
@@ -252,16 +258,31 @@ fun LyricSharePage(
                                 onProgress = { progress = it },
                             )
                         }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // every encoder try on this phone failed: say so plainly, and still leave a share —
+                        // the picture — instead of nothing
+                        videoError = e.message
+                        madeVideo = false
+                        file = makePicture()
                     } finally { lastFrame?.recycle() }
                 }
-                val galleryUri = saveLyricShareToGallery(context, file, asVideo)
+                val galleryUri = saveLyricShareToGallery(context, file, madeVideo)
                 message = when {
-                    asVideo && segment != null && !withSound ->
+                    videoError != null ->
+                        "Couldn't make the video on this phone" +
+                            (videoError?.takeIf { it.isNotBlank() }?.let { " — ${it.take(160)}" } ?: "") +
+                            ". Saved a picture to Pictures/MUVYN instead."
+                    galleryUri == null ->
+                        "Made it, but it couldn't be saved to the gallery." +
+                            if (share) " Sharing the temporary copy." else ""
+                    madeVideo && segment != null && !withSound ->
                         "Saved to Movies/MUVYN, without sound — the song file couldn't be read."
-                    asVideo -> "Saved to Movies/MUVYN"
+                    madeVideo -> "Saved to Movies/MUVYN"
                     else -> "Saved to Pictures/MUVYN"
                 }
-                if (share) shareLyricFile(context, galleryUri ?: lyricShareFileUri(context, file), asVideo)
+                if (share) shareLyricFile(context, galleryUri ?: lyricShareFileUri(context, file), madeVideo)
             } catch (e: CancellationException) {
                 message = "Cancelled — nothing was saved."
             } catch (e: Exception) {

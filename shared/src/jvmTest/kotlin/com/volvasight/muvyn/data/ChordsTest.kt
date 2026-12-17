@@ -297,6 +297,191 @@ class ChordsTest {
         Unit
     }
 
+    @Test fun inlineChordsInALyricLineAreReadAndOrdinaryWordsAreNot() {
+        val lines = parseChordsOverWords(
+            """
+            Intro : C E Am F diam.. diam..
+            C F G beraninya kau cuba cari aku Am seperti tiada apa
+            A day in the life
+            C#m Karena telah ku habiskan
+            """.trimIndent()
+        )
+        assertEquals(ChordLineKind.SECTION, lines[0].kind)
+        assertEquals(listOf("C", "E", "Am", "F"), lines[0].segments.mapNotNull { it.chord })
+        assertEquals(listOf("C", "F", "G", "Am"), lines[1].segments.mapNotNull { it.chord })
+        assertEquals(
+            "beraninya kau cuba cari aku seperti tiada apa",
+            lines[1].segments.joinToString("") { it.text }.trim(),
+        )
+        // "A" the word is not a chord, and a lone bare letter opening a line needs company
+        assertEquals(ChordLineKind.PLAIN, lines[2].kind)
+        assertEquals(listOf("C#m"), lines[3].segments.mapNotNull { it.chord })
+    }
+
+    @Test fun chordsWebIdCandidatesAndPageGiveTheOriginalSheet() {
+        val search = """
+            <a href="/chord/virgoun-surat-cinta-untuk-starla">this song</a>
+            <a href="https://chords.web.id/chord/someone-else-surat-cinta-untuk-starla">same title, other artist</a>
+            <a href="/chord/virgoun-surat-cinta-untuk-starla-2">the sequel</a>
+            <a href="/chord/virgoun-bukti">another song</a>
+            <a href="/artist/virgoun">the artist</a>
+        """.trimIndent()
+        assertEquals(
+            listOf("https://chords.web.id/chord/virgoun-surat-cinta-untuk-starla"),
+            chordsWebIdCandidates(search, "Surat Cinta Untuk Starla", "Virgoun"),
+        )
+        // the easy version first, the original after its marker: the original is the sheet that is read
+        val page = """
+            <html><head><title>Kunci Gitar Virgoun - Surat Cinta Untuk Starla Chord Asli &amp; Versi Mudah</title></head>
+            <body><main>
+            <p>Capo fret 4</p>
+            <p>Intro : C D G Em C D G G7</p>
+            <p>G C Ku tuliskan kenangan tentang D G caraku menemukan dirimu</p>
+            <p>--------------</p>
+            <p>===ORIGINAL CHORD===</p>
+            <p>--------------</p>
+            <p>Intro : E F# B G#m E F# B B7</p>
+            <p>B E Kutuliskan kenangan tentang F# B caraku menemukan dirimu</p>
+            <p>G#m C#m tentang apa yang membuatku mudah F# B berikan hatiku padamu</p>
+            <p>Chorus :</p>
+            <p>E F# Telah habis sudah cinta ini B F# G# tak lagi tersisa untuk dunia</p>
+            <h2>Tentang Lagu Ini</h2>
+            <p>Nada Dasar C</p>
+            </main></body></html>
+        """.trimIndent()
+        val sheet = parseChordsWebIdPage(page, "https://chords.web.id/chord/virgoun-surat-cinta-untuk-starla")!!
+        assertEquals("Chords.web.id", sheet.sourceName)
+        assertNull(sheet.tonality)
+        val chords = sheet.lines.flatMap { it.segments }.mapNotNull { it.chord }
+        assertEquals(listOf("E", "F#", "B", "G#m"), chords.take(4))
+        assertFalse(chords.contains("G7"))
+        assertTrue(sheet.lines.any { line ->
+            line.segments.joinToString("") { it.text }.contains("Kutuliskan kenangan tentang")
+        })
+    }
+
+    @Test fun chordIndonesiaGuessesTheAddressAndVerifiesThePageTitle() {
+        assertEquals(
+            listOf(
+                "https://www.chordindonesia.com/chord-dewa-19-kangen",
+                "https://www.chordindonesia.com/dewa-19-kangen",
+            ),
+            chordIndonesiaUrls("Kangen", "Dewa 19"),
+        )
+        assertEquals(
+            "https://www.chordindonesia.com/chord-oasis-wonderwall",
+            chordIndonesiaUrls("Wonderwall", "Oasis").first(),
+        )
+        val page = """
+            <html><head><title>Kunci Gitar Dewa 19 - Kangen Chord Mudah</title></head>
+            <body><div class="entry-content">
+            <p>Ini merupakan versi saat vocalisnya Once.</p>
+            <pre>Intro : C Am F G (2x)
+            C         Am
+            ku t'rima suratmu
+                 F           G         C
+            tlah ku baca dan aku mengerti..
+            ===+====================+===
+               | ♪ ORIGINAL CHORD ♪ |
+            ===+====================+===
+            Intro : D Bm G A (2x)
+            D         Bm
+            ku t'rima suratmu
+                 G           A         D
+            tlah ku baca dan aku mengerti..
+            Chorus :
+            D           F#m
+             semua kata rindumu
+              G            A           Bm
+            semakin membuatku tak berdaya..</pre>
+            <h2>Ringkasan Chord Dewa 19 - Kangen</h2>
+            </div></body></html>
+        """.trimIndent()
+        val sheet = parseChordIndonesiaPage(
+            page, "https://www.chordindonesia.com/chord-dewa-19-kangen", "Kangen", "Dewa 19",
+        )!!
+        assertEquals("ChordIndonesia", sheet.sourceName)
+        val chords = sheet.lines.flatMap { it.segments }.mapNotNull { it.chord }
+        assertEquals(listOf("D", "Bm", "G", "A"), chords.take(4))
+        assertTrue(sheet.lines.any { line ->
+            line.segments.joinToString("") { it.text }.contains("semua kata rindumu")
+        })
+        // a guessed address that landed somewhere else answers 200 too: its title gives it away
+        val elsewhere = page.replace("Dewa 19 - Kangen", "Dewa 19 - Pupus")
+        assertNull(
+            parseChordIndonesiaPage(
+                elsewhere, "https://www.chordindonesia.com/chord-dewa-19-kangen", "Kangen", "Dewa 19",
+            )
+        )
+        assertNull(parseChordIndonesiaPage("<html><body>home</body></html>", "https://x", "Kangen", "Dewa 19"))
+    }
+
+    @Test fun chordsIdCandidatesAndSpanSheetGiveTheSheetAndKey() {
+        val search = """
+            <a href="https://www.chords.id/oasis-wonderwall/12345?do=G">this song, transposed</a>
+            <a href="https://www.chords.id/cartel-wonderwall/56190">same title, other artist</a>
+            <a href="https://www.chords.id/lirik/wonderwall-oasis/121287">the translation</a>
+            <a href="https://www.chords.id/oasis-dont-look-back-in-anger/116509">another song</a>
+        """.trimIndent()
+        assertEquals(
+            listOf("https://www.chords.id/oasis-wonderwall/12345"),
+            chordsIdCandidates(search, "Wonderwall", "Oasis"),
+        )
+        val page = """
+            <html><head><title>Chord Gitar Oasis - Wonderwall Kunci Dasar - Chords.id (Nada Dasar F#m)</title></head>
+            <body><article>
+            <p>Ganti Nada Dasar Chord Gitar Oasis - Wonderwall</p>
+            <p><span class="tt">(Intro)</span> <span class="tt">F#m</span> <span class="tt">A</span>
+               <span class="tt">E</span> <span class="tt">B</span></p>
+            <p><span class="tt">F#m</span> <span class="tt">A</span> Today is gonna be the day</p>
+            <p>that they're gonna throw it <span class="tt">E</span> back to <span class="tt">B</span> you</p>
+            <p>(Chorus)</p>
+            <p><span class="tt">D</span> <span class="tt">F#m</span> <span class="tt">A</span> Because maybe</p>
+            <p>you're gonna be the one that saves me</p>
+            <p><span class="tt">F#m</span> And after all you're my wonderwall</p>
+            <p>Rating: 5/5 (100 ratings)</p>
+            </article></body></html>
+        """.trimIndent()
+        val sheet = parseChordsIdPage(page, "https://www.chords.id/oasis-wonderwall/12345")!!
+        assertEquals("Chords.id", sheet.sourceName)
+        assertEquals("F#m", sheet.tonality)
+        val chords = sheet.lines.flatMap { it.segments }.mapNotNull { it.chord }
+        assertEquals(listOf("F#m", "A", "E", "B"), chords.take(4))
+        assertTrue(sheet.lines.any { line ->
+            line.segments.joinToString("") { it.text }.contains("Today is gonna be the day")
+        })
+        assertFalse(sheet.lines.any { line ->
+            line.segments.joinToString("") { it.text }.contains("Rating")
+        })
+    }
+
+    @Test fun findRotatesThroughTheSitesInOrder() = runBlocking {
+        val requests = AtomicInteger()
+        val hosts = mutableListOf<String>()
+        val search = """<a href="/chord/virgoun-surat-cinta-untuk-starla">x</a>"""
+        val page = """
+            <html><head><title>Kunci Gitar Virgoun - Surat Cinta Untuk Starla</title></head><body><main>
+            <p>Intro : E F# B G#m E F# B B7</p>
+            <p>B E Kutuliskan kenangan tentang F# B caraku menemukan dirimu</p>
+            <p>G#m C#m tentang apa yang membuatku mudah F# B berikan hatiku padamu</p>
+            </main></body></html>
+        """.trimIndent()
+        val client = fakeClient(requests) { request ->
+            hosts += request.url.host
+            when {
+                request.url.host == "www.ultimate-guitar.com" -> 403 to "refused"
+                request.url.encodedPath.startsWith("/search/") -> 200 to search
+                request.url.host == "chords.web.id" -> 200 to page
+                else -> 404 to "missing"
+            }
+        }
+        val sheet = ChordSource(client).find("Surat Cinta Untuk Starla", "Virgoun")!!
+        assertEquals("Chords.web.id", sheet.sourceName)
+        // Ultimate Guitar was asked first, and the sites after the one that answered were not asked at all
+        assertEquals(listOf("www.ultimate-guitar.com", "chords.web.id", "chords.web.id"), hosts)
+        Unit
+    }
+
     /** A sheet read from Ultimate Guitar-shaped [content], for the mapping tests below. */
     private fun sheetOf(content: String) = ChordSheet("Test", "https://example.com", null, parseUgSheet(content))
 
