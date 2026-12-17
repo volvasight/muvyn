@@ -525,9 +525,10 @@ class ChordSource(private val client: OkHttpClient) {
      * site's deadline: a request that cannot finish inside it is not started, and one in flight is cut at it, so
      * one slow site cannot eat the next site's turn.
      */
-    private fun get(url: String, userAgent: String, until: Long): String? = try {
+    private fun get(url: String, userAgent: String, until: Long): String? {
         val leftMs = (until - System.nanoTime()) / 1_000_000
         if (leftMs < 300) return null
+        return try {
         val callClient = if (leftMs >= 12_000) http
             else http.newBuilder().callTimeout(leftMs, TimeUnit.MILLISECONDS).build()
         callClient.newCall(
@@ -538,8 +539,9 @@ class ChordSource(private val client: OkHttpClient) {
         ).execute().use { if (!it.isSuccessful) null else it.body!!.stringCapped(HttpCaps.PAGE_BYTES, "a chords page") }
     } catch (e: CancellationException) {
         throw e
-    } catch (_: Exception) {
-        null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private companion object {
