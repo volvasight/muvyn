@@ -796,6 +796,15 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
   #compare .ba__frame { flex: none; min-height: 660px; }
 }
 @media (prefers-reduced-motion: reduce) and (max-width: 639px) { #compare .ba__frame { min-height: 540px; } }
+
+/* newest features: three looks, lossless, chords, sound styles */
+.newsec .new__shots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; margin-top: var(--s-7); }
+.new__shot { margin: 0; }
+.new__shot img { display: block; width: 100%; height: auto; aspect-ratio: 540 / 1170; object-fit: cover; border-radius: 28px; border: 1px solid rgba(255,236,222,.14); box-shadow: 0 24px 48px rgba(0,0,0,.45); }
+.new__shot figcaption { margin-top: 10px; font-size: 14px; line-height: 1.4; color: #e7d0bf; text-align: center; }
+.newsec .rot__facts { max-width: none; }
+@media (max-width: 1023px) { .newsec .new__shots { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 639px) { .newsec .new__shots { grid-template-columns: repeat(2, 1fr); gap: 12px; } .new__shot img { border-radius: 20px; } }
 </style>
 </head>
 <body class="bg-topglow">
@@ -1098,6 +1107,28 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
     </div>
   </section>
 
+  <section class="section ground-inverse newsec" id="newest" aria-labelledby="newest-h">
+    <div class="wrap">
+      <h2 id="newest-h">Yang paling baru di MUVYN. <span class="muted">Tiga tampilan, suara lossless, chord di lirik.</span></h2>
+      <p class="t-lead">Pemutarnya sekarang bisa berganti wajah, mencari salinan lagu yang lebih bagus sendiri, dan menunjukkan chord tepat di kata yang sedang dinyanyikan.</p>
+      <ul class="rot__facts">
+        <li><b>Vinyl, Poster, Cover</b><span>Vinyl besar di sisi kanan dengan label sampul berputar dan jarum mengikuti lagu, Poster dengan lirik aktif, atau Cover sampul besar. Video musiknya ikut berputar bisu, tersinkron dengan lagu.</span></li>
+        <li><b>Lossless bawaan</b><span>Dua sumber lossless sudah terpasang dan menyala sendiri. Badge FLAC atau Hi-Res hanya tampil kalau format aslinya memang begitu, dan lagu Opus naik kelas ke lossless untuk putaran berikutnya.</span></li>
+        <li><b>Chord di atas lirik</b><span>Chord persis di atas katanya, chord yang sedang dimainkan dilingkari mengikuti lagu. Ada versi mudah dengan capo, transpose, dan diagram jari; dicari berurutan ke enam sumber sampai ketemu.</span></li>
+        <li><b>Gaya suara sekali ketuk</b><span>Sped up, slowed + reverb, nightcore, 8D, dan konser. Satu ketukan, tanpa mengutak-atik equalizer-mu.</span></li>
+        <li><b>Impor berkas playlist</b><span>Playlist dari berkas CSV atau M3U bisa masuk langsung, selain tautan Spotify publik.</span></li>
+        <li><b>Disapa namamu</b><span>Nama yang kamu isi saat pertama membuka aplikasi menyapamu di Beranda, dengan warna aksen pilihanmu.</span></li>
+      </ul>
+      <div class="new__shots">
+        <figure class="new__shot"><img src="img/vinyl-flac.webp" alt="Tampilan Vinyl MUVYN: piringan besar di kanan, jarum di alur atas, badge FLAC" loading="lazy" width="540" height="1170"><figcaption>Vinyl di kanan, badge FLAC jujur</figcaption></figure>
+        <figure class="new__shot"><img src="img/poster-lirik.webp" alt="Tampilan Poster MUVYN dengan video musik dan lirik aktif" loading="lazy" width="540" height="1170"><figcaption>Poster dan video musik bisu</figcaption></figure>
+        <figure class="new__shot"><img src="img/cover-hires.webp" alt="Tampilan Cover MUVYN dengan badge Hi-Res FLAC" loading="lazy" width="540" height="1170"><figcaption>Cover, Hi-Res kalau memang Hi-Res</figcaption></figure>
+        <figure class="new__shot"><img src="img/lirik-chord.webp" alt="Lirik MUVYN dengan chord di atas kata dan chord aktif dilingkari" loading="lazy" width="540" height="1170"><figcaption>Chord di atas kata yang dinyanyikan</figcaption></figure>
+        <figure class="new__shot"><img src="img/home-sapaan.webp" alt="Beranda MUVYN menyapa nama pengguna dengan warna aksen" loading="lazy" width="540" height="1170"><figcaption>Beranda menyapa namamu</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
   <section class="section ground-inverse tlsec" id="install" aria-labelledby="install-h">
     <div class="wrap">
       <div class="tl__head"><h2 id="install-h">Pasang di HP-mu dalam 3 langkah. <span class="muted">Tanpa Play Store, tanpa akun.</span></h2></div>
@@ -1171,7 +1202,7 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
           <p class="footer__lede">Move with Music.</p>
         </div>
         <div class="span-2 footer__col"><h4>Tur</h4><ul><li><a href="#tour">Layar</a></li><li><a href="#compare">Sebelum dan sesudah</a></li></ul></div>
-        <div class="span-2 footer__col"><h4>Fitur</h4><ul><li><a href="#rotation">Rotasimu</a></li><li><a href="#lyrics">Lirik</a></li><li><a href="#sound">Suara</a></li><li><a href="#offline">Offline</a></li><li><a href="#playlists">Playlist</a></li><li><a href="#backup">Cadangan</a></li></ul></div>
+        <div class="span-2 footer__col"><h4>Fitur</h4><ul><li><a href="#rotation">Rotasimu</a></li><li><a href="#lyrics">Lirik</a></li><li><a href="#sound">Suara</a></li><li><a href="#offline">Offline</a></li><li><a href="#playlists">Playlist</a></li><li><a href="#backup">Cadangan</a></li><li><a href="#newest">Yang paling baru</a></li></ul></div>
         <div class="span-2 footer__col"><h4>Pasang</h4><ul><li><a href="#install">Langkah-langkah</a></li><li><a href="download/">Unduhan</a></li></ul></div>
         <div class="span-2 footer__col"><h4>Pertanyaan</h4><ul><li><a href="#faq">Ketentuan kecil</a></li><li><a href="https://github.com/volvasight/muvyn">Kode sumber</a></li></ul></div>
       </div>
