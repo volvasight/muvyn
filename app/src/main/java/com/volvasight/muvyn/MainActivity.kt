@@ -588,7 +588,6 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     onLyricsSource = { showLyricsSource = true; npVm.checkSources() }, lyricsTranslate = lyricsTranslate,
                     chords = chords, onChordsToggle = npVm::onChordsToggled, onRetryChords = npVm::retryChords,
                     art = nowPlayingArt, onArt = c.settings::setNowPlayingArt,
-                    videoStream = { song -> c.source.videoStream(song) },
                     savedAudioPath = { id -> c.db.songs().get(id)?.filePath },
                     downloadSong = { song, onProgress ->
                         // the share page's labelled download-first tap: the usual save, watched for its

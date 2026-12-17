@@ -11,7 +11,6 @@ import com.volvasight.muvyn.data.testSong
 import com.volvasight.muvyn.player.PlayerUiState
 import com.volvasight.muvyn.ui.theme.MusicTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -21,16 +20,9 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp")
-class PosterVideoTest {
+class PosterLayoutTest {
     @get:Rule val compose = createComposeRule()
     private val playing = PlayerUiState(current = testSong, isPlaying = true, durationMs = 200_000, queue = listOf(testSong))
-
-    @Test fun videoSeeksOnlyPastTwoSecondsOfDrift() {
-        assertFalse(videoNeedsSeek(10_000, 11_999))
-        assertFalse(videoNeedsSeek(10_000, 12_000))
-        assertTrue(videoNeedsSeek(10_000, 12_001))
-        assertTrue(videoNeedsSeek(20_000, 10_000))
-    }
 
     @Test fun posterHeroIs61PercentButNeverPushesControlsOffOrOverTheTitle() {
         // 61% of the screen when the controls and the title row both leave room for it
@@ -75,9 +67,6 @@ class PosterVideoTest {
         assertEquals(534f - 28f, bounds.bottom, .01f)
         assertTrue(bounds.right < 340f - 100f)
         assertTrue(bounds.bottom < 538f - 20f)
-        // the Video pill keeps the hero's bottom-right (bottom about 466 at the capped hero,
-        // left about 330): level with the switch, but on the opposite side of the screen
-        assertTrue(bounds.right < 330f - 100f)
         // the poster's big lyric preview starts under the title row, well below the switch
         assertTrue(bounds.bottom < 534f + 56f - 50f)
         // the same title top gives the same bounds whatever layout asks — the artwork's height
@@ -95,7 +84,7 @@ class PosterVideoTest {
             MusicTheme {
                 NowPlayingContent(
                     playing, SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
-                    art = artState.value, onArt = { artState.value = it }, videoStream = { null },
+                    art = artState.value, onArt = { artState.value = it },
                 )
             }
         }
@@ -125,7 +114,7 @@ class PosterVideoTest {
             MusicTheme {
                 NowPlayingContent(
                     playing, SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
-                    art = NowPlayingArt.Poster, videoStream = { null },
+                    art = NowPlayingArt.Poster,
                 )
             }
         }
@@ -137,12 +126,12 @@ class PosterVideoTest {
         assertTrue(switch.width >= 48f && switch.height >= 48f)
     }
 
-    @Test fun posterShowsTheLayoutSwitchAndNoVideoPillWithoutVideo() {
+    @Test fun posterShowsTheLayoutSwitchAndNoVideoPill() {
         compose.setContent {
             MusicTheme {
                 NowPlayingContent(
                     playing, SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
-                    art = NowPlayingArt.Poster, videoStream = { null },
+                    art = NowPlayingArt.Poster,
                 )
             }
         }

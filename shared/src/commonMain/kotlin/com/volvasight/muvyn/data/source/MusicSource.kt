@@ -41,23 +41,7 @@ data class PageContent(val name: String, val by: String, val kind: String, val t
 /** One page of search results, cumulative up to that page, and whether another page can be loaded. */
 data class SearchResultsPage(val songs: List<Song>, val pages: List<PageLink> = emptyList(), val hasMore: Boolean = false)
 
-/** One video stream a source offers for a song, for the muted Now playing video. */
-data class VideoCandidate(val url: String, val height: Int, val bitrateKbps: Int = 0, val videoOnly: Boolean = false)
-
-/**
- * The video to show beside the audio: the tallest at most 480p (data stays light), video-only first at the
- * same height (no wasted audio bytes in a muted player), then the richest bitrate. Nothing above 480p.
- */
-fun pickVideoCandidate(candidates: List<VideoCandidate>): VideoCandidate? =
-    candidates.filter { it.url.isNotBlank() && it.height in 1..480 }
-        .maxWithOrNull(compareBy({ it.height }, { it.videoOnly }, { it.bitrateKbps }))
-
 interface MusicSource {
-    /**
-     * The song's own music video as a light (<=480p) stream URL for Now playing's muted video, or null when
-     * there is none. Asked on the side, never on the audio path: a failure here must not delay the song.
-     */
-    suspend fun videoStream(song: Song): String? = null
     suspend fun search(query: String): List<Song>
     /** [low]: the smallest audio stream instead of the best one (data saver, low-quality saves). */
     suspend fun resolve(song: Song, low: Boolean = false): ResolvedStream

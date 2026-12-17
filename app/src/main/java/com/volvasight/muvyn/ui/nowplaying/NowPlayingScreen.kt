@@ -53,7 +53,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -154,8 +153,6 @@ fun NowPlayingContent(
     /** Cover, vinyl or poster in the cover area, and the small switch in its corner that cycles them. Kept in Settings. */
     art: com.volvasight.muvyn.data.NowPlayingArt = com.volvasight.muvyn.data.NowPlayingArt.Cover,
     onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit = {},
-    /** The song's own music video as a light stream URL, asked on the side; null when there is none. */
-    videoStream: suspend (com.volvasight.muvyn.data.source.Song) -> String? = { null },
 ) {
     val song = state.current ?: return
     val live = song.isRadio
@@ -210,58 +207,6 @@ fun NowPlayingContent(
     val blobs = remember(top, dark) { listOf(hueShift(top, -40f), hueShift(top, 40f), lerp(top, if (dark) Color.Black else Color.White, .55f)) }
     // the vinyl's turn, kept here so lyrics or the queue opening over it does not restart it
     val vinylSpin = remember { VinylSpinState() }
-    // The song's own video, the Sonora way: fetched on the side so asking for it can never delay the
-    // audio, played muted by its own player, synced to the song. Local files and radio have none, and
-    // any failure is quietly no video — the cover simply stays.
-    val wantVideo = mode == NowPlayingMode.Cover && !song.isLocal && !song.isRadio
-    val videoUrl by produceState<String?>(null, song.id, wantVideo) {
-        value = if (wantVideo) runCatching { videoStream(song) }.getOrNull() else null
-    }
-    var videoMode by androidx.compose.runtime.saveable.rememberSaveable(song.id) { mutableStateOf(true) }
-    var videoFailed by remember(song.id, videoUrl) { mutableStateOf(false) }
-    val appContext = remember(context) { context.applicationContext }
-    val videoPlayer = remember(videoUrl) {
-        val url = videoUrl ?: return@remember null
-        androidx.media3.exoplayer.ExoPlayer.Builder(appContext).build().apply {
-            volume = 0f
-            repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
-            addListener(object : androidx.media3.common.Player.Listener {
-                override fun onPlayerError(error: androidx.media3.common.PlaybackException) { videoFailed = true }
-            })
-            setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
-            prepare()
-        }
-    }
-    androidx.compose.runtime.DisposableEffect(videoPlayer) { onDispose { videoPlayer?.release() } }
-    // background or screen off: the video stops with the page, the audio is the service's business
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    var pageResumed by remember { mutableStateOf(true) }
-    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> pageResumed = true
-                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> pageResumed = false
-                else -> {}
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    val videoAt = remember(position, trimStart) { { position() + trimStart } }
-    LaunchedEffect(videoPlayer, state.isPlaying, pageResumed, speed) {
-        val pl = videoPlayer ?: return@LaunchedEffect
-        pl.setPlaybackSpeed(speed)
-        if (state.isPlaying && pageResumed) {
-            if (videoNeedsSeek(pl.currentPosition, videoAt())) pl.seekTo(videoAt())
-            pl.play()
-            while (true) {
-                kotlinx.coroutines.delay(500)
-                if (videoNeedsSeek(pl.currentPosition, videoAt())) pl.seekTo(videoAt())
-            }
-        } else pl.pause()
-    }
-    val showVideo = videoPlayer != null && !videoFailed
-    val heroVideo = showVideo && videoMode && art != com.volvasight.muvyn.data.NowPlayingArt.Vinyl
     Box(modifier.fillMaxSize().drawBehind {
         drawRect(Brush.verticalGradient(listOf(veilTop, veilBottom)))
         blur?.let { b ->
@@ -283,18 +228,6 @@ fun NowPlayingContent(
             }
         }
     }) {
-        // the vinyl's blurred moving background: the same muted video, blurred behind the record and
-        // veiled, as in Sonora; sharp in the artwork box instead on Cover and Poster (see BigCover)
-        if (showVideo && art == com.volvasight.muvyn.data.NowPlayingArt.Vinyl && mode == NowPlayingMode.Cover) {
-            VideoSurface(
-                videoPlayer!!,
-                Modifier.fillMaxSize().then(
-                    if (android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(22.dp)
-                    else Modifier.graphicsLayer { alpha = .55f },
-                ),
-            )
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .42f)))
-        }
         androidx.compose.animation.Crossfade(mode, animationSpec = tween(220), label = "now playing mode") { m ->
             if (m == NowPlayingMode.Cover) BoxWithConstraints(Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
@@ -344,9 +277,6 @@ fun NowPlayingContent(
                 BigCover(
                     state, onClose, sleep, sleepLeft, onSleep, speedLabel, onSpeed, side, hero,
                     art,
-                    videoPlayer = if (heroVideo) videoPlayer else null,
-                    videoAvailable = showVideo && art != com.volvasight.muvyn.data.NowPlayingArt.Vinyl,
-                    videoMode = videoMode, onVideoMode = { videoMode = !videoMode },
                 )
                 // the one layout switch, bottom-left in every layout, anchored to the title row's
                 // shared top rather than the artwork box — the poster's hero runs taller than the
@@ -399,8 +329,6 @@ private fun BigCover(
     state: PlayerUiState, onClose: () -> Unit, sleep: SleepState, sleepLeft: () -> Long?, onSleep: () -> Unit, speedLabel: String?, onSpeed: () -> Unit,
     side: androidx.compose.ui.unit.Dp, shown: androidx.compose.ui.unit.Dp,
     art: com.volvasight.muvyn.data.NowPlayingArt,
-    videoPlayer: androidx.media3.exoplayer.ExoPlayer? = null,
-    videoAvailable: Boolean = false, videoMode: Boolean = true, onVideoMode: () -> Unit = {},
 ) {
     val song = state.current ?: return
     val density = LocalDensity.current
@@ -416,14 +344,13 @@ private fun BigCover(
             // nothing here: the record is already drawn full-screen behind this area (see above), over the
             // one background; the header and every control keep their places over it
         } else if (art == com.volvasight.muvyn.data.NowPlayingArt.Poster) {
-            // the poster hero, after Sonora: artwork (or the sharp video) filling the hero, its lower
+            // the poster hero, after Sonora: artwork filling the hero, its lower
             // edge curved, over the page's one background; the big sung line sits under it in the body
             Box(Modifier.fillMaxSize().posterCurve()) {
                 Cover(
                     song.id, song.thumbnailUrl, song.localThumbPath, maxOf(side, shown),
                     Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true), radius = 0.dp, label = song.title,
                 )
-                if (videoPlayer != null) VideoSurface(videoPlayer, Modifier.fillMaxSize())
                 Box(
                     Modifier.fillMaxWidth().height(160.dp).align(Alignment.BottomCenter).background(
                         Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .45f))),
@@ -437,22 +364,8 @@ private fun BigCover(
                     song.id, song.thumbnailUrl, song.localThumbPath, side,
                     Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true).fadeOut(if (side > 0.dp) shown / side else 1f), radius = 0.dp, label = song.title,
                 )
-                // the sharp video in the artwork box, over the cover so a slow first frame still shows it,
-                // its lower edge shaded into the page like the cover's fade
-                if (videoPlayer != null) {
-                    VideoSurface(videoPlayer, Modifier.fillMaxSize())
-                    Box(
-                        Modifier.fillMaxWidth().height(140.dp).align(Alignment.BottomCenter).background(
-                            Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .5f))),
-                        ),
-                    )
-                }
             }
         }
-        if (videoAvailable) VideoModePill(
-            videoMode, onVideoMode,
-            Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 68.dp),
-        )
         if (art != com.volvasight.muvyn.data.NowPlayingArt.Vinyl) Box(
             Modifier.fillMaxWidth().height(200.dp).background(
                 Brush.verticalGradient(*(0..12).map { k -> k / 12f to Color.Black.copy(alpha = .8f * (1f - smooth01(k / 12f))) }.toTypedArray()),
@@ -488,9 +401,8 @@ private fun BigCover(
 
 /**
  * Cover, vinyl or poster: a small round switch over the art, in the one bottom-left place every
- * layout shares (see [layoutSwitchBoundsDp]), clear of the title row and its ⋯, the Video pill
- * and the lyric preview, so swapping never moves anything else on the page and the finger always
- * finds it in the same spot. The caller places it; its size never changes.
+ * layout shares (see [layoutSwitchBoundsDp]), clear of the title row and its ⋯ and the lyric preview, so swapping never moves anything else
+ * on the page and the finger always finds it in the same spot. The caller places it; its size never changes.
  */
 @Composable
 private fun LayoutSwitch(
