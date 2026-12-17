@@ -30,10 +30,11 @@ class AutoEqCurve(val hz: DoubleArray, val raw: DoubleArray, val target: DoubleA
 /**
  * The ten bands that bend a measurement toward its target. The error is the typical gap in dB between target and
  * corrected sound over 20 Hz to 16 kHz, with the level of the middle (250 Hz to 2.5 kHz) set aside because the volume is
- * the preamp's job. Ten bands an octave apart can't follow a narrow dip, so this stays above zero. [peakBoostDb] is how
- * much the sound is turned down overall so the boost can't clip.
+ * the preamp's job. Ten bands an octave apart can't follow a narrow dip, so this stays above zero. [turnDownDb] is how
+ * much the sound is turned down overall — half the correction's highest boost; the other half is heard, and the
+ * equalizer's soft limiter catches peaks. The correction curve itself is unchanged by the staging.
  */
-class AutoEqFit(val levelsMb: List<Int>, val errorBeforeDb: Double, val errorAfterDb: Double, val peakBoostDb: Double)
+class AutoEqFit(val levelsMb: List<Int>, val errorBeforeDb: Double, val errorAfterDb: Double, val turnDownDb: Double)
 
 private const val FIT_FROM_HZ = 20.0
 private const val FIT_TO_HZ = 16_000.0

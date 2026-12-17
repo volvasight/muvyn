@@ -173,6 +173,6 @@ internal fun AutoEqTab(settings: Settings, source: AutoEqSource, preset: String?
 /** Says what the fit got and what it cost, without claiming more than ten bands can do. */
 internal fun resultText(fit: AutoEqFit): String {
     fun db(x: Double) = "%.1f".format(java.util.Locale.US, x)
-    val quieter = if (fit.peakBoostDb >= 1) " The sound is turned down by ${db(fit.peakBoostDb)} dB overall so the boost can't clip, so it will play quieter." else ""
+    val quieter = if (fit.turnDownDb >= 1) " The sound is turned down by ${db(fit.turnDownDb)} dB overall — half the boost — so it will play a little quieter, and peaks are soft-limited instead of clipping." else ""
     return "Done. Typical gap to the target: ${db(fit.errorBeforeDb)} dB before, ${db(fit.errorAfterDb)} dB now. Ten bands can't follow narrow dips.$quieter"
 }

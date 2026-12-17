@@ -33,16 +33,41 @@ class EqualizerTest {
     }
 
     @Test fun aBoostRaisesItsOwnBandAndNotOneFarAway() {
+        // half the boost is heard at its own band, half is turned down overall: the band really gets louder,
+        // which turning down by the whole boost (the old staging) never let happen
         val levels = only(5, 600)
-        val preamp = 20 * log10(EqDesign(levels, rate).preamp)
-        assertEquals(6.0, gainDb(eq(levels), EQ_CENTERS_HZ[5]) - preamp, .3)
-        assertEquals(0.0, gainDb(eq(levels), EQ_CENTERS_HZ[0]) - preamp, .3)
-        assertEquals(0.0, gainDb(eq(levels), EQ_CENTERS_HZ[9]) - preamp, .3)
+        assertEquals(3.0, gainDb(eq(levels), EQ_CENTERS_HZ[5]), .3)
+        assertEquals(-3.0, gainDb(eq(levels), EQ_CENTERS_HZ[0]), .3)
+        assertEquals(-3.0, gainDb(eq(levels), EQ_CENTERS_HZ[9]), .3)
     }
 
-    @Test fun aCutLowersItsOwnBand() {
+    @Test fun aFullBassBoostIsHeardAsBass() {
+        // Kyra's report: bass slid all the way up used to land at the flat bass level with the rest 12 dB
+        // quieter, so the bass seemed to vanish. Now the bass itself is about 6 dB up on flat.
+        val levels = only(0, 1200)
+        assertEquals(6.0, gainDb(eq(levels), EQ_CENTERS_HZ[0]), .5)
+        assertTrue(gainDb(eq(levels), EQ_CENTERS_HZ[0]) > 5.0)
+    }
+
+    @Test fun aCutLowersItsOwnBandAndDoesNotRaiseTheRest() {
         val levels = only(3, -900)
-        assertEquals(-9.0, gainDb(eq(levels), EQ_CENTERS_HZ[3]) - 20 * log10(EqDesign(levels, rate).preamp), .3)
+        assertEquals(-9.0, gainDb(eq(levels), EQ_CENTERS_HZ[3]), .5)
+        // a cut turns nothing up: a far band stays at the flat level, not louder
+        assertEquals(0.0, gainDb(eq(levels), EQ_CENTERS_HZ[9]), .5)
+        val bassCut = only(0, -1200)
+        assertTrue(gainDb(eq(bassCut), EQ_CENTERS_HZ[0]) < -11.0)
+        assertTrue(gainDb(eq(bassCut), EQ_CENTERS_HZ[5]) <= .1)
+    }
+
+    @Test fun theSoftLimiterBendsPeaksAndLeavesTheRestAlone() {
+        for (x in listOf(0.0, .5, -.7)) assertEquals(x, eqSoftLimit(x), 0.0)
+        var last = 0.0
+        for (x in listOf(.7, .9, 1.0, 1.5, 2.0, 4.0)) {
+            val y = eqSoftLimit(x)
+            assertTrue("$x -> $y", y in last..0.98)
+            last = y
+        }
+        assertEquals(-eqSoftLimit(2.0), eqSoftLimit(-2.0), 0.0)
     }
 
     @Test fun eachBandLandsOnTheLevelAsked() {

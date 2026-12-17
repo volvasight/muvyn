@@ -11,6 +11,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sinh
 import kotlin.math.sqrt
+import kotlin.math.tanh
 
 const val EQ_BANDS = 10
 /** How far a band goes up or down, in millibels (100 = 1 dB). */
@@ -101,7 +102,12 @@ class EqDesign(levelsMb: List<Int>, private val sampleRate: Int = 48_000, privat
     val coefficients = DoubleArray(EQ_BANDS * 5)
     /** Each band's own filter gain in dB, after the correction for overlap: what an RBJ peak filter [EQ_WIDTH_OCTAVES] wide is set to. */
     val gainsDb: DoubleArray
-    /** Turns everything down by the curve's highest boost, so a song already at full level can't clip when boosted. */
+    /**
+     * Turns everything down by half the curve's highest boost. Turning down by the whole boost (the old staging)
+     * made a +12 dB bass boost land at the same bass level as flat with everything else 12 dB quieter, so the
+     * boost was never heard; half of it is heard as boost now, and [eqSoftLimit] catches the peaks that
+     * overshoot full level. A curve with no boost turns nothing down, so a cut never makes the rest louder.
+     */
     val preamp: Double
 
     init {
@@ -120,7 +126,7 @@ class EqDesign(levelsMb: List<Int>, private val sampleRate: Int = 48_000, privat
         gainsDb = gains
         var peak = 0.0
         for (i in 0 until PEAK_POINTS) peak = maxOf(peak, responseDb(20 * (sampleRate * .49 / 20).pow(i.toDouble() / (PEAK_POINTS - 1))))
-        preamp = 10.0.pow(-peak / 20)
+        preamp = 10.0.pow(-peak / 2 / 20)
     }
 
     /** The peak filter from the RBJ audio EQ cookbook. */
@@ -169,6 +175,21 @@ class EqDesign(levelsMb: List<Int>, private val sampleRate: Int = 48_000, privat
         const val RUNAWAY_DB = 12.0
     }
 }
+
+/**
+ * The soft limiter that lets half a boost be heard: samples under the knee pass exactly as they are, louder ones
+ * bend toward a ceiling just under full level instead of clipping flat. Only the equalizer's own output goes
+ * through it, so off and flat stay untouched.
+ */
+fun eqSoftLimit(x: Double): Double {
+    val a = abs(x)
+    if (a <= EQ_LIMIT_KNEE) return x
+    val head = EQ_LIMIT_CEILING - EQ_LIMIT_KNEE
+    return Math.copySign(EQ_LIMIT_KNEE + head * tanh((a - EQ_LIMIT_KNEE) / head), x)
+}
+
+private const val EQ_LIMIT_KNEE = .7
+private const val EQ_LIMIT_CEILING = .98
 
 /** A frequency slider's position (0 to 1, on a log scale) to Hz, rounded the way a person reads it: 47, 125, 3150, 12500. */
 fun eqHzAt(t: Float): Double {

@@ -30,8 +30,8 @@ class AutoEqTest {
         val fit = fitAutoEq(curve { -bump(4000.0, 6.0, 1.2)(it) })
         assertTrue(fit.errorAfterDb < fit.errorBeforeDb * .5)
         // the boost costs overall level, and the figure matches what the filters really do
-        assertTrue(fit.peakBoostDb > 2)
-        assertEquals(-20 * kotlin.math.log10(EqDesign(fit.levelsMb).preamp), fit.peakBoostDb, 1e-9)
+        assertTrue(fit.turnDownDb > 2)
+        assertEquals(-20 * kotlin.math.log10(EqDesign(fit.levelsMb).preamp), fit.turnDownDb, 1e-9)
     }
 
     @Test fun narrowDipIsNotClaimedFixed() {

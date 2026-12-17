@@ -86,7 +86,9 @@ class Equalizer {
             channel = 0
             if (fadeLeft > 0 && --fadeLeft == 0) old = null
         }
-        return out.toFloat()
+        // half the boost is heard now (see EqDesign.preamp), so peaks can overshoot: bend them, never clip.
+        // With no filters and no fade this is the dry sample and passes exactly as it was.
+        return if (now != null || old != null) eqSoftLimit(out).toFloat() else out.toFloat()
     }
 
     private fun filtersFor(levels: List<Int>?): Filters? =
@@ -99,7 +101,8 @@ class Equalizer {
 
 /**
  * The order the sound goes through them. Loudness first, so each song's remembered level and the live picture are the
- * song's own and don't move with the curve. The price: a big boost stays quieter overall, because of [EqDesign.preamp].
+ * song's own and don't move with the curve. Half a boost is heard and half is turned down ([EqDesign.preamp]),
+ * with [eqSoftLimit] catching the peaks, so boosting a band really does make that band louder.
  */
 @UnstableApi
 fun soundChain(equalizer: EqualizerProcessor, loudness: LoudnessProcessor, spatial: SpatialProcessor, sweep: SweepProcessor, tune: FineTuneProcessor = FineTuneProcessor(), style: SoundStyleProcessor = SoundStyleProcessor()): Array<AudioProcessor> = arrayOf(loudness, equalizer, spatial, tune, style, sweep)
