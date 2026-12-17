@@ -19,16 +19,14 @@ class LyricShareModelTest {
         }
     }
 
-    @Test fun tappingNextToTheBlockGrowsItToFourAtMost() {
-        var picked = nextSelection(null, 5, 20)
+    @Test fun tappingNextToTheBlockGrowsItToTenAtMost() {
+        var picked = nextSelection(null, 5, 30)
         assertEquals(5..5, picked)
-        picked = nextSelection(picked, 6, 20)
-        picked = nextSelection(picked, 4, 20)
-        picked = nextSelection(picked, 7, 20)
-        assertEquals(4..7, picked)
-        // a fifth line in a row is refused, whichever end is tapped
-        assertEquals(4..7, nextSelection(picked, 8, 20))
-        assertEquals(4..7, nextSelection(picked, 3, 20))
+        for (tap in listOf(6, 4, 7, 3, 8, 2, 9, 1, 10)) picked = nextSelection(picked, tap, 30)
+        assertEquals(1..10, picked)
+        // an eleventh line in a row is refused, whichever end is tapped
+        assertEquals(1..10, nextSelection(picked, 11, 30))
+        assertEquals(1..10, nextSelection(picked, 0, 30))
     }
 
     @Test fun tappingAnEndShrinksAndTappingElsewhereStartsAgain() {
@@ -53,12 +51,58 @@ class LyricShareModelTest {
         assertFalse(window.trimmed)
     }
 
-    @Test fun videoNeverRunsLongerThanFifteenSeconds() {
+    @Test fun thePickedLinesDecideTheLengthUpToSixtySeconds() {
+        // four long lines are no longer cut at fifteen seconds: their whole span is the video
         val window = videoWindow(listOf(timed(0, 9_000), timed(9_000, 18_000), timed(18_000, 27_000), timed(27_000, 36_000)))
-        assertEquals(15_000L, window.durationMs)
-        assertTrue(window.trimmed)
+        assertEquals(36_400L, window.durationMs)
+        assertFalse(window.trimmed)
+        // past a minute the video is held there, and says so instead of pretending the pick fits
+        val long = videoWindow((0..9).map { timed(it * 10_000L, it * 10_000L + 10_000) })
+        assertEquals(MAX_VIDEO_MS, long.durationMs)
+        assertEquals(100_400L, long.wantedMs)
+        assertTrue(long.trimmed)
         // even one very long line is capped
-        assertEquals(15_000L, videoWindow(listOf(timed(5_000, 60_000))).durationMs)
+        assertEquals(MAX_VIDEO_MS, videoWindow(listOf(timed(5_000, 90_000))).durationMs)
+    }
+
+    @Test fun aVideoEndsWhereTheSongEnds() {
+        val window = videoWindow(listOf(timed(50_000, 54_000), timed(54_000, 58_000)), songDurationMs = 55_000)
+        assertEquals(5_000L, window.durationMs)
+        assertTrue(window.cutBySongEnd)
+        assertFalse(window.trimmed)
+        // a song length that makes no sense against the pick is ignored, not obeyed into a blink
+        val odd = videoWindow(listOf(timed(10_000, 13_000)), songDurationMs = 5_000)
+        assertEquals(3_400L, odd.durationMs)
+        assertFalse(odd.cutBySongEnd)
+    }
+
+    @Test fun aPresetPicksLinesToAboutThatMuchSong() {
+        // lines of four seconds each, back to back
+        val lines = (0 until 20).map { timed(it * 4_000L, it * 4_000L + 4_000) }
+        // 15 s from the third line: four lines span 16.4 s with the breath, three only 12.4 — the
+        // preset picks the four and the span, not the preset, is the video's length
+        assertEquals(2..5, selectionForPreset(lines, 2..2, 15_000))
+        assertEquals(16_400L, videoWindow(lines.subList(2, 6)).durationMs)
+        assertEquals(2..6, selectionForPreset(lines, 2..2, 20_000))
+        assertEquals(2..9, selectionForPreset(lines, 2..2, 30_000))
+        // a block longer than the preset is re-picked from its first line, not merely trimmed at the cap
+        assertEquals(0..3, selectionForPreset(lines, 0..9, 15_000))
+        // near the song's end the pick grows backwards when forwards runs out
+        assertEquals(16..19, selectionForPreset(lines, 18..18, 15_000))
+        // ten lines at most, however short they are
+        val short = (0 until 30).map { timed(it * 1_000L, it * 1_000L + 1_000) }
+        assertEquals(0..9, selectionForPreset(short, 0..0, 30_000))
+        // untimed lines count their plain showing time each
+        val plain = List(20) { ShareLine("line $it", null, null) }
+        assertEquals(0..5, selectionForPreset(plain, 0..0, 15_000))
+    }
+
+    @Test fun theLengthIsSaidPlainly() {
+        assertEquals("15 s", videoLengthLabel(15_000))
+        assertEquals("60 s", videoLengthLabel(60_000))
+        assertEquals("23.4 s", videoLengthLabel(23_400))
+        assertEquals("23.5 s", videoLengthLabel(23_460))
+        assertEquals("2 s", videoLengthLabel(2_000))
     }
 
     @Test fun aBlinkOfALineStillGetsTwoSeconds() {
@@ -201,8 +245,10 @@ class LyricShareModelTest {
     @Test fun fewerPickedLinesGetBiggerWords() {
         val sizes = (1..MAX_SHARE_LINES).map { lyricShareLayout(608, 1080, it, SharePlayerArt.Vinyl).lyricTextEm }
         assertEquals(sizes.sortedDescending(), sizes)
-        // even four lines start bigger than the old fixed size, and the names stay readable under them
-        assertTrue(sizes.last() > 1.5f)
+        // even four lines start bigger than the old fixed size, and the names stay readable under them;
+        // ten lines start small enough that the draw's shrink-to-fit has little left to do
+        assertTrue(sizes[3] > 1.5f)
+        assertTrue(sizes.last() in .8f..1f)
         val place = lyricShareLayout(608, 1080, 2, SharePlayerArt.Vinyl)
         assertTrue(place.titleEm > place.artistEm)
         assertTrue(place.lyricTextEm > place.titleEm)

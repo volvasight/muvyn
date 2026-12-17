@@ -26,12 +26,18 @@ data class ShareWord(val text: String, val startMs: Long, val endMs: Long)
  */
 data class ShareLine(val text: String, val startMs: Long?, val endMs: Long?, val words: List<ShareWord> = emptyList())
 
-const val MAX_SHARE_LINES = 4
-const val MAX_VIDEO_MS = 15_000L
+const val MAX_SHARE_LINES = 10
+
+/** The longest a lyric video may run, however many lines are picked: past this the render and the file get heavy. */
+const val MAX_VIDEO_MS = 60_000L
+
+/** Quick length presets for the video, in ms. A preset only picks lines for you (see [selectionForPreset]);
+ *  the picked lines' own span is always the video's real length, so the result can land a line either side. */
+val VIDEO_PRESET_MS = listOf(15_000L, 20_000L, 30_000L)
 
 /**
  * The lines picked after tapping [tapped]: tapping next to the picked block grows it (up to [MAX_SHARE_LINES]),
- * tapping a picked end shrinks it, tapping anywhere else starts again from that line. Always 1–4 lines in a row,
+ * tapping a picked end shrinks it, tapping anywhere else starts again from that line. Always 1–10 lines in a row,
  * so the video is one stretch of the song.
  */
 fun nextSelection(current: IntRange?, tapped: Int, lineCount: Int): IntRange {
@@ -40,7 +46,7 @@ fun nextSelection(current: IntRange?, tapped: Int, lineCount: Int): IntRange {
     if (current == null) return t..t
     val size = current.last - current.first + 1
     return when {
-        // a fifth line in a row is refused: the picked block stays as it is, it does not start again
+        // an eleventh line in a row is refused: the picked block stays as it is, it does not start again
         (t == current.first - 1 || t == current.last + 1) && size >= MAX_SHARE_LINES -> current
         t == current.first - 1 -> t..current.last
         t == current.last + 1 -> current.first..t
@@ -54,28 +60,83 @@ fun nextSelection(current: IntRange?, tapped: Int, lineCount: Int): IntRange {
 /** How long an untimed line stays on screen in the video. */
 const val PLAIN_LINE_MS = 2_500L
 
-/** The stretch of the song a video of [lines] covers: [startMs]..[endMs] in whole-song time, at most 15 s. */
-data class VideoWindow(val startMs: Long, val endMs: Long, val timed: Boolean) {
+/**
+ * The stretch of the song a video of the picked lines covers: [startMs]..[endMs] in whole-song time. The picked
+ * lines decide the length — first line's start to a breath after the last line ends — held to [MAX_VIDEO_MS] and
+ * to the song's own end. [wantedMs] is that span before either hold, so the page can say honestly when the video
+ * is cut short instead of pretending the whole pick fits.
+ */
+data class VideoWindow(
+    val startMs: Long, val endMs: Long, val timed: Boolean,
+    val wantedMs: Long = endMs - startMs,
+    /** The song itself ends before the picked lines do, so the video ends with the song. */
+    val cutBySongEnd: Boolean = false,
+) {
     val durationMs: Long get() = (endMs - startMs).coerceAtLeast(1)
-    /** True when the picked lines sing for longer than a video may run, so only the first 15 s are kept. */
-    val trimmed: Boolean get() = timed && durationMs >= MAX_VIDEO_MS
+    /** True when the picked lines sing for longer than a video may run, so only the first [MAX_VIDEO_MS] are kept. */
+    val trimmed: Boolean get() = wantedMs > durationMs && !cutBySongEnd
 }
 
 /**
- * The video's stretch for the picked [lines] (already the 1–4 chosen). Timed lyrics run from the first line's
- * start to a breath after the last line ends, capped at [MAX_VIDEO_MS]; untimed lyrics simply show each line
- * for [PLAIN_LINE_MS], starting at 0, and carry no song position (so no sound can be cut for them).
+ * The video's stretch for the picked [lines] (already the 1–10 chosen). Timed lyrics run from the first line's
+ * start to a breath after the last line ends, capped at [MAX_VIDEO_MS] and at [songDurationMs] when the song's
+ * length is known (0 or null: unknown, no hold); untimed lyrics simply show each line for [PLAIN_LINE_MS],
+ * starting at 0, and carry no song position (so no sound can be cut for them).
  */
-fun videoWindow(lines: List<ShareLine>): VideoWindow {
+fun videoWindow(lines: List<ShareLine>, songDurationMs: Long? = null): VideoWindow {
     val first = lines.firstOrNull()
     val start = first?.startMs
     if (first == null || start == null) {
-        return VideoWindow(0, PLAIN_LINE_MS * lines.size.coerceAtLeast(1), timed = false)
+        val wanted = PLAIN_LINE_MS * lines.size.coerceAtLeast(1)
+        return VideoWindow(0, minOf(wanted, MAX_VIDEO_MS), timed = false, wantedMs = wanted)
     }
     val lastEnd = lines.last().endMs ?: (lines.last().startMs ?: start) + PLAIN_LINE_MS
-    // a short breath after the last word, but never past the cap and never a blink
-    val end = minOf(maxOf(lastEnd + 400, start + 2_000), start + MAX_VIDEO_MS)
-    return VideoWindow(start, end, timed = true)
+    // a short breath after the last word, and never a blink
+    val wantedEnd = maxOf(lastEnd + 400, start + 2_000)
+    var end = minOf(wantedEnd, start + MAX_VIDEO_MS)
+    var cutBySongEnd = false
+    if (songDurationMs != null && songDurationMs > start && end > songDurationMs) {
+        end = songDurationMs
+        cutBySongEnd = wantedEnd > songDurationMs
+    }
+    return VideoWindow(start, end, timed = true, wantedMs = wantedEnd - start, cutBySongEnd = cutBySongEnd)
+}
+
+/**
+ * The block a length preset picks, starting from [current]'s first line: lines are added after it (then before
+ * it, when the song runs out) until their span reaches [presetMs], at most [MAX_SHARE_LINES] of them; a block
+ * already longer than the preset sheds lines from its end instead. The span is the lines' own — a preset is a
+ * quick way to pick about that much song, never a hard cut through a line, so the video that follows runs for
+ * the span itself (see [videoWindow]) and can land a little over or under the preset. Untimed lines have no
+ * span to measure, so each counts as [PLAIN_LINE_MS].
+ */
+fun selectionForPreset(lines: List<ShareLine>, current: IntRange, presetMs: Long): IntRange {
+    if (lines.isEmpty()) return 0..0
+    var first = current.first.coerceIn(0, lines.size - 1)
+    var last = current.last.coerceIn(first, lines.size - 1)
+    fun spanMs(): Long {
+        val start = lines[first].startMs
+        if (start == null) return PLAIN_LINE_MS * (last - first + 1)
+        val end = lines[last].endMs ?: (lines[last].startMs ?: start) + PLAIN_LINE_MS
+        return maxOf(end + 400, start + 2_000) - start
+    }
+    // too long for the preset: shed from the end, but never below the one line the pick started from
+    while (last > first && spanMs() > presetMs) last--
+    // too short: grow forwards first, then backwards when the lyrics run out, until the span reaches the preset
+    while (spanMs() < presetMs && last - first + 1 < MAX_SHARE_LINES) {
+        when {
+            last < lines.size - 1 -> last++
+            first > 0 -> first--
+            else -> break
+        }
+    }
+    return first..last
+}
+
+/** A video length as the page says it: whole seconds when it lands on one, else one decimal ("23.4 s"). */
+fun videoLengthLabel(durationMs: Long): String {
+    val tenths = (durationMs + 50) / 100
+    return if (tenths % 10L == 0L) "${tenths / 10} s" else "${tenths / 10}.${tenths % 10} s"
 }
 
 /** Word times spread evenly over [text]'s words across [startMs]..[endMs], for lines timed only as a whole. */
@@ -231,7 +292,13 @@ fun lyricShareLayout(width: Int, height: Int, lineCount: Int, art: SharePlayerAr
             1 -> 2.05f
             2 -> 1.9f
             3 -> 1.75f
-            else -> 1.6f
+            4 -> 1.6f
+            5 -> 1.45f
+            6 -> 1.32f
+            7 -> 1.2f
+            8 -> 1.1f
+            9 -> 1.0f
+            else -> .92f
         },
         titleEm = 1.02f,
         artistEm = .86f,

@@ -116,6 +116,7 @@ import com.volvasight.muvyn.ui.share.SharePlaylistSheet
 import com.volvasight.muvyn.ui.share.ShareSongSheet
 import com.volvasight.muvyn.ui.share.ShareTarget
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import com.volvasight.muvyn.ui.saved.SavedScreen
 import com.volvasight.muvyn.data.source.isLocal
 import com.volvasight.muvyn.data.source.isRadio
@@ -589,6 +590,27 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     art = nowPlayingArt, onArt = c.settings::setNowPlayingArt,
                     videoStream = { song -> c.source.videoStream(song) },
                     savedAudioPath = { id -> c.db.songs().get(id)?.filePath },
+                    downloadSong = { song, onProgress ->
+                        // the share page's labelled download-first tap: the usual save, watched for its
+                        // progress; a save of this song already running is waited for, not started twice
+                        val watching = scope.launch {
+                            c.downloads.state(song.id).collect { state ->
+                                if (state is com.volvasight.muvyn.data.DownloadState.Downloading) {
+                                    onProgress(state.progress)
+                                }
+                            }
+                        }
+                        try {
+                            c.downloads.save(song)
+                            c.downloads.state(song.id).first {
+                                it !is com.volvasight.muvyn.data.DownloadState.Waiting &&
+                                    it !is com.volvasight.muvyn.data.DownloadState.Downloading
+                            }
+                            c.db.songs().get(song.id)?.filePath
+                        } finally {
+                            watching.cancel()
+                        }
+                    },
                     note = note, onNote = { player.current?.let { editNote = it to note.orEmpty() } },
                     onOutput = { showOutput = true }, onMove = c.player::move,
                     onOpenArtist = { song ->

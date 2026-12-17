@@ -127,6 +127,70 @@ class LyricShareVideoTest {
         Unit
     }
 
+    @Test fun theSoundIsPlacedFrameExactAgainstTheVideosZero() {
+        // the first picked line starts 60 s into the song; the video runs 15 s at 48 kHz
+        val startUs = 60_000_000L
+        val line = AudioTimeline(startUs, 15_000, 48_000)
+        assertEquals(720_000L, line.totalFrames)
+        // the seek landed on the sync point before the start (a WebM cluster, 3.2 s early): that much
+        // of the first chunk is skipped, the rest kept, and nothing is padded — the frame at video
+        // time 0 is the song at 60 s exactly
+        var plan = line.plan(startUs - 3_200_000, 4L * 48_000)
+        assertEquals(AudioTimeline.Plan(skipFrames = 153_600, padFrames = 0, takeFrames = 38_400), plan)
+        assertEquals(38_400L, line.placedFrames)
+        // the next chunk follows on: no skip, no pad
+        plan = line.plan(startUs + 800_000, 48_000)
+        assertEquals(AudioTimeline.Plan(0, 0, 48_000), plan)
+        // a chunk stamped over what is already placed (a decoder repeating itself) is skipped into,
+        // so the vocal cannot slide late chunk by chunk
+        plan = line.plan(startUs + 1_300_000, 48_000)
+        assertEquals(AudioTimeline.Plan(skipFrames = 24_000, padFrames = 0, takeFrames = 24_000), plan)
+        // a genuine gap becomes silence where it belongs, not a shift of everything after it
+        plan = line.plan(startUs + 4_300_000, 48_000)
+        assertEquals(AudioTimeline.Plan(skipFrames = 0, padFrames = 96_000, takeFrames = 48_000), plan)
+        assertEquals(254_400L, line.placedFrames)
+        assertEquals(158_400L, line.contentFrames)
+        // the song runs out: silence fills the rest, ending the track exactly at the video's length
+        assertEquals(720_000L - 254_400L, line.tailPadFrames())
+        assertEquals(720_000L, line.placedFrames)
+    }
+
+    @Test fun aFirstChunkPastTheStartPadsSilenceInsteadOfShiftingTheVocal() {
+        // the old bug's shape: the first sound in hand starts 3.2 s after the first line. It is placed
+        // at 3.2 s with silence before it — late sound in its right place — never stamped at zero,
+        // which would put the vocal 3.2 s ahead of the words
+        val line = AudioTimeline(60_000_000, 15_000, 44_100)
+        val plan = line.plan(63_200_000, 44_100)
+        assertEquals(141_120L, plan.padFrames)
+        assertEquals(0L, plan.skipFrames)
+        assertEquals(44_100L, plan.takeFrames)
+        // and a chunk running past the video's end is trimmed to it, frame-exact
+        val end = AudioTimeline(0, 2_000, 44_100)
+        assertEquals(88_200L, end.plan(0, 200_000).takeFrames)
+        assertEquals(0L, end.tailPadFrames())
+    }
+
+    @Test fun frameCountsRoundToTheNearestFrameEitherSideOfZero() {
+        assertEquals(48_000L, framesAtUs(1_000_000, 48_000))
+        assertEquals(-153_600L, framesAtUs(-3_200_000, 48_000))
+        assertEquals(0L, framesAtUs(11, 44_100)) // 0.485 frames: nearest is none
+        assertEquals(1L, framesAtUs(12, 44_100)) // 0.529 frames: nearest is one
+        assertEquals(-1L, framesAtUs(-12, 44_100))
+    }
+
+    @Test fun theJoinShiftsPastTheAacPrimingOnceOnly() {
+        // the usual encoder: stamps from 0, 2048 priming frames inside the samples — about 46 ms at
+        // 44.1 kHz, 43 ms at 48 kHz, which is how late every word used to land
+        assertEquals(46_439L, aacPrimingUs(AAC_PRIMING_FRAMES, 44_100))
+        assertEquals(42_666L, aacPrimingUs(AAC_PRIMING_FRAMES, 48_000))
+        assertEquals(46_439L, audioShiftUs(0, AAC_PRIMING_FRAMES, 44_100))
+        // a gap before the sound is shifted past as well as the priming
+        assertEquals(56_439L, audioShiftUs(10_000, AAC_PRIMING_FRAMES, 44_100))
+        // an encoder that already stamps past its priming is not shifted a second time
+        assertEquals(0L, audioShiftUs(-46_439, AAC_PRIMING_FRAMES, 44_100))
+        assertEquals(0L, audioShiftUs(null, AAC_PRIMING_FRAMES, 44_100))
+    }
+
     @Test fun pcmIsReshapedForTheEncoderInsteadOfRefused() {
         fun shorts(bytes: ByteArray): List<Int> {
             val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)

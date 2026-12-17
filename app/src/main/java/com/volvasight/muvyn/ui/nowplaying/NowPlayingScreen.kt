@@ -148,6 +148,9 @@ fun NowPlayingContent(
     onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit = {},
     /** A downloaded song's file on the phone, for cutting sound into a shared lyric video; null when not downloaded. */
     savedAudioPath: suspend (String) -> String? = { null },
+    /** Downloads a song the usual way (it stays in Saved) and returns its file, for the share page's labelled
+     *  download-first tap; progress is 0..1. Only ever called from that tap. */
+    downloadSong: suspend (com.volvasight.muvyn.data.source.Song, (Float) -> Unit) -> String? = { _, _ -> null },
     /** Cover, vinyl or poster in the cover area, and the small switch in its corner that cycles them. Kept in Settings. */
     art: com.volvasight.muvyn.data.NowPlayingArt = com.volvasight.muvyn.data.NowPlayingArt.Cover,
     onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit = {},
@@ -374,7 +377,7 @@ fun NowPlayingContent(
             } else ModeView(
                 m, state, lyrics, onRetryLyrics, position, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onSeek, onTrim, onQuality,
                 onToggle, onNext, onPrev, onShuffle, onRepeat, onMore, onMode, output, onOutput, saved, onPick, onSuggestionMore, onMove, onRemove, top, onOpenArtist,
-                chords, chordsOn, { chordsOn = it }, onRetryChords, savedAudioPath, art,
+                chords, chordsOn, { chordsOn = it }, onRetryChords, savedAudioPath, art, downloadSong,
             )
         }
     }
@@ -691,6 +694,7 @@ private fun ModeView(
     savedAudioPath: suspend (String) -> String? = { null },
     /** The layout the listener is using, so a shared picture/video shows the player the same way. */
     art: com.volvasight.muvyn.data.NowPlayingArt = com.volvasight.muvyn.data.NowPlayingArt.Cover,
+    downloadSong: suspend (com.volvasight.muvyn.data.source.Song, (Float) -> Unit) -> String? = { _, _ -> null },
 ) {
     val song = state.current ?: return
     val hider = remember(mode) { Hider() }
@@ -700,6 +704,7 @@ private fun ModeView(
     if (sharing && mode == NowPlayingMode.Lyrics && ready != null) {
         com.volvasight.muvyn.ui.share.LyricSharePage(
             song, ready, shift, position() + (state.trim?.startMs ?: 0L), savedAudioPath, art,
+            downloadSong = downloadSong,
         ) { sharing = false }
         return
     }

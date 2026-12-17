@@ -60,6 +60,7 @@ import com.volvasight.muvyn.data.Lyrics
 import com.volvasight.muvyn.data.lyricLineEndMs
 import com.volvasight.muvyn.data.source.Song
 import com.volvasight.muvyn.data.source.isLocal
+import com.volvasight.muvyn.data.source.isRadio
 import com.volvasight.muvyn.ui.Icons
 import com.volvasight.muvyn.ui.components.LocalImageClient
 import com.volvasight.muvyn.ui.components.Pill
@@ -102,21 +103,31 @@ private sealed interface Sound {
 }
 
 /**
- * Share lyrics: pick 1–4 lines in a row, a background and a shape, then save or share a picture — or a short
- * video where the words light up as they are sung. The video carries sound only when the song's file is already
- * on the phone (downloaded or local); a streaming song is never fetched for it, and the page says so up front.
- * Rendering runs in the background with progress and a cancel, and never touches playback.
+ * Share lyrics: pick 1–10 lines in a row, a background and a shape, then save or share a picture — or a video
+ * where the words light up as they are sung. The picked lines decide the video's length (first line's start
+ * to a breath after the last, at most a minute); the 15/20/30 s presets are only a quick way to pick about
+ * that much song, and picking lines by hand switches the preset off ("Auto") so the span rules. The page
+ * always says the real length before anything renders.
+ *
+ * The video carries sound only from a file already on the phone (downloaded or local). A streaming song is
+ * never fetched quietly: the page says so up front and offers one plainly-labelled tap that downloads the
+ * song first (through the app's usual save, so it stays in Saved) and then makes the video with sound;
+ * sharing silent stays possible below it. Rendering runs in the background with progress and a cancel, and
+ * never touches playback.
  *
  * [sungMs] is where the song is now (whole-song ms) to start from the line being sung;
- * [savedAudioPath] looks up a downloaded song's file, null when it isn't downloaded. [art] is the
- * Now playing layout in use, so the picture/video shows the player the same way — vinyl deck with
- * its turning label and tonearm, poster hero, or plain cover.
+ * [savedAudioPath] looks up a downloaded song's file, null when it isn't downloaded;
+ * [downloadSong] saves the song like the app's own download button and returns its file, reporting 0..1
+ * progress — only ever called from that labelled tap. [art] is the Now playing layout in use, so the
+ * picture/video shows the player the same way — vinyl deck with its turning label and tonearm, poster hero,
+ * or plain cover.
  */
 @Composable
 fun LyricSharePage(
     song: Song, lyrics: Lyrics, shift: Int, sungMs: Long,
     savedAudioPath: suspend (String) -> String?,
     art: com.volvasight.muvyn.data.NowPlayingArt = com.volvasight.muvyn.data.NowPlayingArt.Cover,
+    downloadSong: suspend (Song, (Float) -> Unit) -> String? = { _, _ -> null },
     onBack: () -> Unit,
 ) {
     val playerArt = when (art) {
@@ -141,8 +152,15 @@ fun LyricSharePage(
         val at = if (timed) lines.indexOfLast { (it.startMs ?: 0) <= sungMs }.coerceAtLeast(0) else 0
         mutableStateOf(if (lines.isEmpty()) 0..0 else at..at)
     }
+    // the length preset in force, 15 s until told otherwise; null is "Auto" — the picked lines alone decide.
+    // A preset only re-picks lines (see selectionForPreset); it never cuts a line or stretches the video
+    var presetMs by remember { mutableStateOf<Long?>(VIDEO_PRESET_MS.first()) }
+    fun applyPreset(ms: Long) {
+        presetMs = ms
+        if (lines.isNotEmpty()) picked = selectionForPreset(lines, picked, ms)
+    }
     val chosen = remember(lines, picked) { lines.subList(picked.first, minOf(picked.last + 1, lines.size)) }
-    val window = remember(chosen) { videoWindow(chosen) }
+    val window = remember(chosen, songMs) { videoWindow(chosen, songMs.takeIf { it > 0 }) }
 
     val coverArt by produceState<Pair<Bitmap?, androidx.compose.ui.graphics.Color?>?>(null, song.id) {
         value = withContext(Dispatchers.Default) {
@@ -160,6 +178,9 @@ fun LyricSharePage(
             }
         }
     }
+    // the file the download-first tap brought in, once it has: from then on the video has its sound
+    var downloadedPath by remember(song.id) { mutableStateOf<String?>(null) }
+    val effectiveSound = downloadedPath?.takeIf { timed }?.let { Sound.Ready(AudioSegment.FromFile(it)) } ?: sound
 
     // a half-size frame as the preview; for a video, the moment half-way through
     val preview by produceState<Bitmap?>(null, coverArt, ratio, bg, chosen, video, accent, playerArt) {
@@ -186,107 +207,154 @@ fun LyricSharePage(
     val busy = job != null
     BackHandler { if (busy) job?.cancel() else onBack() }
 
+    // one render, from a snapshot of the page as it stood when the tap landed, so changing the pick while
+    // a download or render runs cannot move the goalposts under it. [progressFrom] is where its progress
+    // starts on the bar (after a download, the bar is already part-way)
+    suspend fun doMake(
+        share: Boolean, segment: AudioSegment?, progressFrom: Float,
+        asVideo: Boolean, pickedRatio: LyricShareRatio, pickedBg: LyricShareBackground,
+        pickedLines: List<ShareLine>, pickedWindow: VideoWindow,
+    ) {
+        try {
+            val (cover, tint) = coverArt ?: (null to null)
+            val dir = File(context.cacheDir, "shares").apply { mkdirs() }
+            val stamp = System.currentTimeMillis()
+            var file: File
+            var withSound = false
+            var madeVideo = asVideo
+            var videoError: String? = null
+            suspend fun makePicture(): File {
+                val picture = File(dir, "muvyn-lyrics-$stamp.png")
+                withContext(Dispatchers.Default) {
+                    val bitmap = drawLyricFrame(
+                        context, pickedRatio.pictureW, pickedRatio.pictureH, pickedBg, cover, tint, accent,
+                        song.title, song.artist, pickedLines,
+                        art = playerArt,
+                        armProgress = armAt(if (pickedWindow.timed) pickedWindow.startMs else sungMs),
+                    )
+                    picture.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    bitmap.recycle()
+                }
+                progress = 1f
+                return picture
+            }
+            if (!asVideo) {
+                file = makePicture()
+            } else {
+                file = File(dir, "muvyn-lyrics-$stamp.mp4")
+                // one frame kept at a time: redrawn only when the lit word or shown line changes
+                var lastKey = -1
+                var lastFrame: Bitmap? = null
+                try {
+                    withSound = withContext(Dispatchers.Default) {
+                        renderLyricVideo(
+                            context, file, pickedRatio, pickedWindow.durationMs,
+                            segment, pickedWindow.startMs,
+                            frameAt = { elapsed ->
+                                val atMs = pickedWindow.startMs + elapsed
+                                val shown = if (pickedWindow.timed) pickedLines.size
+                                    else plainLinesShown(pickedLines.size, elapsed, pickedWindow.durationMs)
+                                // redrawn when a word lights, a line arrives, or the player has moved
+                                // a tenth of a second's worth (label turn, needle, hero push-in)
+                                val key = (if (pickedWindow.timed) {
+                                    pickedLines.sumOf { line ->
+                                        line.words.count { it.startMs <= atMs } + line.words.count { it.endMs <= atMs }
+                                    }
+                                } else shown) * 1000 + (elapsed / 100).toInt()
+                                val kept = lastFrame
+                                if (kept != null && key == lastKey) kept else {
+                                    val frame = drawLyricFrame(
+                                        context, pickedRatio.videoW, pickedRatio.videoH, pickedBg, cover, tint, accent,
+                                        song.title, song.artist, pickedLines,
+                                        if (pickedWindow.timed) atMs else null, shown,
+                                        art = playerArt,
+                                        labelAngleDeg = shareLabelAngleDeg(elapsed),
+                                        armProgress = armAt(if (pickedWindow.timed) atMs else sungMs + elapsed),
+                                        heroZoom = shareHeroZoom(elapsed, pickedWindow.durationMs),
+                                    )
+                                    lastFrame = frame; lastKey = key
+                                    kept?.recycle()
+                                    frame
+                                }
+                            },
+                            onProgress = { progress = progressFrom + it * (1f - progressFrom) },
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // every encoder try on this phone failed: say so plainly, and still leave a share —
+                    // the picture — instead of nothing
+                    videoError = e.message
+                    madeVideo = false
+                    file = makePicture()
+                } finally { lastFrame?.recycle() }
+            }
+            val galleryUri = saveLyricShareToGallery(context, file, madeVideo)
+            message = when {
+                videoError != null ->
+                    "Couldn't make the video on this phone" +
+                        (videoError?.takeIf { it.isNotBlank() }?.let { " — ${it.take(160)}" } ?: "") +
+                        ". Saved a picture to Pictures/MUVYN instead."
+                galleryUri == null ->
+                    "Made it, but it couldn't be saved to the gallery." +
+                        if (share) " Sharing the temporary copy." else ""
+                madeVideo && segment != null && !withSound ->
+                    "Saved to Movies/MUVYN, without sound — the song file couldn't be read."
+                madeVideo -> "Saved to Movies/MUVYN"
+                else -> "Saved to Pictures/MUVYN"
+            }
+            if (share) shareLyricFile(context, galleryUri ?: lyricShareFileUri(context, file), madeVideo)
+        } catch (e: CancellationException) {
+            message = "Cancelled — nothing was saved."
+        } catch (e: Exception) {
+            error = "Couldn't make it. ${e.message ?: "Try again."}"
+        }
+    }
+
     fun make(share: Boolean) {
         if (busy || chosen.isEmpty() || coverArt == null) return
         message = null; error = null; progress = 0f
+        val segment = (effectiveSound as? Sound.Ready)?.segment
         val asVideo = video
         val pickedRatio = ratio; val pickedBg = bg; val pickedLines = chosen; val pickedWindow = window
-        val segment = (sound as? Sound.Ready)?.segment
         job = scope.launch {
             try {
-                val (cover, tint) = coverArt ?: (null to null)
-                val dir = File(context.cacheDir, "shares").apply { mkdirs() }
-                val stamp = System.currentTimeMillis()
-                var file: File
-                var withSound = false
-                var madeVideo = asVideo
-                var videoError: String? = null
-                suspend fun makePicture(): File {
-                    val picture = File(dir, "muvyn-lyrics-$stamp.png")
-                    withContext(Dispatchers.Default) {
-                        val bitmap = drawLyricFrame(
-                            context, pickedRatio.pictureW, pickedRatio.pictureH, pickedBg, cover, tint, accent,
-                            song.title, song.artist, pickedLines,
-                            art = playerArt,
-                            armProgress = armAt(if (pickedWindow.timed) pickedWindow.startMs else sungMs),
-                        )
-                        picture.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                        bitmap.recycle()
-                    }
-                    progress = 1f
-                    return picture
+                doMake(share, segment, 0f, asVideo, pickedRatio, pickedBg, pickedLines, pickedWindow)
+            } finally {
+                job = null
+            }
+        }
+    }
+
+    // the one labelled tap for a streaming song: download it first (the app's usual save, so it stays in
+    // Saved and the next share needs no download), then make and share the video with its sound. Nothing
+    // is fetched before this tap, and the silent share below stays available either way
+    fun downloadThenShare() {
+        if (busy || chosen.isEmpty() || coverArt == null) return
+        message = "Downloading the song first — it stays in Saved, so the next share already has its sound."
+        error = null; progress = 0f
+        val pickedRatio = ratio; val pickedBg = bg; val pickedLines = chosen; val pickedWindow = window
+        job = scope.launch {
+            try {
+                val path = downloadSong(song) { progress = it * .4f }
+                if (path == null || !File(path).isFile) {
+                    message = null
+                    error = "Couldn't download the song. Check your connection and try again, " +
+                        "or share the video without sound below."
+                    return@launch
                 }
-                if (!asVideo) {
-                    file = makePicture()
-                } else {
-                    file = File(dir, "muvyn-lyrics-$stamp.mp4")
-                    // one frame kept at a time: redrawn only when the lit word or shown line changes
-                    var lastKey = -1
-                    var lastFrame: Bitmap? = null
-                    try {
-                        withSound = withContext(Dispatchers.Default) {
-                            renderLyricVideo(
-                                context, file, pickedRatio, pickedWindow.durationMs,
-                                segment, pickedWindow.startMs,
-                                frameAt = { elapsed ->
-                                    val atMs = pickedWindow.startMs + elapsed
-                                    val shown = if (pickedWindow.timed) pickedLines.size
-                                        else plainLinesShown(pickedLines.size, elapsed, pickedWindow.durationMs)
-                                    // redrawn when a word lights, a line arrives, or the player has moved
-                                    // a tenth of a second's worth (label turn, needle, hero push-in)
-                                    val key = (if (pickedWindow.timed) {
-                                        pickedLines.sumOf { line ->
-                                            line.words.count { it.startMs <= atMs } + line.words.count { it.endMs <= atMs }
-                                        }
-                                    } else shown) * 1000 + (elapsed / 100).toInt()
-                                    val kept = lastFrame
-                                    if (kept != null && key == lastKey) kept else {
-                                        val frame = drawLyricFrame(
-                                            context, pickedRatio.videoW, pickedRatio.videoH, pickedBg, cover, tint, accent,
-                                            song.title, song.artist, pickedLines,
-                                            if (pickedWindow.timed) atMs else null, shown,
-                                            art = playerArt,
-                                            labelAngleDeg = shareLabelAngleDeg(elapsed),
-                                            armProgress = armAt(if (pickedWindow.timed) atMs else sungMs + elapsed),
-                                            heroZoom = shareHeroZoom(elapsed, pickedWindow.durationMs),
-                                        )
-                                        lastFrame = frame; lastKey = key
-                                        kept?.recycle()
-                                        frame
-                                    }
-                                },
-                                onProgress = { progress = it },
-                            )
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        // every encoder try on this phone failed: say so plainly, and still leave a share —
-                        // the picture — instead of nothing
-                        videoError = e.message
-                        madeVideo = false
-                        file = makePicture()
-                    } finally { lastFrame?.recycle() }
-                }
-                val galleryUri = saveLyricShareToGallery(context, file, madeVideo)
-                message = when {
-                    videoError != null ->
-                        "Couldn't make the video on this phone" +
-                            (videoError?.takeIf { it.isNotBlank() }?.let { " — ${it.take(160)}" } ?: "") +
-                            ". Saved a picture to Pictures/MUVYN instead."
-                    galleryUri == null ->
-                        "Made it, but it couldn't be saved to the gallery." +
-                            if (share) " Sharing the temporary copy." else ""
-                    madeVideo && segment != null && !withSound ->
-                        "Saved to Movies/MUVYN, without sound — the song file couldn't be read."
-                    madeVideo -> "Saved to Movies/MUVYN"
-                    else -> "Saved to Pictures/MUVYN"
-                }
-                if (share) shareLyricFile(context, galleryUri ?: lyricShareFileUri(context, file), madeVideo)
+                downloadedPath = path
+                message = null; progress = .4f
+                doMake(
+                    share = true, segment = AudioSegment.FromFile(path), progressFrom = .4f,
+                    asVideo = true, pickedRatio, pickedBg, pickedLines, pickedWindow,
+                )
             } catch (e: CancellationException) {
                 message = "Cancelled — nothing was saved."
             } catch (e: Exception) {
-                error = "Couldn't make it. ${e.message ?: "Try again."}"
+                message = null
+                error = "Couldn't download the song. ${e.message ?: "Check your connection and try again."}"
             } finally {
                 job = null
             }
@@ -315,7 +383,13 @@ fun LyricSharePage(
                     )
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(10.dp)) {
-                    Segments(listOf("Picture", "Video"), if (video) 1 else 0, Modifier.weight(1.2f), fill = true) { video = it == 1 }
+                    Segments(listOf("Picture", "Video"), if (video) 1 else 0, Modifier.weight(1.2f), fill = true) {
+                        val toVideo = it == 1
+                        // arriving at the video, the preset in force picks its lines at once, so the
+                        // length below is already the real one; a hand-picked block (Auto) is left alone
+                        if (toVideo && !video) presetMs?.let(::applyPreset)
+                        video = toVideo
+                    }
                     Segments(LyricShareRatio.entries.map { it.label }, ratio.ordinal, Modifier.weight(1.5f), fill = true) {
                         ratio = LyricShareRatio.entries[it]
                     }
@@ -348,7 +422,8 @@ fun LyricSharePage(
                     }
                 }
                 Text(
-                    "Tap lines to pick 1–4 in a row. Tap next to them to add one, tap an end to drop it.",
+                    "Tap lines to pick 1–10 in a row. Tap next to them to add one, tap an end to drop it." +
+                        if (video) " The video runs for the picked lines, start to end." else "",
                     Modifier.padding(top = 12.dp, bottom = 4.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -362,7 +437,11 @@ fun LyricSharePage(
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = .14f) else androidx.compose.ui.graphics.Color.Transparent)
-                            .clickable(role = Role.Checkbox) { picked = nextSelection(picked, i, lines.size) }
+                            // picking by hand takes over from any preset: the lines' span alone decides
+                            .clickable(role = Role.Checkbox) {
+                                picked = nextSelection(picked, i, lines.size)
+                                presetMs = null
+                            }
                             .semantics { contentDescription = "Line ${i + 1}: ${line.text}" }
                             .padding(horizontal = 14.dp, vertical = 11.dp),
                         Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
@@ -392,20 +471,54 @@ fun LyricSharePage(
                 }
             }
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
-                if (video) Text(
-                    when (sound) {
-                        Sound.Checking -> "Video · ${window.durationMs / 1000} s"
-                        is Sound.Ready -> "Video · ${window.durationMs / 1000} s · with the song's sound, cut from the file on your phone." +
-                            if (window.trimmed) " Only the first 15 seconds fit." else ""
-                        Sound.NotDownloaded -> "Video · ${window.durationMs / 1000} s · no sound: this song isn't downloaded, " +
-                            "and streaming audio isn't fetched for sharing. Download the song first if you want the music in it." +
-                            if (window.trimmed) " Only the first 15 seconds fit." else ""
-                        Sound.Untimed -> "Video · ${window.durationMs / 1000} s · no sound: these lyrics have no timing, " +
-                            "so the lines appear one after another."
-                    },
-                    Modifier.padding(bottom = 10.dp),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (video) {
+                    // quick lengths: tapping one re-picks lines to about that much song; Auto hands the
+                    // length back to the lines picked by hand. Either way the text under it is the real
+                    // length of the picked span, shown before anything renders
+                    Segments(
+                        VIDEO_PRESET_MS.map { "${it / 1000} s" } + "Auto",
+                        presetMs?.let { VIDEO_PRESET_MS.indexOf(it) }?.takeIf { it >= 0 } ?: VIDEO_PRESET_MS.size,
+                        Modifier.fillMaxWidth().padding(bottom = 10.dp), fill = true,
+                    ) { at ->
+                        if (at < VIDEO_PRESET_MS.size) applyPreset(VIDEO_PRESET_MS[at]) else presetMs = null
+                    }
+                    val head = "Video · ${videoLengthLabel(window.durationMs)} · " +
+                        "${chosen.size} ${if (chosen.size == 1) "line" else "lines"}"
+                    val cutNote = when {
+                        window.trimmed ->
+                            " Only the first ${MAX_VIDEO_MS / 1000} seconds fit — the last picked lines " +
+                                "won't be sung in it. Pick fewer lines for the whole pick."
+                        window.cutBySongEnd -> " It ends where the song ends."
+                        else -> ""
+                    }
+                    Text(
+                        when (effectiveSound) {
+                            Sound.Checking -> head + cutNote
+                            is Sound.Ready ->
+                                "$head · with the song's sound, cut from the file on your phone." + cutNote
+                            Sound.NotDownloaded ->
+                                "$head · no sound yet: this song isn't downloaded, and streaming audio " +
+                                    "isn't fetched quietly. Download it first for the music in the video, " +
+                                    "or share it silent below." + cutNote
+                            Sound.Untimed ->
+                                "$head · no sound: these lyrics have no timing, so the lines appear " +
+                                    "one after another." + cutNote
+                        },
+                        Modifier.padding(bottom = 10.dp),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    // the download is offered, never done quietly: one labelled tap downloads the song
+                    // (it stays in Saved) and then shares the video with sound
+                    if (!busy && effectiveSound == Sound.NotDownloaded && !song.isLocal && !song.isRadio) {
+                        Pill(
+                            null, "Download first, then share with sound",
+                            MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer,
+                            { downloadThenShare() },
+                            Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                                .alpha(if (chosen.isEmpty() || coverArt == null) .5f else 1f),
+                        )
+                    }
+                }
                 message?.let {
                     Text(it, Modifier.padding(bottom = 10.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

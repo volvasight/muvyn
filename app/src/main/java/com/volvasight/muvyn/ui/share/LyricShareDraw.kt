@@ -143,10 +143,11 @@ fun drawLyricFrame(
     while (true) {
         val p = paint(size, ink.text)
         val layouts = lines.mapIndexed { i, line -> layout(lineText(line, i), p, inner, 3) }
-        val gap = .55f * em
+        // a long pick (up to ten lines) sits closer together, so the words stay as big as the band allows
+        val gap = (if (layouts.size > 4) .3f else .55f) * em
         val block = layouts.sumOf { it.height } + gap * (layouts.size - 1).coerceAtLeast(0)
         val clipped = layouts.any { it.getEllipsisCount(it.lineCount - 1) > 0 }
-        if ((block <= place.lyricBand.height && !clipped) || size < .8f) {
+        if ((block <= place.lyricBand.height && !clipped) || size < .55f) {
             var y = place.lyricBand.centerY - block / 2
             // a short accent tick over the words, when the block leaves room for it under the disc
             val tickY = y - .85f * em
