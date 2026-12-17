@@ -482,6 +482,45 @@ class ChordsTest {
         Unit
     }
 
+
+    @Test fun punctuationComesOffTheSearchWords() {
+        // Ultimate Guitar answers "Chop Suey! System of a Down" with the artist's popular sheets, not the song
+        assertEquals("Chop Suey System of a Down", chordSearchQuery("Chop Suey!", "System of a Down"))
+        assertEquals("BYOB System of a Down", chordSearchQuery("B.Y.O.B.", "System of a Down"))
+        assertEquals("Don't Stop Believin' Journey", chordSearchQuery("Don't Stop Believin'", "Journey"))
+    }
+
+    @Test fun guitarTunaCandidatesAndPageGiveTheSheet() {
+        val json = """{"songs":[
+            {"_id":"songid_616681fc954419ddfca26f04","title":"Chop Suey!","artist_name":"System Of A Down"},
+            {"_id":"songid_613a3c890b0a8538ca714c3c","title":"Lonely Day","artist_name":"System Of A Down"},
+            {"_id":"songid_615c218770b150e6b4ca243b","title":"Toxicity","artist_name":"System Of A Down"}]}"""
+        assertEquals(
+            listOf("https://guitartuna.com/chords/chop-suey-system-of-a-down-easy-guitar-chords-616681fc954419ddfca26f04"),
+            guitarTunaCandidates(json, "Chop Suey!", "System of a Down"),
+        )
+        assertTrue(guitarTunaCandidates(json, "Chop Suey!", "Metallica").isEmpty())
+        val page = """
+            <html><head><title>Chop Suey! Chords by SYSTEM OF A DOWN | GuitarTuna</title></head><body>
+            <div class="partContainer"><div class="part_type">Verse 1</div><span class="partDivider"></span></div>
+            <div class="line" data-bar="25"><span><div class="beat_info" data-pos="25:0.0"><div><span data-chord="G " aria-hidden="true">G </span></div></div></span><span></span><div><span class="sr-only"> (G major) </span>Wake up (wake up)</div><div></div></div>
+            <div class="line" data-bar="26"><span><div class="beat_info" data-pos="26:0.0"><div><span data-chord="F# " aria-hidden="true">F# </span></div></div></span><span></span><div>Grab a brush and put a little <span class="sr-only"> (F sharp major) </span>make up</div><div></div></div>
+            <div class="partContainer"><div class="part_type">Chorus 1</div><span class="partDivider"></span></div>
+            <div class="line" data-bar="33"><span><div class="beat_info" data-pos="33:0.0"><div><span data-chord="Gm " aria-hidden="true">Gm </span></div></div></span><span></span><div>I don't think you <span class="sr-only"> (G minor) </span>trust</div><div></div></div>
+            <div class="line" data-bar="34"><span><div class="beat_info" data-pos="34:0.0"><div><span data-chord="Cm " aria-hidden="true">Cm </span></div></div></span><span><div class="beat_info" data-pos="35:0.0"><div><span data-chord="Bb " aria-hidden="true">Bb </span></div></div></span><span></span><div><span class="sr-only"> (C minor) </span>In   <span class="sr-only"> (B flat major) </span>my</div><div></div></div>
+            <script>self.__next_f.push([1,"<div class=\"line\">Wake up again</div>"])</script>
+            </body></html>
+        """.trimIndent()
+        val sheet = parseGuitarTunaPage(page, "https://guitartuna.com/chords/x", "Chop Suey!", "System of a Down")!!
+        assertEquals("GuitarTuna", sheet.sourceName)
+        assertEquals(ChordLineKind.SECTION, sheet.lines[0].kind)
+        val wake = sheet.lines.first { line -> line.segments.any { it.text.contains("Wake up") } }
+        assertEquals(listOf("G"), wake.segments.mapNotNull { it.chord })
+        val trust = sheet.lines.first { line -> line.segments.any { it.text.contains("trust") } }
+        assertEquals(listOf("Gm"), trust.segments.mapNotNull { it.chord })
+        assertNull(parseGuitarTunaPage(page, "https://guitartuna.com/chords/x", "Toxicity", "System of a Down"))
+    }
+
     /** A sheet read from Ultimate Guitar-shaped [content], for the mapping tests below. */
     private fun sheetOf(content: String) = ChordSheet("Test", "https://example.com", null, parseUgSheet(content))
 

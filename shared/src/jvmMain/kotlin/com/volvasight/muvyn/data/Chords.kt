@@ -401,7 +401,7 @@ internal fun cleanChordArtist(artist: String): String =
  * Chords for a song from the open web, no account and no key, rotating through the sites in order until one gives
  * a sheet that is surely this song: Ultimate Guitar first (its search and tab pages are read as the pages a phone
  * browser gets), then Chords.web.id, ChordIndonesia and Chords.id — the Indonesian sheets, where local songs the
- * first site misses usually live — and Chordtela last. A sheet counts only when its address (or, for a directly
+ * first site misses usually live — then GuitarTuna, and Chordtela last. A sheet counts only when its address (or, for a directly
  * guessed address, its page title) names this title and artist; no sheet is better than another song's chords, so
  * every failure — offline, refused, a page that changed shape — is a quiet move to the next site. Each site gets
  * a few seconds at most, so the whole rotation cannot hold the sheet up for long. Found sheets are kept for this
@@ -433,6 +433,7 @@ class ChordSource(private val client: OkHttpClient) {
                 ?: chordsWebId(cleanTitle, cleanArtist, deadline(5))
                 ?: chordIndonesia(cleanTitle, cleanArtist, deadline(5))
                 ?: chordsId(cleanTitle, cleanArtist, deadline(5))
+                ?: guitarTuna(cleanTitle, cleanArtist, deadline(6))
                 ?: chordtela(cleanTitle, cleanArtist, deadline(5))
         }
         if (found != null) known[key] = found
@@ -446,7 +447,7 @@ class ChordSource(private val client: OkHttpClient) {
     private fun ultimateGuitar(title: String, artist: String, until: Long): ChordSheet? {
         val search = "https://www.ultimate-guitar.com/search.php".toHttpUrl().newBuilder()
             .addQueryParameter("search_type", "title")
-            .addQueryParameter("value", "$title $artist".trim())
+            .addQueryParameter("value", chordSearchQuery(title, artist))
             .build().toString()
         val html = get(search, MOBILE_UA, until) ?: return null
         // a candidate whose page fails or holds no chords falls through to the next matching one
@@ -488,12 +489,32 @@ class ChordSource(private val client: OkHttpClient) {
     /** Chords.id: search by title and artist, then read the matching /<artist>-<title>/<id> sheet. */
     private fun chordsId(title: String, artist: String, until: Long): ChordSheet? {
         val search = "https://www.chords.id/search".toHttpUrl().newBuilder()
-            .addQueryParameter("q", "$title $artist".trim())
+            .addQueryParameter("q", chordSearchQuery(title, artist))
             .build().toString()
         val html = get(search, BROWSER_UA, until) ?: return null
         for (url in chordsIdCandidates(html, title, artist).take(2)) {
             val page = get(url, BROWSER_UA, until) ?: continue
             parseChordsIdPage(page, url)?.let { return it }
+        }
+        return null
+    }
+
+
+    /**
+     * GuitarTuna: its own search API (the one its chords pages use, no account) names the song, then the
+     * sheet page is read. It sits after the Indonesian sites — its sheets are simplified — and before
+     * Chordtela, as the international net for songs the first site missed.
+     */
+    private fun guitarTuna(title: String, artist: String, until: Long): ChordSheet? {
+        val search = "https://gtweb-api-prod.guitartuna.com/songs/search".toHttpUrl().newBuilder()
+            .addQueryParameter("query", chordSearchQuery(title, artist))
+            .addQueryParameter("limit", "10")
+            .addQueryParameter("trim_transcription", "false")
+            .build().toString()
+        val json = get(search, BROWSER_UA, until, mapOf("X-Application-Name" to "ChordsLibrarySite")) ?: return null
+        for (url in guitarTunaCandidates(json, title, artist).take(2)) {
+            val page = get(url, BROWSER_UA, until) ?: continue
+            parseGuitarTunaPage(page, url, title, artist)?.let { return it }
         }
         return null
     }
@@ -504,7 +525,7 @@ class ChordSource(private val client: OkHttpClient) {
      */
     private fun chordtela(title: String, artist: String, until: Long): ChordSheet? {
         val search = "https://www.chordtela.com/".toHttpUrl().newBuilder()
-            .addQueryParameter("s", "$title $artist".trim())
+            .addQueryParameter("s", chordSearchQuery(title, artist))
             .build().toString()
         val html = get(search, BROWSER_UA, until) ?: return null
         for (url in chordtelaCandidates(html, title, artist).take(3)) {
@@ -525,7 +546,7 @@ class ChordSource(private val client: OkHttpClient) {
      * site's deadline: a request that cannot finish inside it is not started, and one in flight is cut at it, so
      * one slow site cannot eat the next site's turn.
      */
-    private fun get(url: String, userAgent: String, until: Long): String? {
+    private fun get(url: String, userAgent: String, until: Long, headers: Map<String, String> = emptyMap()): String? {
         val leftMs = (until - System.nanoTime()) / 1_000_000
         if (leftMs < 300) return null
         return try {
@@ -534,7 +555,8 @@ class ChordSource(private val client: OkHttpClient) {
         callClient.newCall(
             Request.Builder().url(url)
                 .header("User-Agent", userAgent)
-                .header("Accept", "text/html,application/xhtml+xml")
+                .header("Accept", "text/html,application/xhtml+xml,application/json")
+                .apply { headers.forEach { (name, value) -> header(name, value) } }
                 .build()
         ).execute().use { if (!it.isSuccessful) null else it.body!!.stringCapped(HttpCaps.PAGE_BYTES, "a chords page") }
     } catch (e: CancellationException) {
@@ -1317,4 +1339,97 @@ internal fun parseChordsIdPage(html: String, url: String): ChordSheet? {
     val tonality = Regex("""(?i)nada\s+dasar\s+([A-G][#b]?m?)\b""")
         .find(decodeHtmlEntities(pageTitle))?.groupValues?.get(1)
     return sheetFromText(indonesianSheetText(html), "Chords.id", url, tonality)
+}
+
+/**
+ * The words a chord site is searched with. Punctuation comes off first: Ultimate Guitar's search reads
+ * "Chop Suey! System of a Down" (and "B.Y.O.B. …") as no such song and answers with the artist's popular
+ * sheets instead, while the same words without the marks find the sheet at once. Dots between letters
+ * close up ("B.Y.O.B." is searched as "BYOB", the slug the sheet lives under); apostrophes stay.
+ */
+internal fun chordSearchQuery(title: String, artist: String): String =
+    "$title $artist".replace(Regex("""(?<=\p{L})\.(?=\p{L})"""), "")
+        .replace(Regex("""[^\p{L}\p{N}']+"""), " ")
+        .replace(Regex("""\s+"""), " ").trim()
+
+/**
+ * The GuitarTuna sheet pages its search API names for this song: a result counts only when its title and
+ * artist both name the song, and its address is the page the site files it under,
+ * /chords/<title>-<artist>-easy-guitar-chords-<id>.
+ */
+internal fun guitarTunaCandidates(json: String, title: String, artist: String): List<String> {
+    val songs = runCatching { JSONObject(json).optJSONArray("songs") }.getOrNull() ?: return emptyList()
+    val urls = mutableListOf<String>()
+    for (i in 0 until songs.length()) {
+        val song = songs.optJSONObject(i) ?: continue
+        val songTitle = optText(song, "title") ?: continue
+        val songArtist = optText(song, "artist_name").orEmpty()
+        val id = optText(song, "_id")?.removePrefix("songid_")?.takeIf { it.all { c -> c.isLetterOrDigit() } }
+            ?: continue
+        if (!titleMatches(slugTitleWords(slugOf(songTitle)), title)) continue
+        if (!artistMatches(wordsOf(songArtist), artist)) continue
+        val slug = listOf(slugOf(songTitle), slugOf(songArtist)).filter { it.isNotEmpty() }.joinToString("-")
+        urls += "https://guitartuna.com/chords/$slug-easy-guitar-chords-$id"
+    }
+    return urls.distinct()
+}
+
+/** A spelled-out chord name as its symbol: "G minor" is Gm, "B flat major" is Bb, "F sharp" is F#. */
+private fun spelledChord(name: String): String? {
+    val words = name.trim().lowercase().split(Regex("""\s+"""))
+    val root = words.firstOrNull()?.uppercase()?.takeIf { it.length == 1 && it[0] in 'A'..'G' } ?: return null
+    var symbol = root
+    var rest = words.drop(1)
+    when (rest.firstOrNull()) {
+        "flat" -> { symbol += "b"; rest = rest.drop(1) }
+        "sharp" -> { symbol += "#"; rest = rest.drop(1) }
+    }
+    symbol += when (rest.firstOrNull()) {
+        "minor" -> "m"
+        "diminished" -> "dim"
+        "augmented" -> "aug"
+        else -> ""
+    }
+    return symbol.takeIf(::isChordToken)
+}
+
+/**
+ * A GuitarTuna sheet page read into a sheet, only when its title names this song. The page marks each
+ * chord twice: as a data-chord symbol over the line and as a spelled-out name inside the lyric at the
+ * exact place it changes, so the lyric's marks become the [C] markers the plain parser reads, in the
+ * symbols' order. Sections are its part labels. The copy of the sheet in the page's script payload is
+ * cut away first, so no line is read twice.
+ */
+internal fun parseGuitarTunaPage(html: String, url: String, title: String, artist: String): ChordSheet? {
+    if (!pageTitleMatches(html, title, artist)) return null
+    val body = html.substringBefore("self.__next_f")
+    val marker = Regex("""<div class="part_type">([^<]*)</div>|<div class="line"[^>]*>""")
+    val marks = marker.findAll(body).toList()
+    if (marks.isEmpty()) return null
+    val text = StringBuilder()
+    marks.forEachIndexed { i, mark ->
+        val section = mark.groupValues[1]
+        if (section.isNotEmpty()) {
+            text.append('\n').append(decodeHtmlEntities(section).trim()).append('\n')
+            return@forEachIndexed
+        }
+        val chunk = body.substring(mark.range.last + 1, marks.getOrNull(i + 1)?.range?.first ?: body.length)
+        val chords = Regex("""data-chord="([^"]*)"""").findAll(chunk)
+            .map { it.groupValues[1].trim() }.filter(::isChordToken).toList()
+        val lyricHtml = Regex("""(?s)<span></span><div>(.*?)</div><div></div>""")
+            .find(chunk)?.groupValues?.get(1).orEmpty()
+        var at = 0
+        val marked = Regex("""<span class="sr-only">\s*\(([^)]*)\)\s*</span>""").replace(lyricHtml) { m ->
+            val chord = chords.getOrNull(at++) ?: spelledChord(m.groupValues[1])
+            if (chord == null) "" else "[$chord]"
+        }
+        val lyric = decodeHtmlEntities(marked.replace(Regex("""<[^>]+>"""), "")).replace('\u00A0', ' ')
+        when {
+            lyric.isNotBlank() -> text.append(lyric.trim()).append('\n')
+            chords.isNotEmpty() -> text.append(chords.joinToString(" ")).append('\n')
+        }
+    }
+    val lines = trimSheet(parseChordsOverWords(text.toString()))
+    if (lines.sumOf { line -> line.segments.count { it.chord != null } } < 4) return null
+    return ChordSheet("GuitarTuna", url, null, lines)
 }
