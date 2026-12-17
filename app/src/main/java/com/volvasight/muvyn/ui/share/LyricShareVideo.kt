@@ -229,7 +229,7 @@ private fun isPlayableVideo(file: File): Boolean {
             extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
         } ?: return false
         extractor.selectTrack(track)
-        extractor.sampleSize > 0
+        extractor.sampleTime >= 0
     } catch (_: Exception) {
         false
     } finally {
@@ -844,7 +844,7 @@ private suspend fun joinTracks(video: File, audio: File, out: File, onProgress: 
     var started = false
     try {
         class Job(val extractor: MediaExtractor, val track: Int) {
-            var ptsUs: Long? = if (extractor.sampleSize >= 0) extractor.sampleTime else null
+            var ptsUs: Long? = extractor.sampleTime.takeIf { it >= 0 }
         }
         val jobs = listOf(video to "video/", audio to "audio/").map { (file, kind) ->
             val extractor = MediaExtractor().also { extractors += it }
@@ -862,9 +862,7 @@ private suspend fun joinTracks(video: File, audio: File, out: File, onProgress: 
         while (true) {
             currentCoroutineContext().ensureActive()
             val job = jobs.filter { it.ptsUs != null }.minByOrNull { it.ptsUs!! } ?: break
-            val size = job.extractor.sampleSize.toInt()
-            if (size < 0) { job.ptsUs = null; continue }
-            val buffer = ByteBuffer.allocate(maxOf(64 * 1024, size))
+            val buffer = ByteBuffer.allocate(4 * 1024 * 1024)
             val read = job.extractor.readSampleData(buffer, 0)
             if (read < 0) { job.ptsUs = null; continue }
             // Extractor sample flags and codec buffer flags are different sets; only the sync
@@ -878,7 +876,7 @@ private suspend fun joinTracks(video: File, audio: File, out: File, onProgress: 
             writtenBytes += read
             onProgress((writtenBytes.toFloat() / totalBytes).coerceIn(0f, 1f))
             job.extractor.advance()
-            job.ptsUs = if (job.extractor.sampleSize >= 0) job.extractor.sampleTime else null
+            job.ptsUs = job.extractor.sampleTime.takeIf { it >= 0 }
         }
     } finally {
         if (started) runCatching { muxer.stop() }
