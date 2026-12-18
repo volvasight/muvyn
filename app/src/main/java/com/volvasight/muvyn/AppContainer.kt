@@ -67,6 +67,11 @@ class AppContainer(private val context: Context) {
         NewPipeSource(), com.volvasight.muvyn.data.source.JioSaavnSource(client)::find, { settings.jioSaavn.value },
         { addOns.inOrder() },
         losslessReady = { if (settings.monochrome.value) playbackSession.get() },
+        // InnerTube, for artist pages only (one browse call); search and playback stay on NewPipe as before,
+        // and an artist the browse can't answer falls back to the NewPipe page
+        artistBrowse = com.volvasight.muvyn.data.source.youtube.YouTubeSource(
+            io.ktor.client.HttpClient(io.ktor.client.engine.okhttp.OkHttp) { engine { preconfigured = client } },
+        ),
     )
     val source: MusicSource = choosing
     private val apiUserAgent = "MUVYN/${BuildConfig.VERSION_NAME} (https://github.com/volvasight/muvyn)"
@@ -188,6 +193,14 @@ class AppContainer(private val context: Context) {
     val forYou: com.volvasight.muvyn.data.ForYouShelf by lazy {
         com.volvasight.muvyn.data.ForYouShelf(db, source, prefs.asPrefs(), settings, ::notSuggested,
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)).also { it.start() }
+    }
+    /**
+     * Home's browse shelves (because you listened, new from your artists, trending in Indonesia). Lazy and asked
+     * only once Home is on screen, so starting the app never waits on them; data saver keeps them to what is kept.
+     */
+    val homeShelves: com.volvasight.muvyn.data.HomeShelves by lazy {
+        com.volvasight.muvyn.data.HomeShelves(source, prefs.asPrefs(), settings, ::notSuggested, ::streamLow,
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO))
     }
     val recentSearches = RecentSearches(prefs.getString("recent_searches", "").orEmpty().split('\n').filter { it.isNotEmpty() }) {
         prefs.edit().putString("recent_searches", it.joinToString("\n")).apply()

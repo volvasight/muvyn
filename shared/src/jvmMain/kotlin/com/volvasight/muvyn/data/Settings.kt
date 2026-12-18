@@ -17,6 +17,13 @@ enum class ThemeMode { PHONE, LIGHT, DARK }
 /** What fills Now playing's cover area: the plain cover, the big spinning vinyl, or the poster hero. */
 enum class NowPlayingArt { Cover, Vinyl, Poster }
 
+/** The layout after this one when the art (or its switch) is tapped: Cover → Vinyl → Poster → Cover. */
+fun NowPlayingArt.next(): NowPlayingArt = when (this) {
+    NowPlayingArt.Cover -> NowPlayingArt.Vinyl
+    NowPlayingArt.Vinyl -> NowPlayingArt.Poster
+    NowPlayingArt.Poster -> NowPlayingArt.Cover
+}
+
 const val FIRST_LAUNCH_SEEN = "first_launch_seen"
 
 /**
@@ -406,6 +413,18 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
         prefs.edit().apply { if (source == null) remove(LYRICS_PICK + songId) else putString(LYRICS_PICK + songId, source) }.apply()
     }
 
+    private val _chordProvider = MutableStateFlow(
+        prefs.getString(CHORD_PROVIDER, null)?.takeIf { name -> ChordProvider.entries.any { it.name == name } },
+    )
+    /** The chord site the listener picked in the chord panel (a [ChordProvider] name), or null for the automatic rotation. */
+    val chordProvider: StateFlow<String?> = _chordProvider
+    /** A null [provider] puts chords back on the automatic rotation; an unknown name is ignored. */
+    fun setChordProvider(provider: String?) {
+        if (provider != null && ChordProvider.entries.none { it.name == provider }) return
+        _chordProvider.value = provider
+        prefs.edit().apply { if (provider == null) remove(CHORD_PROVIDER) else putString(CHORD_PROVIDER, provider) }.apply()
+    }
+
     private val _firstLaunchSeen =MutableStateFlow(prefs.getBoolean(FIRST_LAUNCH_SEEN, false))
     /** The first-launch screens were finished, skipped, or never needed (the app was updated, not installed). */
     val firstLaunchSeen: StateFlow<Boolean> = _firstLaunchSeen
@@ -467,10 +486,14 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
         /** Followed by a song id. */
         const val LYRICS_SHIFT = "lyrics_shift_"
         const val LYRICS_PICK = "lyrics_pick_"
+        /** The picked chord site's [ChordProvider] name; absent is the automatic rotation. */
+        const val CHORD_PROVIDER = "chord_provider"
         const val LYRICS_SHIFT_MAX = 5_000
         const val ARTISTS = "picked_artists"
         /** The For you list last built on this device; not in backups. */
         const val FOR_YOU = "for_you"
+        /** Home's browse shelves (because you listened, new from your artists, trending), one JSON entry. */
+        const val HOME_SHELVES = "home_shelves"
         /** The radio stations the listener starred (a JSON list). */
         const val RADIO_FAVOURITES = "radio_favourites"
         const val ARTIST_NAMES = "artist_names"

@@ -23,6 +23,11 @@ class ArtistPageTest {
 
     @Test fun thePhotoIsAskedForAt1080() {
         assertEquals("https://yt3.googleusercontent.com/a=w1080-h1080-l90-rj", heroArt(link.thumbnailUrl))
+        // a wide header banner keeps its shape instead of being cropped square
+        assertEquals(
+            "https://lh3.googleusercontent.com/b=w1080-h450-p-l90-rj",
+            heroArt("https://lh3.googleusercontent.com/b=w1440-h600-p-l90-rj"),
+        )
         assertEquals("https://yt3.ggpht.com/b=w1080-h1080-c-k-c0x00ffffff-no-rj", heroArt("https://yt3.ggpht.com/b=s176-c-k-c0x00ffffff-no-rj"))
         assertEquals("https://example.com/p.jpg", heroArt("https://example.com/p.jpg"))
         assertEquals(null, heroArt(null))
@@ -52,5 +57,7 @@ class ArtistPageTest {
         assertEquals("Album", albumLine(link))
         assertEquals("Album · 12 songs", albumLine(link.copy(songs = 12)))
         assertEquals("Album · 1 song", albumLine(link.copy(songs = 1)))
+        assertEquals("Single · 2026", albumLine(link.copy(year = 2026, releaseKind = "Single")))
+        assertEquals("Album · 2024", albumLine(link.copy(year = 2024, releaseKind = "Album")))
     }
 }

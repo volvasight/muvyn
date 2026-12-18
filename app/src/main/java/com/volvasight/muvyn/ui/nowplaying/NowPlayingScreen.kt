@@ -10,6 +10,7 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +68,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -85,6 +87,7 @@ import com.volvasight.muvyn.ui.Icons
 import com.volvasight.muvyn.ui.components.Cover
 import com.volvasight.muvyn.ui.components.LocalImageClient
 import com.volvasight.muvyn.ui.components.coverTint
+import com.volvasight.muvyn.data.next
 import com.volvasight.muvyn.data.source.isLocal
 import com.volvasight.muvyn.data.source.isRadio
 
@@ -153,6 +156,8 @@ fun NowPlayingContent(
     /** Cover, vinyl or poster in the cover area, and the small switch in its corner that cycles them. Kept in Settings. */
     art: com.volvasight.muvyn.data.NowPlayingArt = com.volvasight.muvyn.data.NowPlayingArt.Cover,
     onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit = {},
+    /** The picked chord provider (a ChordProvider name; null is the automatic rotation), kept in Settings. */
+    chordProvider: String? = null, onChordProvider: (String?) -> Unit = {},
 ) {
     val song = state.current ?: return
     val live = song.isRadio
@@ -264,6 +269,17 @@ fun NowPlayingContent(
                     vinyl -> shownUntightened
                     else -> shown
                 }
+                // tapping the artwork itself cycles the layout, like its switch: a tap layer behind
+                // everything, so the header, the switch, the lyric preview, the seek bar and every control
+                // keep their own taps, and only a tap above the title row — on the cover, the record or
+                // the poster hero — lands here. A swipe down still closes: a drag is not a tap.
+                Box(
+                    Modifier.fillMaxSize().pointerInput(art, titleTopDp) {
+                        detectTapGestures { at ->
+                            if (at.y < titleTopDp.dp.toPx()) onArt(art.next())
+                        }
+                    },
+                )
                 if (art == com.volvasight.muvyn.data.NowPlayingArt.Vinyl) {
                     // the record fills the whole screen over the page's one background — the cover colour
                     // blurred and veiled, top to bottom — and under the header and every control, so there
@@ -308,6 +324,7 @@ fun NowPlayingContent(
                 m, state, lyrics, onRetryLyrics, position, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onSeek, onTrim, onQuality,
                 onToggle, onNext, onPrev, onShuffle, onRepeat, onMore, onMode, output, onOutput, saved, onPick, onSuggestionMore, onMove, onRemove, top, onOpenArtist,
                 chords, chordsOn, { chordsOn = it }, onRetryChords, savedAudioPath, art, downloadSong,
+                chordProvider, onChordProvider,
             )
         }
     }
@@ -410,11 +427,7 @@ private fun LayoutSwitch(
     onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val nextArt = when (art) {
-        com.volvasight.muvyn.data.NowPlayingArt.Cover -> com.volvasight.muvyn.data.NowPlayingArt.Vinyl
-        com.volvasight.muvyn.data.NowPlayingArt.Vinyl -> com.volvasight.muvyn.data.NowPlayingArt.Poster
-        com.volvasight.muvyn.data.NowPlayingArt.Poster -> com.volvasight.muvyn.data.NowPlayingArt.Cover
-    }
+    val nextArt = art.next()
     Box(
         modifier.size(LAYOUT_SWITCH_SIZE_DP.dp).clip(CircleShape)
             .clickable(role = Role.Button, onClickLabel = "Show the ${nextArt.name.lowercase()} layout") { onArt(nextArt) }
@@ -607,6 +620,7 @@ private fun ModeView(
     /** The layout the listener is using, so a shared picture/video shows the player the same way. */
     art: com.volvasight.muvyn.data.NowPlayingArt = com.volvasight.muvyn.data.NowPlayingArt.Cover,
     downloadSong: suspend (com.volvasight.muvyn.data.source.Song, (Float) -> Unit) -> String? = { _, _ -> null },
+    chordProvider: String? = null, onChordProvider: (String?) -> Unit = {},
 ) {
     val song = state.current ?: return
     val hider = remember(mode) { Hider() }
@@ -725,7 +739,7 @@ private fun ModeView(
         androidx.compose.animation.AnimatedVisibility(!hider.hidden || (mode == NowPlayingMode.Lyrics && chordsOn)) {
             Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = if (mode == NowPlayingMode.Lyrics) 24.dp else 20.dp)) {
                 if (mode == NowPlayingMode.Lyrics) {
-                    if (chordsOn) ChordControlsRow(chords, transpose, { transpose = it.coerceIn(-11, 11) }, onChordsToggle, song.title, song.artist, onRetryChords, Modifier.padding(start = 12.dp), easy = easy, easySelected = easySelected, onEasySelected = { easyChoice = if (it) 1 else 0 })
+                    if (chordsOn) ChordControlsRow(chords, transpose, { transpose = it.coerceIn(-11, 11) }, onChordsToggle, song.title, song.artist, onRetryChords, Modifier.padding(start = 12.dp), easy = easy, easySelected = easySelected, onEasySelected = { easyChoice = if (it) 1 else 0 }, provider = chordProvider, onProvider = onChordProvider)
                     else Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         // the timing row keeps its place; the Chord toggle sits after it, at the same spot
                         // whether or not lyrics have loaded, so it never jumps under a finger

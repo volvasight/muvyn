@@ -108,11 +108,14 @@ fun HomeScreen(
     onOpenPlaylist: (Long) -> Unit = {}, onPlayPlaylist: (PlaylistWithCounts) -> Unit = {},
     onSearch: () -> Unit = {}, onImport: () -> Unit = {}, onMood: (Mood) -> Unit = {},
     onForYouMore: (Song) -> Unit = onMore,
+    /** Opens an album/artist page (a new release from a starred artist). */
+    onOpenPage: (com.volvasight.muvyn.data.source.PageLink) -> Unit = {},
     /** The name typed on the first-launch name page, for the greeting; empty when none was given. */
     name: String = "",
 ) {
     val recent by vm.recentOrNull.collectAsStateWithLifecycle()
     val forYou by vm.forYou.collectAsStateWithLifecycle()
+    val shelves by vm.shelves.collectAsStateWithLifecycle()
     // Home is on screen: For you may rebuild, and holds a new list back once its row has been touched
     DisposableEffect(vm) { vm.homeVisible(true); onDispose { vm.homeVisible(false) } }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.homeVisible(true) }
@@ -129,6 +132,7 @@ fun HomeScreen(
         player = player, onToggle = onToggle, onPause = onPause, onOpenPlayer = onOpenPlayer, playlists = playlists, covers = covers,
         onOpenPlaylist = onOpenPlaylist, onPlayPlaylist = onPlayPlaylist, onSearch = onSearch, onImport = onImport, onMood = onMood,
         forYou = forYou, onForYouMore = onForYouMore, onForYouTouched = vm::forYouTouched, name = name,
+        shelves = shelves, onOpenPage = onOpenPage,
     )
 }
 
@@ -156,6 +160,9 @@ fun HomeContent(
     name: String = "",
     /** For you: null while it's read for the first time, empty when there is none. */
     forYou: List<Song>? = emptyList(), onForYouMore: (Song) -> Unit = onMore, onForYouTouched: () -> Unit = {},
+    /** The browse shelves: because you listened, new from your artists, trending. An empty row simply isn't there. */
+    shelves: com.volvasight.muvyn.data.HomeShelvesState = com.volvasight.muvyn.data.HomeShelvesState(),
+    onOpenPage: (com.volvasight.muvyn.data.source.PageLink) -> Unit = {},
 ) {
     val songs = recent.map { it.toSong() }
     // a song that has run to its end is back to being the last one played
@@ -251,6 +258,36 @@ fun HomeContent(
                 LazyRow(Modifier.fadeIn(fade), state = row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     itemsIndexed(forYou, key = { _, s -> "fy-" + s.id }) { i, s ->
                         RecentCard(s.toEntity(), { onForYouTouched(); onPlay(forYou, i, "Recommendation") }, { onForYouTouched(); onForYouMore(s) })
+                    }
+                }
+            }
+        }
+        // the browse shelves: no shapes and no errors — a shelf that has nothing to say isn't there
+        if (shelves.because.isNotEmpty() && shelves.becauseArtist.isNotBlank()) {
+            val title = "Because you listened to ${shelves.becauseArtist}"
+            item { SectionTitle(title) }
+            item {
+                LazyRow(Modifier.fadeIn(fade), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    itemsIndexed(shelves.because, key = { _, s -> "because-" + s.id }) { i, s ->
+                        RecentCard(s.toEntity(), { onPlay(shelves.because, i, title) }, { onMore(s) })
+                    }
+                }
+            }
+        }
+        if (shelves.releases.isNotEmpty()) {
+            item { SectionTitle("New from your artists") }
+            item {
+                LazyRow(Modifier.fadeIn(fade), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(shelves.releases, key = { it.url }) { a -> ReleaseCard(a) { onOpenPage(a) } }
+                }
+            }
+        }
+        if (shelves.trending.isNotEmpty()) {
+            item { SectionTitle("Trending in Indonesia") }
+            item {
+                LazyRow(Modifier.fadeIn(fade), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    itemsIndexed(shelves.trending, key = { _, s -> "trending-" + s.id }) { i, s ->
+                        RecentCard(s.toEntity(), { onPlay(shelves.trending, i, "Trending in Indonesia") }, { onMore(s) })
                     }
                 }
             }
@@ -469,6 +506,20 @@ private fun RecentCard(s: SongEntity, onPlay: () -> Unit, onMore: () -> Unit, sp
         }
         Text(s.title, Modifier.padding(top = 9.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(s.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A starred artist's newest release; tapping it opens the album page, as on the artist page. */
+@Composable
+private fun ReleaseCard(a: com.volvasight.muvyn.data.source.PageLink, onOpen: () -> Unit) {
+    Column(Modifier.width(140.dp).clickable(onClickLabel = "Open album", onClick = onOpen)) {
+        CoverArt(a.url, a.thumbnailUrl, null, Modifier.size(140.dp), RoundedCornerShape(14.dp), shelf = true)
+        Text(a.name, Modifier.padding(top = 9.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            listOf(a.by, albumLine(a)).filter { it.isNotBlank() }.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

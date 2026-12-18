@@ -67,8 +67,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-/** An artist page lists this many songs until "Show all" is tapped. */
-internal const val ARTIST_SONGS = 5
+/** An artist page's Top songs grid shows this many songs (three rows of two) until "Show all" is tapped. */
+internal const val ARTIST_SONGS = 6
 
 /** What an album, artist or playlist can do; [save]'s songs are null when the page isn't loaded yet. */
 class PageActions(
@@ -98,7 +98,9 @@ class PageViewModel(
     fun load() {
         page.value = null
         viewModelScope.launch {
-            page.value = runCatching { source.page(link) }.onSuccess { warm(it.songs.take(3)) }
+            // the artist screen gets the richer artist page; albums and playlists open as before
+            page.value = runCatching { if (link.type == SearchType.ARTISTS) source.artistPage(link) else source.page(link) }
+                .onSuccess { warm(it.songs.take(3)) }
             page.value?.getOrNull()?.takeIf { link.type == SearchType.ARTISTS }?.let { c -> counts.value = runCatching { plays(c.songs.map { it.id }) }.getOrDefault(emptyMap()) }
         }
     }

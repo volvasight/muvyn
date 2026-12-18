@@ -2,6 +2,9 @@ package com.volvasight.muvyn.data.source.youtube
 
 import com.volvasight.muvyn.data.source.MusicSource
 import com.volvasight.muvyn.data.source.NoAudioException
+import com.volvasight.muvyn.data.source.PageContent
+import com.volvasight.muvyn.data.source.PageLink
+import com.volvasight.muvyn.data.source.SearchType
 import com.volvasight.muvyn.data.source.ResolvedStream
 import com.volvasight.muvyn.data.source.Song
 import io.ktor.client.HttpClient
@@ -28,6 +31,35 @@ class YouTubeSource(private val client: HttpClient, private val clients: List<Yt
     override suspend fun search(query: String): List<Song> =
         parseSearch(call("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", webRemix) {
             put("query", query); put("params", SONGS_FILTER)
+        })
+
+    /**
+     * An artist page from one browse call. Browse is the only InnerTube call the app makes for pages and shelves:
+     * search and playback stay with the source they already use, so a browse that fails can fall back (the artist
+     * screen) or hide its shelf (Home) without touching either. A link with no channel id in it (an @handle)
+     * throws, and the caller handles it the same way.
+     */
+    override suspend fun artistPage(link: PageLink): PageContent {
+        if (link.type != SearchType.ARTISTS) error("InnerTube browse is for artist pages only")
+        val browseId = artistBrowseId(link.url) ?: error("no channel id in ${link.url}")
+        return parseArtistBrowse(call("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", webRemix) {
+            put("browseId", browseId)
+        }, link.name.removeSuffix(" - Topic"))
+    }
+
+    /** The same browse, asked for Home's shelves: no fallback behind it, so a failure is the caller's to hide. */
+    override suspend fun browseArtist(link: PageLink): PageContent = artistPage(link)
+
+    /**
+     * Indonesia's top songs from one charts browse call: the country is named both as the client's region and as
+     * the charts page's own country choice, so the answer is Indonesia's chart wherever the listener is.
+     */
+    override suspend fun trendingSongs(): List<Song> =
+        parseCharts(call("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", webRemix, gl = "ID") {
+            put("browseId", "FEmusic_charts")
+            put("formData", buildJsonObject {
+                put("selectedValues", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("ID")) })
+            })
         })
 
     override suspend fun related(song: Song): List<Song> =
@@ -61,7 +93,7 @@ class YouTubeSource(private val client: HttpClient, private val clients: List<Yt
         throw NoAudioException("no audio for ${song.id} ($last)")
     }
 
-    private suspend fun call(url: String, c: YtClient, body: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): JsonElement {
+    private suspend fun call(url: String, c: YtClient, gl: String = "US", body: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): JsonElement {
         val res = client.post(url) {
             header(HttpHeaders.UserAgent, c.userAgent)
             header("X-YouTube-Client-Name", c.id.toString())
@@ -71,7 +103,7 @@ class YouTubeSource(private val client: HttpClient, private val clients: List<Yt
             setBody(buildJsonObject {
                 put("context", buildJsonObject {
                     put("client", buildJsonObject {
-                        put("clientName", c.name); put("clientVersion", c.version); put("hl", "en"); put("gl", "US")
+                        put("clientName", c.name); put("clientVersion", c.version); put("hl", "en"); put("gl", gl)
                         visitor?.let { put("visitorData", it) }
                         // numbers stay numbers (androidSdkVersion), the rest is text
                         c.extra.forEach { (k, v) -> put(k, v.toIntOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(v)) }
@@ -93,3 +125,7 @@ class YouTubeSource(private val client: HttpClient, private val clients: List<Yt
         const val SONGS_FILTER = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"
     }
 }
+
+/** The channel id an artist link carries (`…/channel/UC…` or `…/browse/UC…`); null for an @handle or anything else. */
+internal fun artistBrowseId(url: String): String? =
+    Regex("""(?:channel|browse)/(UC[A-Za-z0-9_-]+)""").find(url)?.groupValues?.get(1)

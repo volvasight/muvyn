@@ -40,8 +40,35 @@ class ChoosingSource(
     var onBetter: (Song, ResolvedStream) -> Unit = { _, _ -> },
     /** Ends when Monochrome's playback pass is ready (or no check can run); a save waits for it, a tap does not. Add-ons never wait for it. */
     private val losslessReady: suspend () -> Unit = {},
+    /** InnerTube, asked for artist pages and Home's browse shelves only; null keeps every page on [youtube]. Search and playback never go here. */
+    private val artistBrowse: MusicSource? = null,
 ) : MusicSource by youtube {
     override val waitsForBest: Boolean get() = lossless().isNotEmpty() || enabled()
+
+    /**
+     * An artist page comes from the InnerTube browse when there is one; anything else, and an artist the browse
+     * can't answer (no channel id, a failed call, an empty page), comes from [youtube] exactly as before.
+     */
+    override suspend fun artistPage(link: PageLink): PageContent {
+        val browse = artistBrowse
+        if (browse == null || link.type != SearchType.ARTISTS) return youtube.page(link)
+        val page = try {
+            browse.artistPage(link)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        return if (page != null && (page.songs.isNotEmpty() || page.albums.isNotEmpty() || page.singlesEps.isNotEmpty())) page else youtube.page(link)
+    }
+
+    /**
+     * Home's shelves, from the InnerTube browse alone: unlike the artist screen there is no [youtube] fallback
+     * behind these, so a browse that fails or has nothing to say hides its shelf instead of turning into searches.
+     */
+    override suspend fun browseArtist(link: PageLink): PageContent? = artistBrowse?.browseArtist(link)
+
+    override suspend fun trendingSongs(): List<Song> = artistBrowse?.trendingSongs() ?: emptyList()
 
     /** The best [qualityRank] the switches allow right now. */
     fun bestRank(): Int = if (lossless().isNotEmpty()) 3 else if (enabled()) 2 else 1

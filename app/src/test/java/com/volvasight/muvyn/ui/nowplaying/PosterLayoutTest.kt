@@ -5,7 +5,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import com.volvasight.muvyn.data.NowPlayingArt
 import com.volvasight.muvyn.data.testSong
 import com.volvasight.muvyn.player.PlayerUiState
@@ -49,6 +51,29 @@ class PosterLayoutTest {
         }
         compose.onNodeWithContentDescription("Vinyl").assertIsDisplayed().performClick()
         assertEquals(NowPlayingArt.Vinyl, art)
+    }
+
+    @Test fun tappingTheArtCyclesTheLayoutButThePeekKeepsItsTap() {
+        val artState = androidx.compose.runtime.mutableStateOf(NowPlayingArt.Cover)
+        var mode = NowPlayingMode.Cover
+        compose.setContent {
+            MusicTheme {
+                NowPlayingContent(
+                    playing, SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                    mode = mode, onMode = { mode = it },
+                    art = artState.value, onArt = { artState.value = it },
+                )
+            }
+        }
+        // a tap on the artwork, well above the title row: Cover -> Vinyl -> Poster
+        compose.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, height * .25f)) }
+        assertEquals(NowPlayingArt.Vinyl, artState.value)
+        compose.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, height * .25f)) }
+        assertEquals(NowPlayingArt.Poster, artState.value)
+        // the lyric preview keeps its own tap: it opens lyrics, it does not cycle the layout
+        compose.onNodeWithTag("lyrics peek").performClick()
+        assertEquals(NowPlayingMode.Lyrics, mode)
+        assertEquals(NowPlayingArt.Poster, artState.value)
     }
 
     @Test fun layoutSwitchKeepsOneBottomLeftPlaceInEveryLayout() {

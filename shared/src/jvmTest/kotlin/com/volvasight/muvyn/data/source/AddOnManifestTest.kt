@@ -76,6 +76,9 @@ class AddOnManifestTest {
     @Test fun refusesWithTheRightWords() = runBlocking {
         assertEquals(AddOnProblem.NOT_AN_ADD_ON, refusal(MockResponse().setBody("<html><body>Log in to the Wi-Fi</body></html>")))
         assertEquals(AddOnProblem.MISSING, refusal(MockResponse().setBody("""{"id":"x","name":"X","resources":["search"]}""")))
+        // an add-on needing BitChord's own sign-in is refused with those words, not added to fail quietly
+        assertEquals(AddOnProblem.BITCHORD_ONLY, refusal(MockResponse().setBody("""{"id":"x","name":"X","resources":["search","stream"],"bitchordAuth":true}""")))
+        assertEquals(AddOnProblem.BITCHORD_ONLY, refusal(MockResponse().setBody("""{"id":"x","name":"X","resources":["search","stream"],"behaviorHints":{"bitchordAuth":true}}""")))
         assertEquals(AddOnProblem.NOT_AN_ADD_ON, refusal(MockResponse().setResponseCode(404)))
         assertEquals(AddOnProblem.UNREACHABLE, refusal(null))
         try { readAddOn(OkHttpClient(), "http://music.example.com/addon", emptySet()); fail("added") } catch (e: AddOnRefused) { assertEquals(AddOnProblem.NOT_SAFE, e.problem) }

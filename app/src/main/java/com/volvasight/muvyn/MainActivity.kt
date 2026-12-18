@@ -230,7 +230,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     // an artist's photo and a playlist's cover run up under the status bar, so those pages get no top padding and no orange glow
     val artistPage = route == Routes.PLAYLIST || (route == Routes.PAGE && backEntry?.arguments?.getString("type") == SearchType.ARTISTS.name)
 
-    val home: HomeViewModel = viewModel(factory = viewModelFactory { initializer { HomeViewModel(c.source, c.db.history(), c.db.songs(), c.player, c.recentSearches, c.db.plays().observeMostPlayed(5), c.localMusic.songs, c::warm, c.db.listens().observeAll(), c.forYou) } })
+    val home: HomeViewModel = viewModel(factory = viewModelFactory { initializer { HomeViewModel(c.source, c.db.history(), c.db.songs(), c.player, c.recentSearches, c.db.plays().observeMostPlayed(5), c.localMusic.songs, c::warm, c.db.listens().observeAll(), c.forYou, c.homeShelves) } })
     val savedVm: SavedViewModel = viewModel(factory = viewModelFactory { initializer { SavedViewModel(c.db.songs(), c.downloads, c.player, c.localMusic, c.db.history(), c.restoreQueue) } })
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val backupActions = com.volvasight.muvyn.ui.settings.rememberBackupActions(viewModel(factory = viewModelFactory { initializer {
@@ -249,7 +249,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     } })
     val importVm: ImportViewModel = viewModel(factory = viewModelFactory { initializer { ImportViewModel({ SpotifyImport.fetch(c.client, it) }, c.source, c.db.playlists(), c.db.songs(), localSongs = { c.localMusic.refresh(); c.localMusic.songs.value }) } })
     val artistsVm: com.volvasight.muvyn.ui.home.ArtistsHomeViewModel = viewModel(factory = viewModelFactory { initializer { com.volvasight.muvyn.ui.home.ArtistsHomeViewModel(c.settings, com.volvasight.muvyn.data.ArtistSongs(c.source)) } })
-    val npVm: NowPlayingViewModel = viewModel(factory = viewModelFactory { initializer { NowPlayingViewModel(c.player, c.downloads, c.db.songs(), c.lyrics, c.db.notes(), picks = c.settings.lyricsPick, chordFinder = { title, artist -> c.chords.find(title, artist) }) } })
+    val npVm: NowPlayingViewModel = viewModel(factory = viewModelFactory { initializer { NowPlayingViewModel(c.player, c.downloads, c.db.songs(), c.lyrics, c.db.notes(), picks = c.settings.lyricsPick, chordFinder = { title, artist, provider -> c.chords.find(title, artist, provider?.let { com.volvasight.muvyn.data.ChordProvider.valueOf(it) }) }, chordProvider = c.settings.chordProvider) } })
 
     val player by c.player.state.collectAsStateWithLifecycle()
     // not read here, only inside the progress bars and lyrics, so its ticks don't redraw the whole app
@@ -262,6 +262,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     val nowPlayingArt by c.settings.nowPlayingArt.collectAsStateWithLifecycle()
     val lyrics by npVm.lyrics.collectAsStateWithLifecycle()
     val chords by npVm.chords.collectAsStateWithLifecycle()
+    val chordProvider by c.settings.chordProvider.collectAsStateWithLifecycle()
     val note by npVm.note.collectAsStateWithLifecycle()
     // the song and its note as the editor opened, so a song change while typing doesn't move the note
     var editNote by remember { mutableStateOf<Pair<Song, String>?>(null) }
@@ -464,7 +465,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                                 // not restored: a playlist left open on that tab would hide the sheet, which lives on the tab's first page
                                 importVm.open()
                                 nav.navigate(Routes.PLAYLISTS) { popUpTo(Routes.LISTEN) { saveState = true }; launchSingleTop = true }
-                            }, onMood = { nav.navigate(Routes.mood(it)) { launchSingleTop = true } }, artists = artistsHome, onOpenArtist = { nav.navigate(Routes.page(it.link)) }, onPickArtists = { pickArtists++ }, onOpenSettings = { nav.navigate(Routes.SETTINGS) }, listening = {
+                            }, onMood = { nav.navigate(Routes.mood(it)) { launchSingleTop = true } }, artists = artistsHome, onOpenArtist = { nav.navigate(Routes.page(it.link)) }, onPickArtists = { pickArtists++ }, onOpenSettings = { nav.navigate(Routes.SETTINGS) }, onOpenPage = { nav.navigate(Routes.page(it)) }, listening = {
                                 // both entrances in one card split by a wave; with nothing heard yet Your rotation isn't there and Radio is alone
                                 val heard by listeningRow.any.collectAsStateWithLifecycle()
                                 val stationOn = player.current?.takeIf { it.isRadio && player.isPlaying }?.title
@@ -587,6 +588,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     onLyricsShift = { ms -> player.current?.let { c.settings.setLyricsShift(it.id, ms) } },
                     onLyricsSource = { showLyricsSource = true; npVm.checkSources() }, lyricsTranslate = lyricsTranslate,
                     chords = chords, onChordsToggle = npVm::onChordsToggled, onRetryChords = npVm::retryChords,
+                    chordProvider = chordProvider, onChordProvider = c.settings::setChordProvider,
                     art = nowPlayingArt, onArt = c.settings::setNowPlayingArt,
                     savedAudioPath = { id -> c.db.songs().get(id)?.filePath },
                     downloadSong = { song, onProgress ->

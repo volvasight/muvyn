@@ -1003,4 +1003,93 @@ class ChordsTest {
         assertNull(chordDiagram("N.C."))
         assertNull(chordDiagram("Hello"))
     }
+
+    @Test fun kompilasiTitlesMustNameThisSongStrictly() {
+        assertTrue(kompilasiTitleMatches("Chord Denny Caknan - Satru", "Satru", "Denny Caknan"))
+        assertTrue(kompilasiTitleMatches("Denny Caknan – Satru (Chord Gitar)", "Satru", "Denny Caknan"))
+        assertTrue(kompilasiTitleMatches("Chord Gitar Satru Denny Caknan Kunci Dasar Mudah", "Satru", "Denny Caknan"))
+        // a sequel, a longer title containing this one, and another artist's song are all another song
+        assertFalse(kompilasiTitleMatches("Chord Denny Caknan - Satru 2", "Satru", "Denny Caknan"))
+        assertFalse(kompilasiTitleMatches("Chord Denny Caknan - Cinta Terlarang", "Cinta", "Denny Caknan"))
+        assertFalse(kompilasiTitleMatches("Chord Nella Kharisma - Satru", "Satru", "Denny Caknan"))
+    }
+
+    @Test fun kompilasiFeedGivesTheSheetKeyAndCredit() {
+        fun entry(title: String, url: String, key: String) = JSONObject()
+            .put("title", JSONObject().put("\$t", title))
+            .put("link", org.json.JSONArray().put(JSONObject().put("rel", "alternate").put("href", url)))
+            .put("content", JSONObject().put("\$t", """
+                <p>Chordnya:</p><pre data-key="$key">Intro : Am G F E
+                Am          G
+                Tresno ra bakal ilang
+                F           E
+                senajan kowe lungo</pre><p>Baca juga lagu lain</p>
+            """.trimIndent()))
+        val feed = JSONObject().put("feed", JSONObject().put("entry", org.json.JSONArray()
+            .put(entry("Chord Denny Caknan - Satru 2", "https://www.kompilasichord.com/2024/01/satru-2.html", "C"))
+            .put(entry("Chord Denny Caknan - Satru", "https://www.kompilasichord.com/2023/05/satru.html", "Am"))))
+        val sheet = parseKompilasiChordFeed(feed.toString(), "Satru", "Denny Caknan")!!
+        assertEquals("KompilasiChord", sheet.sourceName)
+        assertEquals("https://www.kompilasichord.com/2023/05/satru.html", sheet.sourceUrl)
+        assertEquals("Am", sheet.tonality)
+        assertEquals(ChordLineKind.SECTION, sheet.lines[0].kind)
+        assertTrue(sheet.lines.any { line -> line.segments.any { it.chord == "Am" } })
+        // no entry naming this song, no sheet
+        assertNull(parseKompilasiChordFeed(feed.toString(), "Kartonyono Medot Janji", "Denny Caknan"))
+    }
+
+    @Test fun chordYesCandidatesAndInlineSheetGiveTheSheet() {
+        val search = """
+            <a href="/chord/denny-caknan-satru">Satru</a>
+            <a href="/chord/denny-caknan-satru-2">Satru 2</a>
+            <a href="https://chordyes.com/chord/nella-kharisma-satru">Satru</a>
+            <a href="/artist/denny-caknan">Denny Caknan</a>
+        """.trimIndent()
+        assertEquals(
+            listOf("https://chordyes.com/chord/denny-caknan-satru"),
+            chordYesCandidates(search, "Satru", "Denny Caknan"),
+        )
+        val page = """
+            <html><body><div id="originalChordContent">
+            <div><span class="chord">Am</span>Tresno ra <span class="chord">G</span>bakal ilang</div>
+            <div><span class="chord">F</span>senajan <span class="chord">E</span>kowe lungo</div>
+            <div><span class="chord">Am</span>ninggal <span class="chord">G</span>aku dewe</div>
+            </div><div>Chord lagu lain: <span class="chord">C</span>bukan bagian sheet</div></body></html>
+        """.trimIndent()
+        val sheet = parseChordYesPage(page, "https://chordyes.com/chord/denny-caknan-satru")!!
+        assertEquals("ChordYes", sheet.sourceName)
+        assertEquals("Am", sheet.lines[0].segments.first().chord)
+        assertTrue(sheet.lines.none { line -> line.segments.any { "bukan bagian" in it.text } })
+        // a page without the original-chord block is no sheet
+        assertNull(parseChordYesPage("<html><body>nope</body></html>", "https://chordyes.com/chord/x"))
+    }
+
+    @Test fun aPickedProviderIsAskedAlone() = runBlocking {
+        val requests = AtomicInteger()
+        val hosts = mutableListOf<String>()
+        val client = fakeClient(requests) { request ->
+            hosts += request.url.host
+            when {
+                request.url.host == "chordyes.com" && request.url.encodedPath == "/search" ->
+                    200 to """<a href="/chord/denny-caknan-satru">x</a>"""
+                request.url.host == "chordyes.com" -> 200 to """
+                    <div id="originalChordContent">
+                    <div><span class="chord">Am</span>Tresno <span class="chord">G</span>ra bakal</div>
+                    <div><span class="chord">F</span>senajan <span class="chord">E</span>kowe lungo</div>
+                    </div>
+                """.trimIndent()
+                else -> 403 to "refused"
+            }
+        }
+        val source = ChordSource(client)
+        val sheet = source.find("Satru", "Denny Caknan", ChordProvider.CHORD_YES)!!
+        assertEquals("ChordYes", sheet.sourceName)
+        // only the picked site was asked, twice: its search and its sheet
+        assertEquals(listOf("chordyes.com", "chordyes.com"), hosts)
+        // a picked site's miss is the answer, not a fall-through to the rotation
+        hosts.clear()
+        assertNull(source.find("Satru", "Denny Caknan", ChordProvider.KOMPILASI_CHORD))
+        assertEquals(listOf("www.kompilasichord.com"), hosts)
+        Unit
+    }
 }

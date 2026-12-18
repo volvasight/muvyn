@@ -74,6 +74,26 @@ class SettingsTest {
         assertEquals(NowPlayingArt.Cover, Settings(prefs).nowPlayingArt.value)
     }
 
+    @Test fun chordProviderIsAutomaticUntilPickedAndSurvivesARestart() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("chord-provider", 0)
+        assertEquals(null, Settings(prefs).chordProvider.value)
+        Settings(prefs).setChordProvider(ChordProvider.KOMPILASI_CHORD.name)
+        assertEquals(ChordProvider.KOMPILASI_CHORD.name, Settings(prefs).chordProvider.value)
+        // back to Automatic, and a name no version knows is ignored rather than kept
+        Settings(prefs).setChordProvider(null)
+        assertEquals(null, Settings(prefs).chordProvider.value)
+        Settings(prefs).setChordProvider("bogus")
+        assertEquals(null, Settings(prefs).chordProvider.value)
+        prefs.edit().putString(Settings.CHORD_PROVIDER, "bogus").apply()
+        assertEquals(null, Settings(prefs).chordProvider.value)
+    }
+
+    @Test fun tappingTheArtCyclesCoverVinylPoster() {
+        assertEquals(NowPlayingArt.Vinyl, NowPlayingArt.Cover.next())
+        assertEquals(NowPlayingArt.Poster, NowPlayingArt.Vinyl.next())
+        assertEquals(NowPlayingArt.Cover, NowPlayingArt.Poster.next())
+    }
+
     @Test fun keepScreenOnIsOffUntilChosenAndSurvivesARestart() {
         val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("keep-on", 0)
         assertFalse(Settings(prefs).keepScreenOn.value)

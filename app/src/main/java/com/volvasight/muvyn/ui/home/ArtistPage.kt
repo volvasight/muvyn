@@ -1,7 +1,6 @@
 package com.volvasight.muvyn.ui.home
 
 import android.graphics.BitmapFactory
-import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,28 +11,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -41,32 +37,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.ExperimentalTextApi
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,10 +67,8 @@ import com.volvasight.muvyn.data.source.Song
 import com.volvasight.muvyn.player.clockText
 import com.volvasight.muvyn.ui.Icons
 import com.volvasight.muvyn.ui.components.Cover
+import com.volvasight.muvyn.ui.components.CoverArt
 import com.volvasight.muvyn.ui.components.ErrorRow
-import com.volvasight.muvyn.ui.components.LoadingBox
-import com.volvasight.muvyn.ui.components.LoadingRow
-import com.volvasight.muvyn.ui.components.LoadingShapes
 import com.volvasight.muvyn.ui.components.LocalImageClient
 import com.volvasight.muvyn.ui.components.LocalNowPlaying
 import com.volvasight.muvyn.ui.components.PlayingBars
@@ -94,8 +79,11 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
+/** The obsidian page: near-black under the photo, glass cards and pills on it, whatever the app's theme. */
 internal val Bg = Color(0xFF0C0D10)
-internal val Glass = Color.White.copy(alpha = .1f)
+internal val Glass = Color.White.copy(alpha = .08f)
+private val GlassBorder = Color.White.copy(alpha = .09f)
+private val Muted = Color.White.copy(alpha = .62f)
 
 /** The serif the app uses for names and headings (the onboarding names, the stats). */
 @OptIn(ExperimentalTextApi::class)
@@ -105,8 +93,19 @@ internal val Bodoni = FontFamily(Font(R.font.bodonimoda, FontWeight.SemiBold, va
 internal fun topSongsOrder(songs: List<Song>, counts: Map<String, Int>): List<Song> =
     songs.withIndex().sortedWith(compareByDescending<IndexedValue<Song>> { counts[it.value.id] ?: 0 }.thenBy { it.index }).map { it.value }
 
-/** The artist's photo asked for at 1080 px: YouTube's picture servers resize on request, so this is real detail, not a stretched small one. */
-internal fun heroArt(url: String?): String? = url?.replaceFirst(Regex("=(w\\d+-h\\d+|s\\d+)"), "=w1080-h1080")
+/**
+ * The artist's photo asked for at 1080 px wide: YouTube's picture servers resize on request, so this is real detail,
+ * not a stretched small one. A wide header banner keeps its shape; a square avatar stays square.
+ */
+internal fun heroArt(url: String?): String? {
+    url ?: return null
+    Regex("=w(\\d+)-h(\\d+)").find(url)?.let { m ->
+        val (w, h) = m.destructured.toList().map { it.toInt() }
+        val asked = if (w > h) "=w1080-h${(1080L * h / w).coerceAtLeast(1)}" else "=w1080-h1080"
+        return url.replaceFirst(m.value, asked)
+    }
+    return url.replaceFirst(Regex("=s\\d+"), "=w1080-h1080")
+}
 
 /** The page colour under the photo: the photo's colour taken a little darker, or a quiet grey before the photo has loaded. */
 internal fun pageTint(fromPhoto: Color?, page: Color, quiet: Color): Color = com.volvasight.muvyn.ui.playlists.fadeColor(fromPhoto, page, quiet)
@@ -119,8 +118,13 @@ internal fun toggleArtist(list: List<PickedArtist>, link: PageLink): List<Picked
 
 internal fun playsText(n: Int) = "$n ${if (n == 1) "play" else "plays"}"
 
-/** "Album · 12 songs", or just "Album" when the search didn't say how many. */
-internal fun albumLine(a: PageLink) = "Album" + (a.songs?.let { " · $it ${if (it == 1) "song" else "songs"}" } ?: "")
+/** "Single · 2026", "Album · 2024 · 12 songs", or just "Album" when the listing said nothing more. */
+internal fun albumLine(a: PageLink): String {
+    val parts = mutableListOf(a.releaseKind ?: "Album")
+    a.year?.let { parts += it.toString() }
+    a.songs?.let { parts += "$it ${if (it == 1) "song" else "songs"}" }
+    return parts.joinToString(" · ")
+}
 
 private fun fetchHero(client: OkHttpClient?, url: String?): ImageBitmap? {
     val big = heroArt(url) ?: return null
@@ -134,8 +138,11 @@ private fun fetchHero(client: OkHttpClient?, url: String?): ImageBitmap? {
 }
 
 /**
- * An artist: the photo over the top half of the screen with the name on it, then Shuffle, Play and the star, one album,
- * the songs you play most, and the albums. Back and the menu sit on the photo and scroll away with it.
+ * An artist, obsidian-style: the real header photo over the top of the screen with the name and the subscriber /
+ * monthly-listener / view pills on it, then Play, Shuffle and the star, the latest release, Top songs as a
+ * two-column grid, Albums and Singles & EPs as separate shelves, Fans might also like, and About. The extras come
+ * from the InnerTube browse; a page that fell back to the older source simply has no pills or extra shelves.
+ * Back and the menu sit on the photo and scroll away with it.
  */
 @Composable
 internal fun ArtistPage(
@@ -153,12 +160,7 @@ internal fun ArtistPage(
     val photo by produceState<ImageBitmap?>(null, photoUrl, client) {
         value = withContext(Dispatchers.IO) { fetchHero(client, photoUrl) } ?: coverBitmap(client, photoUrl, null, files)?.asImageBitmap()
     }
-    // the page follows the app's light or dark mode, as playlist pages do: the photo fades into the page colour
-    val page = scheme.background
-    val darkPage = page.luminance() < .5f
-    val ink = if (darkPage) Color.White else scheme.onBackground
-    val glass = scheme.onBackground.copy(alpha = .1f)
-    val tint = remember(photo, page) { pageTint(photo?.let { tintOf(it.asAndroidBitmap()) }, page, scheme.surfaceContainerHigh) }
+    val tint = remember(photo) { pageTint(photo?.let { tintOf(it.asAndroidBitmap()) }, Bg, Color(0xFF1C1F26)) }
     val songs = p?.songs.orEmpty()
     val ordered = remember(songs, counts) { topSongsOrder(songs, counts) }
     var allSongs by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -167,15 +169,14 @@ internal fun ArtistPage(
     val look = names?.look
     val shown = com.volvasight.muvyn.data.shownForArtist(look, starred, names?.official != null)
     val shownLogo = when (shown) { is com.volvasight.muvyn.data.Shown.Own -> names?.ownLogo; is com.volvasight.muvyn.data.Shown.Official -> names?.official; else -> null }
+    val pills = listOfNotNull(p?.subscribers, p?.monthlyListeners, p?.views)
 
     val list = rememberLazyListState()
-    val heroH = LocalConfiguration.current.screenHeightDp.dp * .55f
-    val heroPx = with(density) { heroH.toPx() }
-    val statusPx = WindowInsets.statusBars.getTop(density)
-    val statusH = with(density) { statusPx.toDp() }
+    val heroH = LocalConfiguration.current.screenHeightDp.dp * .44f
+    val statusH = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
 
     // the screen hands this page the whole height, status bar included, so the photo starts at the very top
-    Box(Modifier.fillMaxSize().background(page)) {
+    Box(Modifier.fillMaxSize().background(Bg)) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = list, contentPadding = PaddingValues(bottom = bottomInset + 16.dp),
@@ -186,7 +187,7 @@ internal fun ArtistPage(
                 Box(Modifier.fillMaxWidth().height(heroH)) {
                     val img = photo
                     if (img != null) Image(img, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) else Box(Modifier.matchParentSize().background(tint))
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(colorStops = arrayOf(0f to Color.Black.copy(alpha = .45f), .2f to Color.Transparent, .55f to Color.Transparent, .68f to tint.copy(alpha = .25f), .8f to tint.copy(alpha = .6f), .92f to tint.copy(alpha = .88f), 1f to tint))))
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(colorStops = arrayOf(0f to Color.Black.copy(alpha = .45f), .22f to Color.Transparent, .52f to Color.Transparent, .72f to tint.copy(alpha = .45f), .88f to Bg.copy(alpha = .85f), 1f to Bg))))
                     // Back and the menu belong to the photo: they scroll away with it
                     Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = statusH + 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         val pill = Color.Black.copy(alpha = .45f)
@@ -200,66 +201,82 @@ internal fun ArtistPage(
                             }
                         }
                     }
-                    com.volvasight.muvyn.ui.names.StyledName(
-                        name, shown, shownLogo, ink, tint, 50.sp,
-                        Modifier.align(Alignment.BottomCenter).padding(start = 20.dp, end = 20.dp, bottom = 22.dp), fallback = look?.style ?: com.volvasight.muvyn.data.NameStyle.CLASSIC,
-                    )
+                    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
+                        com.volvasight.muvyn.ui.names.StyledName(
+                            name, shown, shownLogo, Color.White, tint, 44.sp,
+                            fallback = look?.style ?: com.volvasight.muvyn.data.NameStyle.CLASSIC,
+                        )
+                        if (pills.isNotEmpty()) LazyRow(
+                            Modifier.padding(top = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(pills) { text -> StatPill(text) }
+                        }
+                    }
                 }
             }
             item {
                 val ready = songs.isNotEmpty()
-                Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(tint, page))).padding(top = 6.dp, bottom = 22.dp), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                    RoundButton({ onShuffle(songs, name) }, ready, 52.dp, glass, ink) { Icon(Icons.Shuffle, "Shuffle", Modifier.size(23.dp)) }
-                    // white, not the accent: the page takes the photo's colour, and an accent picked for the app can clash with it
-                    RoundButton({ onPlay(ordered, 0, name) }, ready, 88.dp, ink, page) { Icon(Icons.Play, "Play", Modifier.size(38.dp)) }
-                    RoundButton(onStar, true, 52.dp, glass, ink) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 20.dp),
+                    Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+                ) {
+                    RoundButton({ onShuffle(songs, name) }, ready, 52.dp, Glass, Color.White) { Icon(Icons.Shuffle, "Shuffle", Modifier.size(23.dp)) }
+                    // the accent on obsidian: the page is always dark, so the brand colour never clashes with it
+                    RoundButton({ onPlay(ordered, 0, name) }, ready, 76.dp, scheme.primary, scheme.onPrimary) { Icon(Icons.Play, "Play", Modifier.size(34.dp)) }
+                    RoundButton(onStar, true, 52.dp, Glass, if (starred) scheme.primary else Color.White) {
                         Icon(if (starred) Icons.Star else Icons.StarOutline, if (starred) "Remove from your artists" else "Add to your artists", Modifier.size(23.dp))
                     }
                 }
             }
             when {
                 p == null && !failed -> item {
-                    LoadingShapes(Modifier.padding(start = 20.dp, end = 8.dp)) {
-                        // the real heading, unseen, so the first song lands where the first shape is at any text size
-                        Box(Modifier.padding(top = 28.dp, bottom = 8.dp)) {
-                            LoadingBox(Modifier.matchParentSize(), RoundedCornerShape(6.dp))
-                            Text("Top songs", Modifier.clearAndSetSemantics {}, Color.Transparent, fontFamily = Bodoni, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, letterSpacing = (-.26).sp)
+                    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(26.dp)).background(Glass))
+                        repeat(2) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                repeat(2) { Box(Modifier.weight(1f).aspectRatio(.82f).clip(RoundedCornerShape(20.dp)).background(Glass)) }
+                            }
                         }
-                        repeat(5) { LoadingRow() }
                     }
                 }
                 p == null -> item { ErrorRow(link.name, onRetry, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
                 else -> {
-                    p.albums.firstOrNull()?.let { a -> item { AlbumCard(a, actions) } }
+                    // the newest release by year when the browse said so; the older source's first album otherwise,
+                    // labelled as nothing more than an album
+                    val latest = p.latestRelease ?: p.albums.firstOrNull()
+                    latest?.let { a -> item { LatestCard(a, p.latestRelease != null, actions) } }
                     if (songs.isNotEmpty()) item { Heading("Top songs") }
-                    val shown = if (allSongs) ordered else ordered.take(ARTIST_SONGS)
-                    itemsIndexed(shown) { i, s -> TopSongRow(s, counts[s.id] ?: 0, { onPlay(ordered, i, name) }, { onMore(s) }) }
-                    if (shown.size < ordered.size) item {
+                    val shownSongs = if (allSongs) ordered else ordered.take(ARTIST_SONGS)
+                    itemsIndexed(shownSongs.chunked(2)) { row, pair ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (row == 0) 4.dp else 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            pair.forEachIndexed { col, s ->
+                                val i = row * 2 + col
+                                TopSongCard(s, p.songPlays[s.id], counts[s.id] ?: 0, { onPlay(ordered, i, name) }, { onMore(s) }, Modifier.weight(1f))
+                            }
+                            if (pair.size == 1) Box(Modifier.weight(1f))
+                        }
+                    }
+                    if (shownSongs.size < ordered.size) item {
                         Text(
-                            "Show all ${ordered.size} songs", Modifier.fillMaxWidth().clickable { allSongs = true }.padding(horizontal = 20.dp, vertical = 14.dp),
+                            "Show all ${ordered.size} songs",
+                            Modifier.fillMaxWidth().clickable { allSongs = true }.padding(horizontal = 20.dp, vertical = 14.dp),
                             style = MaterialTheme.typography.titleSmall, color = scheme.primary,
                         )
                     }
-                    if (p.albums.isNotEmpty()) item {
-                        Heading("Albums")
-                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            items(p.albums) { a ->
-                                Column(Modifier.width(132.dp).clickable(onClickLabel = "Open album") { actions.open(a) }) {
-                                    Cover(a.url, a.thumbnailUrl, null, 132.dp, radius = 14.dp)
-                                    Text(a.name, Modifier.padding(top = 9.dp), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    a.songs?.let { Text("$it ${if (it == 1) "song" else "songs"}", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant) }
-                                }
-                            }
-                        }
-                    }
-                    if (songs.isEmpty() && p.albums.isEmpty()) item {
-                        Text("Nothing to play here.", Modifier.padding(20.dp), style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant)
+                    if (p.albums.isNotEmpty()) item { ReleaseShelf("Albums", p.albums, actions) }
+                    if (p.singlesEps.isNotEmpty()) item { ReleaseShelf("Singles & EPs", p.singlesEps, actions) }
+                    if (p.fansAlsoLike.isNotEmpty()) item { FansShelf(p.fansAlsoLike, actions) }
+                    p.about?.takeIf { it.isNotBlank() }?.let { about -> item { AboutCard(about) } }
+                    if (songs.isEmpty() && p.albums.isEmpty() && p.singlesEps.isEmpty()) item {
+                        Text("Nothing to play here.", Modifier.padding(20.dp), style = MaterialTheme.typography.bodyLarge, color = Muted)
                     }
                 }
             }
         }
-
-        // the slim row has no strip behind it: rows fade out as they reach it (above), so nothing dark is drawn on the page
     }
     if (nameSheet && names != null) com.volvasight.muvyn.ui.names.NameStyleSheet(
         name, "Artist", look ?: com.volvasight.muvyn.data.NameLook(), shown, shownLogo, names.ownLogo,
@@ -291,55 +308,156 @@ internal fun RoundButton(onClick: () -> Unit, enabled: Boolean, size: Dp, fill: 
     ) { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides if (enabled) ink else ink.copy(alpha = .4f)) { icon() } }
 }
 
+/** One stat on glass over the photo: "58.8M subscribers", "354M monthly listeners", "23.8B views". */
 @Composable
-private fun Heading(text: String) =
-    Text(text, Modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 8.dp), fontFamily = Bodoni, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, letterSpacing = (-.26).sp)
-
-/** The first album, on glass; the plus does what Save as playlist does on an album page. */
-@Composable
-private fun AlbumCard(a: PageLink, actions: PageActions) {
-    val shape = RoundedCornerShape(26.dp)
+private fun StatPill(text: String) {
     Row(
-        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.onBackground.copy(alpha = .06f)).border(1.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = .06f), shape)
-            .clickable(onClickLabel = "Open album") { actions.open(a) }.padding(12.dp),
-        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+        Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .42f)).border(1.dp, GlassBorder, CircleShape)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(a.url, a.thumbnailUrl, null, 76.dp, radius = 15.dp)
-        Column(Modifier.weight(1f)) {
-            Text(a.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(albumLine(a), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        RoundButton({ actions.save(a, null) }, true, 44.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = .1f), MaterialTheme.colorScheme.onBackground) { Icon(Icons.Plus, "Save as playlist", Modifier.size(22.dp)) }
+        Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+        Text(text, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
     }
 }
 
-/** A top song: its plays in the accent colour (when it has any) and its length; the one playing has moving bars over its cover. */
 @Composable
-private fun TopSongRow(s: Song, plays: Int, onClick: () -> Unit, onMore: () -> Unit) {
+private fun Heading(text: String) {
+    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 30.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width = 4.dp, height = 22.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
+        Text(
+            text, Modifier.padding(start = 10.dp), fontFamily = Bodoni, fontWeight = FontWeight.SemiBold,
+            fontSize = 26.sp, letterSpacing = (-.26).sp, color = Color.White,
+        )
+    }
+}
+
+/** The latest release on glass; the plus does what Save as playlist does on an album page. */
+@Composable
+private fun LatestCard(a: PageLink, isLatest: Boolean, actions: PageActions) {
+    val shape = RoundedCornerShape(26.dp)
+    Row(
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(shape).background(Glass).border(1.dp, GlassBorder, shape)
+            .clickable(onClickLabel = "Open album") { actions.open(a) }.padding(14.dp),
+        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+    ) {
+        Cover(a.url, a.thumbnailUrl, null, 80.dp, radius = 16.dp)
+        Column(Modifier.weight(1f)) {
+            if (isLatest) Text(
+                "LATEST RELEASE", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary, letterSpacing = 1.2.sp,
+            )
+            Text(
+                a.name, Modifier.padding(top = if (isLatest) 4.dp else 0.dp),
+                style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Text(albumLine(a), Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyMedium, color = Muted)
+        }
+        RoundButton({ actions.save(a, null) }, true, 44.dp, Glass, Color.White) { Icon(Icons.Plus, "Save as playlist", Modifier.size(22.dp)) }
+    }
+}
+
+/**
+ * A top song as a grid card: big cover, its play count (or length when the source gave one instead), your own plays
+ * in the accent colour when it has any; the one playing has moving bars over its cover.
+ */
+@Composable
+private fun TopSongCard(s: Song, plays: String?, yourPlays: Int, onClick: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val now = LocalNowPlaying.current
     val current = now != null && now.id == s.id
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClick = if (current) now!!.open else onClick).padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier.clip(shape).background(Glass).border(1.dp, GlassBorder, shape)
+            .clickable(onClick = if (current) now!!.open else onClick).padding(10.dp),
     ) {
-        Box(Modifier.size(48.dp)) {
-            Cover(s.id, s.thumbnailUrl, s.localThumbPath, 48.dp, radius = 9.dp)
-            if (current) Box(Modifier.matchParentSize().clip(RoundedCornerShape(9.dp)).background(Color.Black.copy(alpha = .5f)), contentAlignment = Alignment.Center) { PlayingBars(now!!.playing) }
+        Box {
+            CoverArt(s.id, s.thumbnailUrl, s.localThumbPath, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(14.dp))
+            if (current) Box(
+                Modifier.matchParentSize().clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = .5f)),
+                contentAlignment = Alignment.Center,
+            ) { PlayingBars(now!!.playing) }
+            Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+                RoundButton(onMore, true, 34.dp, Color.Black.copy(alpha = .45f)) { Icon(Icons.More, "More options", Modifier.size(18.dp)) }
+            }
         }
-        Column(Modifier.weight(1f)) {
-            Text(
-                s.title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = if (current) scheme.primary else Color.Unspecified,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                buildAnnotatedString {
-                    if (plays > 0) { withStyle(SpanStyle(color = scheme.primary)) { append(playsText(plays)) }; append(" · ") }
-                    append(clockText(s.durationSec * 1000))
-                },
-                Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+        Text(
+            s.title, Modifier.padding(top = 10.dp),
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = if (current) scheme.primary else Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        val line = listOfNotNull(
+            plays ?: s.durationSec.takeIf { it > 0 }?.let { clockText(it * 1000) },
+            yourPlays.takeIf { it > 0 }?.let { "you: ${playsText(it)}" },
+        ).joinToString(" · ")
+        if (line.isNotEmpty()) Text(
+            line, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodySmall,
+            color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Albums, or Singles & EPs: one shelf of covers with the kind and year under each. */
+@Composable
+private fun ReleaseShelf(title: String, releases: List<PageLink>, actions: PageActions) {
+    Heading(title)
+    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        items(releases) { a ->
+            Column(Modifier.width(132.dp).clickable(onClickLabel = "Open album") { actions.open(a) }) {
+                Cover(a.url, a.thumbnailUrl, null, 132.dp, radius = 16.dp)
+                Text(
+                    a.name, Modifier.padding(top = 9.dp),
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(albumLine(a), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
-        IconButton(onMore, Modifier.size(48.dp)) { Icon(Icons.More, "More options") }
+    }
+}
+
+/** Similar artists as round portraits; tapping one opens that artist's page. */
+@Composable
+private fun FansShelf(fans: List<PageLink>, actions: PageActions) {
+    Heading("Fans might also like")
+    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        items(fans) { a ->
+            Column(
+                Modifier.width(104.dp).clickable(onClickLabel = "Open artist") { actions.open(a) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Cover(a.url, a.thumbnailUrl, null, 96.dp, shape = CircleShape)
+                Text(
+                    a.name, Modifier.padding(top = 9.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                )
+                if (a.by.isNotBlank()) Text(
+                    a.by, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall,
+                    color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+/** The artist's own description on glass, folded until tapped. */
+@Composable
+private fun AboutCard(about: String) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    Heading("About")
+    val shape = RoundedCornerShape(26.dp)
+    Column(
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(shape).background(Glass).border(1.dp, GlassBorder, shape)
+            .clickable { open = !open }.padding(18.dp),
+    ) {
+        Text(
+            about, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = .88f),
+            maxLines = if (open) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            if (open) "Show less" else "Read more", Modifier.padding(top = 10.dp),
+            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+        )
     }
 }

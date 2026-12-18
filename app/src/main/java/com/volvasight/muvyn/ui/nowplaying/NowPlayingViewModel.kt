@@ -64,11 +64,14 @@ class NowPlayingViewModel(
     /** The lyrics source picked per song id (Settings.lyricsPick). */
     private val picks: StateFlow<Map<String, String>> = MutableStateFlow(emptyMap()),
     /**
-     * Finds a chord sheet by title and artist ([com.volvasight.muvyn.data.ChordSource.find] in the app); null when
-     * chords aren't wired up (tests, previews), which reads as "not found" rather than an error. Only ever called
-     * after the listener turns the Chord toggle on — see [onChordsToggled].
+     * Finds a chord sheet by title and artist ([com.volvasight.muvyn.data.ChordSource.find] in the app), at the
+     * picked provider (a [com.volvasight.muvyn.data.ChordProvider] name; null is the automatic rotation); null
+     * when chords aren't wired up (tests, previews), which reads as "not found" rather than an error. Only ever
+     * called after the listener turns the Chord toggle on — see [onChordsToggled].
      */
-    private val chordFinder: (suspend (title: String, artist: String) -> ChordSheet?)? = null,
+    private val chordFinder: (suspend (title: String, artist: String, provider: String?) -> ChordSheet?)? = null,
+    /** The chord provider picked in the chord panel (Settings.chordProvider); changing it looks the song up again. */
+    private val chordProvider: StateFlow<String?> = MutableStateFlow(null),
 ) : ViewModel() {
     val state: StateFlow<PlayerUiState> = player.state
 
@@ -159,9 +162,9 @@ class NowPlayingViewModel(
     val chords: StateFlow<ChordUi> = _chords
     private var chordsOn = false
     private var chordJob: Job? = null
-    /** The song the current [chords] state (or the lookup in flight) belongs to. */
-    private var chordForId: String? = null
-    /** Sheets found this session, by song id, so toggling off/on or returning to a song doesn't ask twice. */
+    /** The song and provider the current [chords] state (or the lookup in flight) belongs to. */
+    private var chordForKey: String? = null
+    /** Sheets found this session, by song id and provider, so toggling off/on or returning to a song doesn't ask twice. */
     private val chordCache = mutableMapOf<String, ChordSheet>()
 
     init {
@@ -170,6 +173,17 @@ class NowPlayingViewModel(
         viewModelScope.launch {
             player.state.map { it.current }.distinctUntilChanged { a, b -> a?.id == b?.id }
                 .collect { song -> if (chordsOn) loadChords(song) }
+        }
+        // Picking another provider in the chord panel asks that provider for the song playing now, at once;
+        // the first value is just where the pick already stood, not a change.
+        var providerSeen = chordProvider.value
+        viewModelScope.launch {
+            chordProvider.collect { provider ->
+                if (provider != providerSeen) {
+                    providerSeen = provider
+                    if (chordsOn) loadChords(player.state.value.current, force = true)
+                }
+            }
         }
     }
 
@@ -183,38 +197,40 @@ class NowPlayingViewModel(
         if (on == chordsOn) { if (on) loadChords(player.state.value.current); return }
         chordsOn = on
         if (on) loadChords(player.state.value.current)
-        else { chordJob?.cancel(); chordJob = null; chordForId = null; _chords.value = ChordUi.Off }
+        else { chordJob?.cancel(); chordJob = null; chordForKey = null; _chords.value = ChordUi.Off }
     }
 
     /** Try again after [ChordUi.NotFound] or [ChordUi.Failed]: an explicit ask, so it asks the sites again. */
     fun retryChords() { if (chordsOn) loadChords(player.state.value.current, force = true) }
 
     private fun loadChords(song: Song?, force: Boolean = false) {
-        if (song == null) { chordJob?.cancel(); chordForId = null; _chords.value = ChordUi.NotFound; return }
-        // already showing (or fetching) this song's chords: nothing to do unless asked again outright
-        if (!force && chordForId == song.id && _chords.value != ChordUi.Off) return
+        if (song == null) { chordJob?.cancel(); chordForKey = null; _chords.value = ChordUi.NotFound; return }
+        val provider = chordProvider.value
+        val key = song.id + "|" + (provider ?: "auto")
+        // already showing (or fetching) this song's chords from this provider: nothing to do unless asked again
+        if (!force && chordForKey == key && _chords.value != ChordUi.Off) return
         chordJob?.cancel()
-        chordForId = song.id
+        chordForKey = key
         // a live station's title is the station, not a song: never looked up
         if (song.isRadio) { _chords.value = ChordUi.NotFound; return }
         // A file on this phone IS looked up, unlike lyrics: the toggle is an explicit ask for this song's
         // chords, the same reasoning as checkSources. Nothing is sent before the toggle is turned on.
-        val cached = chordCache[song.id]
+        val cached = chordCache[key]
         if (cached != null && !force) { _chords.value = ChordUi.Ready(cached); return }
         val find = chordFinder
         if (find == null) { _chords.value = ChordUi.NotFound; return }
         _chords.value = ChordUi.Loading
         chordJob = viewModelScope.launch {
             var failed = false
-            val sheet = try { find(song.title, song.artist) }
+            val sheet = try { find(song.title, song.artist, provider) }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { android.util.Log.w("Chords", "couldn't load chords", e); failed = true; null }
-            // the toggle went off or the song moved on while looking: this answer is stale
-            if (!chordsOn || player.state.value.current?.id != song.id) return@launch
+            // the toggle went off, the song moved on, or another provider was picked while looking: stale
+            if (!chordsOn || chordForKey != key || player.state.value.current?.id != song.id) return@launch
             _chords.value = when {
                 failed -> ChordUi.Failed
-                sheet != null -> { chordCache[song.id] = sheet; ChordUi.Ready(sheet) }
-                else -> { chordCache.remove(song.id); ChordUi.NotFound }
+                sheet != null -> { chordCache[key] = sheet; ChordUi.Ready(sheet) }
+                else -> { chordCache.remove(key); ChordUi.NotFound }
             }
         }
     }

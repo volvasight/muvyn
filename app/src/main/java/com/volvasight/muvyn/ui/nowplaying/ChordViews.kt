@@ -19,17 +19,24 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -118,9 +125,12 @@ internal fun ChordControlsRow(
     chords: ChordUi, transpose: Int, onTranspose: (Int) -> Unit, onToggle: (Boolean) -> Unit,
     title: String = "", artist: String = "", onRetry: () -> Unit = {}, modifier: Modifier = Modifier,
     easy: EasyChordVersion? = null, easySelected: Boolean = false, onEasySelected: (Boolean) -> Unit = {},
+    /** The picked chord provider (a [com.volvasight.muvyn.data.ChordProvider] name; null is the automatic rotation). */
+    provider: String? = null, onProvider: (String?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val sheet = (chords as? ChordUi.Ready)?.sheet
+    var pickingProvider by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             ChordToggle(on = true, onToggle = onToggle)
@@ -166,6 +176,31 @@ internal fun ChordControlsRow(
                 }
             }
         }
+        // where chords are asked from, under the controls and clear of the sheet itself: the automatic
+        // rotation, or one site alone. Shown while looking and after a miss too, so another site is one tap.
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            val picked = com.volvasight.muvyn.data.ChordProvider.entries.firstOrNull { it.name == provider }
+            Box(
+                Modifier.defaultMinSize(minHeight = 40.dp).clip(RoundedCornerShape(50))
+                    .border(1.dp, Faint.copy(alpha = .45f), RoundedCornerShape(50))
+                    .clickable(role = Role.Button) { pickingProvider = true }
+                    .semantics { contentDescription = "Chord source: ${picked?.displayName ?: "Automatic"}" }
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                Alignment.Center,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Source: ${picked?.displayName ?: "Automatic"}",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                        color = if (picked == null) Faint else LocalContentColor.current, maxLines = 1,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        com.volvasight.muvyn.ui.Icons.Down, null, Modifier.size(16.dp), tint = Faint,
+                    )
+                }
+            }
+        }
         if (sheet != null && easy != null) Row(
             Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -185,6 +220,68 @@ internal fun ChordControlsRow(
                 VersionChoice("Asli", !easySelected) { onEasySelected(false) }
             }
         }
+    }
+    if (pickingProvider) ChordProviderSheet(
+        provider = provider,
+        now = sheet?.sourceName,
+        onPick = { onProvider(it); pickingProvider = false },
+        onClose = { pickingProvider = false },
+    )
+}
+
+/**
+ * Where chords come from, and a way to change it while the song plays: the automatic rotation (every site in
+ * turn, the usual pick) or one site alone. The pick is kept in Settings and asked at once for this song.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChordProviderSheet(provider: String?, now: String?, onPick: (String?) -> Unit, onClose: () -> Unit) {
+    ModalBottomSheet(
+        onClose,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 24.dp),
+        ) {
+            Text("Chord source", Modifier.padding(horizontal = 24.dp), style = SheetTitle)
+            Text(
+                "Automatic tries every source in turn. Picking one asks only that source, for every song.",
+                Modifier.padding(start = 24.dp, end = 24.dp, top = 2.dp, bottom = 10.dp),
+                fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ChordProviderItem(
+                "Automatic",
+                "Every source in turn." + (now?.let { " Now $it." } ?: ""),
+                selected = provider == null,
+            ) { onPick(null) }
+            com.volvasight.muvyn.data.ChordProvider.entries.forEach { site ->
+                ChordProviderItem(site.displayName, null, selected = provider == site.name) { onPick(site.name) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChordProviderItem(title: String, note: String?, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp)
+            .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(horizontal = 24.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+            if (note != null) Text(note, fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (selected) Icon(
+            com.volvasight.muvyn.ui.Icons.Check, "Chosen", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 

@@ -25,6 +25,7 @@ data class AddOn(val key: String, val base: String, val name: String, val versio
 enum class AddOnProblem(val text: String, val hint: String) {
     NOT_AN_ADD_ON("Not an add-on link", "Check that you copied the whole link."),
     MISSING("Missing search or stream", "This add-on can't find or play songs, so MUVYN can't use it."),
+    BITCHORD_ONLY("Only works in the official BitChord app", "This add-on needs BitChord's own sign-in, so MUVYN can't use it."),
     NOT_SAFE("Use an https link", "Plain http only works for a server on your home network."),
     UNREACHABLE("Couldn't reach it. Check the link.", ""),
 }
@@ -92,6 +93,10 @@ suspend fun readAddOn(client: OkHttpClient, link: String, taken: Set<String>): A
         }
     } catch (_: ResponseTooLarge) { throw AddOnRefused(AddOnProblem.NOT_AN_ADD_ON) } catch (_: IOException) { throw AddOnRefused(AddOnProblem.UNREACHABLE) }
     val m = runCatching { JSONObject(body) }.getOrNull() ?: throw AddOnRefused(AddOnProblem.NOT_AN_ADD_ON)
+    // an add-on that asks for BitChord's own sign-in can only ever answer inside that app; say so plainly
+    // instead of adding it and letting every song quietly fail
+    fun bitchordAuth(o: JSONObject?) = o != null && (o.optBoolean("bitchordAuth") || o.optString("bitchordAuth").equals("true", true))
+    if (bitchordAuth(m) || bitchordAuth(m.optJSONObject("behaviorHints"))) throw AddOnRefused(AddOnProblem.BITCHORD_ONLY)
     val id = m.optString("id").ifEmpty { throw AddOnRefused(AddOnProblem.NOT_AN_ADD_ON) }
     val res = m.optJSONArray("resources") ?: JSONArray()
     // resources come as plain names or as objects with a name, depending on who wrote the add-on

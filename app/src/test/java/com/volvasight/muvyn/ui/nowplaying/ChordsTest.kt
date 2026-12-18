@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.volvasight.muvyn.data.ChordLine
@@ -100,12 +101,16 @@ class ChordsViewModelTest {
 
     @After fun tearDown() { Dispatchers.resetMain(); db.close(); dir.deleteRecursively() }
 
+    private val provider = MutableStateFlow<String?>(null)
+    private val askedProviders = mutableListOf<String?>()
+
     private fun viewModel(player: ChordFakePlayer): NowPlayingViewModel {
         val downloads = DownloadRepository(dir, OkHttpClient(), StreamResolver(FakeMusicSource()), db.songs())
-        return NowPlayingViewModel(player, downloads, db.songs(), chordFinder = { title, artist ->
+        return NowPlayingViewModel(player, downloads, db.songs(), chordFinder = { title, artist, picked ->
             asked += title to artist
+            askedProviders += picked
             answer(title, artist)
-        })
+        }, chordProvider = provider)
     }
 
     private fun awaitReady(vm: NowPlayingViewModel, title: String) {
@@ -140,6 +145,24 @@ class ChordsViewModelTest {
         vm.onChordsToggled(true)
         awaitReady(vm, "Title Two")
         assertEquals(2, asked.size)
+    }
+
+    @Test fun pickingAnotherProviderAsksThatProviderAgain() {
+        val vm = viewModel(ChordFakePlayer(one))
+        vm.onChordsToggled(true)
+        awaitReady(vm, "Title One")
+        assertEquals(listOf<String?>(null), askedProviders)
+        // picking a provider looks the song up again at that provider, and back to Automatic asks again
+        provider.value = "KOMPILASI_CHORD"
+        runBlocking { withTimeout(10_000) { vm.chords.first { it is ChordUi.Ready } } }
+        assertEquals(listOf(null, "KOMPILASI_CHORD"), askedProviders)
+        provider.value = null
+        runBlocking { withTimeout(10_000) { vm.chords.first { it is ChordUi.Ready } } }
+        assertEquals(listOf(null, "KOMPILASI_CHORD", null), askedProviders)
+        // with the toggle off a provider change looks nothing up
+        vm.onChordsToggled(false)
+        provider.value = "CHORD_YES"
+        assertEquals(3, askedProviders.size)
     }
 
     @Test fun radioIsNeverLookedUpButALocalFileIs() {
@@ -281,6 +304,23 @@ class ChordSheetViewTest {
         assertEquals(1, retries)
         compose.onNodeWithContentDescription("Chords").performClick()
         assertEquals(false, toggled)
+    }
+
+    // the source pill opens the provider pick: Automatic, or one site alone, reported by its enum name
+    @Test fun controlsRowPicksTheChordProvider() {
+        var picked: String? = "unset"
+        compose.setContent {
+            MusicTheme {
+                ChordControlsRow(
+                    ChordUi.NotFound, transpose = 0, onTranspose = {}, onToggle = {},
+                    title = "Title One", artist = "Artist", provider = null, onProvider = { picked = it },
+                )
+            }
+        }
+        compose.onNodeWithText("Source: Automatic").performClick()
+        compose.onNodeWithText("Chord source").assertIsDisplayed()
+        compose.onNodeWithText("KompilasiChord").performScrollTo().performClick()
+        assertEquals("KOMPILASI_CHORD", picked)
     }
 
     @Test fun aSheetThatWillNotMatchSaysSoAndOffersItsSource() {

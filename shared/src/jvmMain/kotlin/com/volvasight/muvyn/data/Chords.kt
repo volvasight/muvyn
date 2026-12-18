@@ -398,14 +398,30 @@ internal fun cleanChordArtist(artist: String): String =
     artistForLyrics(artist).replace(TRAILING_FEAT, " ").replace(Regex("""\s+"""), " ").trim().trimEnd(',', '-').trim()
 
 /**
- * Chords for a song from the open web, no account and no key, rotating through the sites in order until one gives
- * a sheet that is surely this song: Ultimate Guitar first (its search and tab pages are read as the pages a phone
- * browser gets), then Chords.web.id, ChordIndonesia and Chords.id — the Indonesian sheets, where local songs the
- * first site misses usually live — then GuitarTuna, and Chordtela last. A sheet counts only when its address (or, for a directly
- * guessed address, its page title) names this title and artist; no sheet is better than another song's chords, so
- * every failure — offline, refused, a page that changed shape — is a quiet move to the next site. Each site gets
- * a few seconds at most, so the whole rotation cannot hold the sheet up for long. Found sheets are kept for this
- * run of the app; a miss is not kept, so asking again later asks the sites again.
+ * One chord site the listener can pick, in the order the automatic rotation asks them: Ultimate Guitar first,
+ * then the Indonesian sheets — Chords.web.id, ChordIndonesia, Chords.id and KompilasiChord — where local songs
+ * the first site misses usually live, then GuitarTuna and ChordYes as the wider net, and Chordtela last.
+ * [displayName] is the credit a sheet from the site carries; the enum name is what Settings keeps.
+ */
+enum class ChordProvider(val displayName: String) {
+    ULTIMATE_GUITAR("Ultimate Guitar"),
+    CHORDS_WEB_ID("Chords.web.id"),
+    CHORD_INDONESIA("ChordIndonesia"),
+    CHORDS_ID("Chords.id"),
+    KOMPILASI_CHORD("KompilasiChord"),
+    GUITAR_TUNA("GuitarTuna"),
+    CHORD_YES("ChordYes"),
+    CHORDTELA("Chordtela"),
+}
+
+/**
+ * Chords for a song from the open web, no account and no key, rotating through the sites in [ChordProvider]
+ * order until one gives a sheet that is surely this song — or asking only the one site the listener picked.
+ * A sheet counts only when its address (or, for a directly guessed address or a feed entry, its title) names
+ * this title and artist; no sheet is better than another song's chords, so every failure — offline, refused,
+ * a page that changed shape — is a quiet move to the next site. Each site gets a few seconds at most, so the
+ * whole rotation cannot hold the sheet up for long. Found sheets are kept for this run of the app, per pick;
+ * a miss is not kept, so asking again later asks the sites again.
  */
 class ChordSource(private val client: OkHttpClient) {
     // one request may not hold the sheet up for long; the sites answer in a second or two when they answer at all
@@ -414,8 +430,11 @@ class ChordSource(private val client: OkHttpClient) {
         .build()
     private val known = ConcurrentHashMap<String, ChordSheet>()
 
-    /** The sheet for [title] by [artist], or null when no site has one that is surely this song. */
-    suspend fun find(title: String, artist: String): ChordSheet? {
+    /**
+     * The sheet for [title] by [artist], or null when no site has one that is surely this song. A null
+     * [provider] is the automatic rotation; a picked provider is asked alone, so its miss is the answer.
+     */
+    suspend fun find(title: String, artist: String, provider: ChordProvider? = null): ChordSheet? {
         var cleanTitle = cleanChordTitle(title, artist)
         var cleanArtist = cleanChordArtist(artist)
         // "Artist - Song" with no artist given: the title itself names both (unless the tail names a version)
@@ -426,15 +445,25 @@ class ChordSource(private val client: OkHttpClient) {
             }
         }
         if (cleanTitle.isBlank()) return null
-        val key = cleanTitle.lowercase() + "|" + cleanArtist.lowercase()
+        val key = (provider?.name ?: "auto") + "|" + cleanTitle.lowercase() + "|" + cleanArtist.lowercase()
         if (known.containsKey(key)) return known[key]
         val found = withContext(Dispatchers.IO) {
-            ultimateGuitar(cleanTitle, cleanArtist, deadline(8))
-                ?: chordsWebId(cleanTitle, cleanArtist, deadline(5))
-                ?: chordIndonesia(cleanTitle, cleanArtist, deadline(5))
-                ?: chordsId(cleanTitle, cleanArtist, deadline(5))
-                ?: guitarTuna(cleanTitle, cleanArtist, deadline(6))
-                ?: chordtela(cleanTitle, cleanArtist, deadline(5))
+            // the rotation is the enum's order; a pick asks that one site alone
+            var sheet: ChordSheet? = null
+            for (site in provider?.let(::listOf) ?: ChordProvider.entries) {
+                sheet = when (site) {
+                    ChordProvider.ULTIMATE_GUITAR -> ultimateGuitar(cleanTitle, cleanArtist, deadline(8))
+                    ChordProvider.CHORDS_WEB_ID -> chordsWebId(cleanTitle, cleanArtist, deadline(5))
+                    ChordProvider.CHORD_INDONESIA -> chordIndonesia(cleanTitle, cleanArtist, deadline(5))
+                    ChordProvider.CHORDS_ID -> chordsId(cleanTitle, cleanArtist, deadline(5))
+                    ChordProvider.KOMPILASI_CHORD -> kompilasiChord(cleanTitle, cleanArtist, deadline(5))
+                    ChordProvider.GUITAR_TUNA -> guitarTuna(cleanTitle, cleanArtist, deadline(6))
+                    ChordProvider.CHORD_YES -> chordYes(cleanTitle, cleanArtist, deadline(5))
+                    ChordProvider.CHORDTELA -> chordtela(cleanTitle, cleanArtist, deadline(5))
+                }
+                if (sheet != null) break
+            }
+            sheet
         }
         if (found != null) known[key] = found
         return found
@@ -501,9 +530,24 @@ class ChordSource(private val client: OkHttpClient) {
 
 
     /**
+     * KompilasiChord, a Blogger site of Indonesian chord sheets: its posts feed answers a search with the
+     * articles themselves, sheet included, so one request is the whole lookup. An entry counts only when its
+     * title names this song strictly (see [kompilasiTitleMatches]).
+     */
+    private fun kompilasiChord(title: String, artist: String, until: Long): ChordSheet? {
+        val feed = "https://www.kompilasichord.com/feeds/posts/default".toHttpUrl().newBuilder()
+            .addQueryParameter("q", listOf(artist, chordSearchQuery(title, "")).filter { it.isNotBlank() }.joinToString(" "))
+            .addQueryParameter("alt", "json")
+            .addQueryParameter("max-results", "5")
+            .build().toString()
+        val json = get(feed, BROWSER_UA, until) ?: return null
+        return parseKompilasiChordFeed(json, title, artist)
+    }
+
+    /**
      * GuitarTuna: its own search API (the one its chords pages use, no account) names the song, then the
      * sheet page is read. It sits after the Indonesian sites — its sheets are simplified — and before
-     * Chordtela, as the international net for songs the first site missed.
+     * ChordYes and Chordtela, as the international net for songs the first site missed.
      */
     private fun guitarTuna(title: String, artist: String, until: Long): ChordSheet? {
         val search = "https://gtweb-api-prod.guitartuna.com/songs/search".toHttpUrl().newBuilder()
@@ -515,6 +559,23 @@ class ChordSource(private val client: OkHttpClient) {
         for (url in guitarTunaCandidates(json, title, artist).take(2)) {
             val page = get(url, BROWSER_UA, until) ?: continue
             parseGuitarTunaPage(page, url, title, artist)?.let { return it }
+        }
+        return null
+    }
+
+    /**
+     * ChordYes: search by title and artist, then read the matching /chord/<artist>-<title> sheet, whose chords
+     * are marked inline in its original-chord block. It sits near the end as the wide net for songs the
+     * Indonesian sites and GuitarTuna missed.
+     */
+    private fun chordYes(title: String, artist: String, until: Long): ChordSheet? {
+        val search = "https://chordyes.com/search".toHttpUrl().newBuilder()
+            .addQueryParameter("q", chordSearchQuery(title, artist))
+            .build().toString()
+        val html = get(search, BROWSER_UA, until) ?: return null
+        for (url in chordYesCandidates(html, title, artist).take(2)) {
+            val page = get(url, BROWSER_UA, until) ?: continue
+            parseChordYesPage(page, url)?.let { return it }
         }
         return null
     }
@@ -1477,4 +1538,118 @@ internal fun parseGuitarTunaPage(html: String, url: String, title: String, artis
     val lines = trimSheet(parseChordsOverWords(text.toString()))
     if (lines.sumOf { line -> line.segments.count { it.chord != null } } < 4) return null
     return ChordSheet("GuitarTuna", url, null, lines)
+}
+
+// The words a chord article's title wraps around the song's name, never part of it — unless the song itself
+// is called that, which the raw segment is tried for first (see [kompilasiTitleMatches]).
+private val ARTICLE_PACKAGING = setOf(
+    "chord", "chords", "kunci", "gitar", "lirik", "lagu", "dasar", "nada", "mudah", "original", "easy",
+    "versi", "version", "ver", "acoustic", "akustik", "lyrics", "mp3", "download", "terbaru", "full",
+)
+
+/**
+ * Whether a KompilasiChord article title names strictly this song: one of its dash- or bar-separated parts is
+ * the title — as written, with the article packaging ("Chord Gitar … Kunci Dasar Mudah") taken off, or with
+ * the artist's name taken off too — and the artist is named somewhere in it. A part that is merely a longer
+ * title containing this one ("Cinta Terlarang" for "Cinta"), or a sequel ("Satru 2" for "Satru"), never
+ * passes: [titleMatches] holds the part to the title word for word, numbers included.
+ */
+internal fun kompilasiTitleMatches(articleTitle: String, title: String, artist: String): Boolean {
+    val segments = decodeHtmlEntities(articleTitle).split(Regex("""\s*[-–—|:]\s*"""))
+        .map(::wordsOf).filter { it.isNotEmpty() }
+    if (segments.isEmpty()) return false
+    val artistWords = nameWords(artist)
+    val artistNamed = artistWords.isEmpty() || segments.any { segment ->
+        artistMatches(segment, artist) && artistWords.any { a -> segment.any { sameWord(a, it) } }
+    }
+    if (!artistNamed) return false
+    return segments.any { segment ->
+        val unpacked = segment.filter { it !in ARTICLE_PACKAGING }
+        titleMatches(segment, title) || titleMatches(unpacked, title) ||
+            titleMatches(unpacked.filter { word -> artistWords.none { sameWord(word, it) } }, title)
+    }
+}
+
+/**
+ * The sheet in one KompilasiChord article's HTML: the preformatted block the site marks with the key it is
+ * written in (data-key), chords over words, read by the plain parser. The marked block carrying the most
+ * chord rows wins; an unmarked pre is only a fallback. The key is claimed only when it reads as one.
+ */
+internal fun kompilasiSheet(html: String, url: String): ChordSheet? {
+    val pres = Regex("""(?is)<pre\b([^>]*)>(.*?)</pre>""").findAll(html).map { m ->
+        val key = Regex("""(?i)data-key\s*=\s*["']([^"']*)["']""").find(m.groupValues[1])?.groupValues?.get(1)?.trim()
+        key to htmlToText(m.groupValues[2])
+    }.toList()
+    fun score(text: String) = text.lines().count(::isChordLine) * 1000 + text.length
+    val best = pres.filter { it.first != null }.maxByOrNull { score(it.second) }
+        ?: pres.maxByOrNull { score(it.second) }
+        ?: return null
+    val tonality = best.first?.takeIf { Regex("""[A-G][#b]?m?""").matches(it) }
+    return sheetFromText(best.second, ChordProvider.KOMPILASI_CHORD.displayName, url, tonality)
+}
+
+/**
+ * A KompilasiChord posts feed read into a sheet: the first entry whose title names this song strictly and
+ * whose article holds a real sheet. The entry's own address is the credit link.
+ */
+internal fun parseKompilasiChordFeed(json: String, title: String, artist: String): ChordSheet? {
+    val entries = runCatching { JSONObject(json).optJSONObject("feed")?.optJSONArray("entry") }.getOrNull()
+        ?: return null
+    for (i in 0 until entries.length()) {
+        val entry = entries.optJSONObject(i) ?: continue
+        val articleTitle = optText(entry.optJSONObject("title"), "\$t") ?: continue
+        if (!kompilasiTitleMatches(articleTitle, title, artist)) continue
+        val content = optText(entry.optJSONObject("content"), "\$t") ?: continue
+        val links = entry.optJSONArray("link")
+        var url = "https://www.kompilasichord.com"
+        if (links != null) for (j in 0 until links.length()) {
+            val link = links.optJSONObject(j) ?: continue
+            if (link.optString("rel") == "alternate") optText(link, "href")?.let { url = it }
+        }
+        kompilasiSheet(content, url)?.let { return it }
+    }
+    return null
+}
+
+/** The ChordYes sheets on a search page that are this song: /chord/<artist>-<title> addresses only. */
+internal fun chordYesCandidates(html: String, title: String, artist: String): List<String> =
+    Regex("""href\s*=\s*["']((?:https?://(?:www\.)?chordyes\.com)?/chord/([a-z0-9][a-z0-9\-]*)/?)(?:\?[^"']*)?["']""")
+        .findAll(html)
+        .filter { artistTitleSlugMatches(it.groupValues[2], title, artist) }
+        .map { "https://chordyes.com/chord/${it.groupValues[2]}" }
+        .distinct().toList()
+
+/**
+ * The HTML inside the element carrying [id], found by balancing its own tag, or null when the page has no
+ * such element. The rest of the page — menus, other songs, the footer — never reaches the sheet parser.
+ */
+private fun elementById(html: String, id: String): String? {
+    val open = Regex("""(?is)<([a-z][a-z0-9]*)\b[^>]*\bid\s*=\s*["']${Regex.escape(id)}["'][^>]*>""").find(html)
+        ?: return null
+    val tag = open.groupValues[1].lowercase()
+    var depth = 1
+    for (m in Regex("""(?is)</?$tag\b[^>]*>""").findAll(html, open.range.last + 1)) {
+        if (m.value.startsWith("</")) {
+            if (--depth == 0) return html.substring(open.range.last + 1, m.range.first)
+        } else if (!m.value.endsWith("/>")) depth++
+    }
+    return html.substring(open.range.last + 1)
+}
+
+/**
+ * A ChordYes sheet page read into a sheet: its original-chord block, each marked chord turned into the [C]
+ * marker the plain parser already reads, standing inline where the site put it. Only a marked run that is
+ * nothing but a chord is marked; anything else stays words.
+ */
+internal fun parseChordYesPage(html: String, url: String): ChordSheet? {
+    val block = elementById(html, "originalChordContent") ?: return null
+    val marked = Regex("""(?is)<span\b[^>]*class\s*=\s*["'][^"']*\bchord\b[^"']*["'][^>]*>(.*?)</span>""")
+        .replace(block) { m ->
+            val text = decodeHtmlEntities(m.groupValues[1].replace(Regex("""<[^>]+>"""), " ")).trim()
+            val chords = text.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+            if (chords.isNotEmpty() && chords.all(::isChordToken)) {
+                chords.joinToString(" ") { "[${bareToken(it)}]" }
+            } else text
+        }
+    return sheetFromText(htmlToText(marked), ChordProvider.CHORD_YES.displayName, url, null)
 }

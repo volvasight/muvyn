@@ -60,10 +60,14 @@ class HomeViewModel(
     private val warm: (List<Song>) -> Unit = {},
     listens: Flow<List<ListenRow>> = flowOf(emptyList()),
     private val forYouShelf: com.volvasight.muvyn.data.ForYouShelf? = null,
+    private val homeShelves: com.volvasight.muvyn.data.HomeShelves? = null,
 ) : ViewModel() {
     /** The For you row: null until read, empty hides it. */
     val forYou: StateFlow<List<Song>?> = forYouShelf?.shown ?: MutableStateFlow(emptyList())
-    fun homeVisible(visible: Boolean) { forYouShelf?.homeVisible(visible) }
+    /** Home's browse shelves (because you listened, new from your artists, trending); empty rows hide. */
+    val shelves: StateFlow<com.volvasight.muvyn.data.HomeShelvesState> =
+        homeShelves?.state ?: MutableStateFlow(com.volvasight.muvyn.data.HomeShelvesState())
+    fun homeVisible(visible: Boolean) { forYouShelf?.homeVisible(visible); homeShelves?.homeVisible(visible) }
     fun forYouTouched() { forYouShelf?.rowTouched() }
     /** The parts of the day with enough history for a mix; Home picks which to show by the hour. */
     val timeMixes: StateFlow<List<TimeMix>> = listens.map { timeMixes(it) }.flowOn(Dispatchers.Default)
@@ -183,6 +187,13 @@ class HomeViewModel(
     /** Null until the history has been read. */
     val recentOrNull: StateFlow<List<SongEntity>?> = history.observeRecent()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    init {
+        // the browse shelves seed from the history and only ask once Home is on screen (see HomeShelves)
+        if (homeShelves != null) viewModelScope.launch {
+            recentOrNull.collect { recent -> recent?.let { homeShelves.recentKnown(it.map { e -> e.toSong() }) } }
+        }
+    }
 
     /** False until the saved songs have been read, so an empty [saved] says nothing yet. */
     val savedRead = MutableStateFlow(false)

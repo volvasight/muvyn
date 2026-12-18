@@ -230,4 +230,31 @@ class HomeScreenTest {
         compose.onNodeWithText("Your late nights").performClick()
         assertEquals(Triple(songs.map { it.toSong() }, 0, "Your late nights"), played)
     }
+
+    @Test fun browseShelvesShowAndPlayAndOpen() {
+        val because = listOf(Song("b1", "Because Song", "Fan A", 100, null))
+        val trending = listOf(Song("t1", "Chart Song", "Chart Artist", 100, null))
+        val release = com.volvasight.muvyn.data.source.PageLink(
+            com.volvasight.muvyn.data.source.SearchType.ALBUMS,
+            "https://music.youtube.com/playlist?list=OLAKx", "New Single", "Star", null, year = 2026, releaseKind = "Single",
+        )
+        val shelves = com.volvasight.muvyn.data.HomeShelvesState("Seed Artist", because, listOf(release), trending)
+        var played: Triple<List<Song>, Int, String>? = null
+        var opened: com.volvasight.muvyn.data.source.PageLink? = null
+        compose.setContent {
+            MusicTheme {
+                HomeContent(listOf(testSong.toEntity()), emptySet(), { l, i, n -> played = Triple(l, i, n) }, {},
+                    shelves = shelves, onOpenPage = { opened = it })
+            }
+        }
+        list.performScrollToNode(hasText("Because you listened to Seed Artist"))
+        compose.onNodeWithText("Because Song").performClick()
+        assertEquals(Triple(because, 0, "Because you listened to Seed Artist"), played)
+        list.performScrollToNode(hasText("New from your artists"))
+        compose.onNodeWithText("New Single").performClick()
+        assertEquals(release, opened)
+        list.performScrollToNode(hasText("Trending in Indonesia"))
+        compose.onNodeWithText("Chart Song").performClick()
+        assertEquals(Triple(trending, 0, "Trending in Indonesia"), played)
+    }
 }
