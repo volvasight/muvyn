@@ -361,7 +361,7 @@ private fun BigCover(
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         tracker.addPosition(change.uptimeMillis, change.position)
                         if (change.changedToUp()) { released = !change.isConsumed; break }
-                        if ((!change.pressed || change.isCanceled)) break
+                        if (!change.pressed) break
                         val dy = change.position.y - change.previousPosition.y
                         if (!dragging && kotlin.math.abs(change.position.y - down.position.y) > viewConfiguration.touchSlop) {
                             dragging = true
