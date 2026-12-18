@@ -69,7 +69,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.changedToUp
-import androidx.compose.ui.input.pointer.changedToUpOrCanceled
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
@@ -362,7 +361,7 @@ private fun BigCover(
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         tracker.addPosition(change.uptimeMillis, change.position)
                         if (change.changedToUp()) { released = !change.isConsumed; break }
-                        if (change.changedToUpOrCanceled()) break
+                        if ((!change.pressed || change.isCanceled)) break
                         val dy = change.position.y - change.previousPosition.y
                         if (!dragging && kotlin.math.abs(change.position.y - down.position.y) > viewConfiguration.touchSlop) {
                             dragging = true
