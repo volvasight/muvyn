@@ -1,6 +1,7 @@
 package com.volvasight.muvyn.ui.home
 
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,10 +12,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -78,6 +80,7 @@ import com.volvasight.muvyn.ui.components.LocalNowPlaying
 import com.volvasight.muvyn.ui.components.PlayingBars
 import com.volvasight.muvyn.ui.components.coverBitmap
 import com.volvasight.muvyn.ui.components.tintOf
+import com.volvasight.muvyn.ui.theme.NeonLime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -143,8 +146,8 @@ private fun fetchHero(client: OkHttpClient?, url: String?): ImageBitmap? {
 
 /**
  * An artist, obsidian-style: the real header photo over the top of the screen with the name and the subscriber /
- * monthly-listener / view pills on it, then Play, Shuffle and the star, the latest release, Top songs as a
- * two-column grid, Albums and Singles & EPs as separate shelves, Fans might also like, and About. The extras come
+ * monthly-listener / view pills on it, then Play, Shuffle and the star, the latest release with its tilted sleeve, peeking vinyl and lime ribbon, Top songs as a
+ * list of small thumbnails, Albums and Singles & EPs as separate shelves, Fans might also like, and About. The extras come
  * from the InnerTube browse; a page that fell back to the older source simply has no pills or extra shelves.
  * Back and the menu sit on the photo and scroll away with it.
  */
@@ -236,24 +239,25 @@ internal fun ArtistPage(
             when {
                 p == null && !failed -> item {
                     // laid out exactly like what is coming — the latest-release card, the real heading unseen,
-                    // then the song grid, each with the same padding and width it will have — so the first
+                    // then the song list, each with the same padding and width it will have — so the first
                     // song lands where its shape was and nothing jumps
                     LoadingShapes {
                         Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(108.dp).clip(RoundedCornerShape(26.dp)).background(Glass))
                         // the real heading, unseen, so its height is the heading's height by construction
                         Box(Modifier.clearAndSetSemantics {}.graphicsLayer { alpha = 0f }) { Heading("Top songs") }
-                        repeat(2) { row ->
+                        // the same rows the songs land in: 60 dp thumbnail, title and plays bars, the menu's space
+                        repeat(5) { row ->
                             Row(
-                                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (row == 0) 4.dp else 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (row == 0) 4.dp else 10.dp)
+                                    .then(if (row == 0) Modifier.testTag("artist_loading_song") else Modifier),
+                                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
                             ) {
-                                repeat(2) { col ->
-                                    Box(
-                                        Modifier.weight(1f).aspectRatio(.82f)
-                                            .then(if (row == 0 && col == 0) Modifier.testTag("artist_loading_song") else Modifier)
-                                            .clip(RoundedCornerShape(20.dp)).background(Glass),
-                                    )
+                                Box(Modifier.size(60.dp).clip(RoundedCornerShape(8.dp)).background(Glass))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(Modifier.fillMaxWidth(.55f).height(14.dp).clip(RoundedCornerShape(3.dp)).background(Glass))
+                                    Box(Modifier.fillMaxWidth(.32f).height(11.dp).clip(RoundedCornerShape(3.dp)).background(Glass))
                                 }
+                                Box(Modifier.size(40.dp))
                             }
                         }
                     }
@@ -266,20 +270,12 @@ internal fun ArtistPage(
                     latest?.let { a -> item { LatestCard(a, p.latestRelease != null, actions) } }
                     if (songs.isNotEmpty()) item { Heading("Top songs") }
                     val shownSongs = if (allSongs) ordered else ordered.take(ARTIST_SONGS)
-                    itemsIndexed(shownSongs.chunked(2)) { row, pair ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (row == 0) 4.dp else 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            pair.forEachIndexed { col, s ->
-                                val i = row * 2 + col
-                                TopSongCard(
-                                    s, p.songPlays[s.id], counts[s.id] ?: 0, { onPlay(ordered, i, name) }, { onMore(s) },
-                                    Modifier.weight(1f).then(if (i == 0) Modifier.testTag("artist_first_song") else Modifier),
-                                )
-                            }
-                            if (pair.size == 1) Box(Modifier.weight(1f))
-                        }
+                    itemsIndexed(shownSongs) { i, s ->
+                        TopSongRow(
+                            s, p.songPlays[s.id], counts[s.id] ?: 0, { onPlay(ordered, i, name) }, { onMore(s) },
+                            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (i == 0) 4.dp else 10.dp)
+                                .then(if (i == 0) Modifier.testTag("artist_first_song") else Modifier),
+                        )
                     }
                     if (shownSongs.size < ordered.size) item {
                         Text(
@@ -353,69 +349,109 @@ private fun Heading(text: String) {
     }
 }
 
-/** The latest release on glass; the plus does what Save as playlist does on an album page. */
+/**
+ * The latest release, MUVYN-style: the sleeve tilted with the vinyl sliding out behind it, its lime label
+ * peeking past the cover, a lime ribbon across the top-right corner naming it, and the plus (what Save as
+ * playlist does on an album page) at the bottom right, over the ribbon's tail. The height is the one its
+ * loading shape has, whatever the words do, so the songs below never jump. A fallback album (the older
+ * source's first) keeps the sleeve and vinyl but wears no ribbon: it was never said to be the latest.
+ */
 @Composable
 private fun LatestCard(a: PageLink, isLatest: Boolean, actions: PageActions) {
     val shape = RoundedCornerShape(26.dp)
-    Row(
-        // the height its loading shape has, whatever the words do, so the grid below never jumps
-        Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(108.dp).clip(shape).background(Glass).border(1.dp, GlassBorder, shape)
-            .clickable(onClickLabel = "Open album") { actions.open(a) }.padding(14.dp),
-        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+    Box(
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(108.dp).clip(shape)
+            .background(Color(0xFF18181E)).border(1.dp, GlassBorder, shape)
+            .clickable(onClickLabel = "Open album") { actions.open(a) },
     ) {
-        Cover(a.url, a.thumbnailUrl, null, 80.dp, radius = 16.dp)
-        Column(Modifier.weight(1f)) {
-            if (isLatest) Text(
-                "LATEST RELEASE", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary, letterSpacing = 1.2.sp,
-            )
+        // the disc first, so the sleeve covers all but its right crescent and the edge of the lime label
+        VinylDisc(Modifier.align(Alignment.CenterStart).offset(x = 36.dp).size(95.dp))
+        Cover(
+            a.url, a.thumbnailUrl, null, 80.dp,
+            Modifier.align(Alignment.CenterStart).offset(x = 8.dp)
+                .graphicsLayer { rotationZ = -4f; shadowElevation = 10f; shape = RoundedCornerShape(6.dp); clip = false },
+            radius = 6.dp,
+        )
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 132.dp, end = 52.dp)) {
             Text(
-                a.name, Modifier.padding(top = if (isLatest) 4.dp else 0.dp),
-                style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                a.name, Modifier.then(if (isLatest) Modifier.padding(end = 48.dp) else Modifier),
+                fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(albumLine(a), Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyMedium, color = Muted)
+            Text(albumLine(a), Modifier.padding(top = 3.dp), fontSize = 15.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (a.by.isNotBlank()) Text(
+                a.by, Modifier.padding(top = 2.dp), fontSize = 14.sp, color = Color(0xFFBEC1CD),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
-        RoundButton({ actions.save(a, null) }, true, 44.dp, Glass, Color.White) { Icon(Icons.Plus, "Save as playlist", Modifier.size(22.dp)) }
+        if (isLatest) Box(
+            // centred 104 dp in from the right and 39 dp down, turned with the corner; the card clips its ends
+            Modifier.align(Alignment.TopEnd).offset(x = (-17).dp, y = 26.dp).size(width = 174.dp, height = 26.dp)
+                .graphicsLayer { rotationZ = 38f }.background(NeonLime),
+            Alignment.Center,
+        ) {
+            Text(
+                "LATEST RELEASE", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                color = Color(0xFF0C0E08), maxLines = 1,
+            )
+        }
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 10.dp)) {
+            RoundButton({ actions.save(a, null) }, true, 38.dp, Color(0xFF2E2E36), Color.White) {
+                Icon(Icons.Plus, "Save as playlist", Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+/** The black disc behind the sleeve: grooves, the lime label, the spindle hole. */
+@Composable
+private fun VinylDisc(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val r = size.minDimension / 2
+        drawCircle(Color(0xFF08080A), r)
+        drawCircle(Color(0xFF464650), r - .5.dp.toPx(), style = Stroke(1.dp.toPx()))
+        for (groove in listOf(.81f, .66f, .51f)) drawCircle(Color(0xFF2D2D34), r * groove, style = Stroke(1.dp.toPx()))
+        drawCircle(NeonLime, r * .29f)
+        drawCircle(Color(0xFF0A0A0C), r * .06f)
     }
 }
 
 /**
- * A top song as a grid card: big cover, its play count (or length when the source gave one instead), your own plays
- * in the accent colour when it has any; the one playing has moving bars over its cover.
+ * A top song as a list row: a small thumbnail, its title, its play count (or length when the source gave one
+ * instead) with your own plays beside it, and the menu at the end; the one playing has moving bars over its
+ * thumbnail and its title in the accent colour.
  */
 @Composable
-private fun TopSongCard(s: Song, plays: String?, yourPlays: Int, onClick: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
+private fun TopSongRow(s: Song, plays: String?, yourPlays: Int, onClick: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val now = LocalNowPlaying.current
     val current = now != null && now.id == s.id
-    val shape = RoundedCornerShape(20.dp)
-    Column(
-        modifier.clip(shape).background(Glass).border(1.dp, GlassBorder, shape)
-            .clickable(onClick = if (current) now!!.open else onClick).padding(10.dp),
+    Row(
+        modifier.clickable(onClick = if (current) now!!.open else onClick),
+        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
         Box {
-            CoverArt(s.id, s.thumbnailUrl, s.localThumbPath, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(14.dp))
+            CoverArt(s.id, s.thumbnailUrl, s.localThumbPath, Modifier.size(60.dp), RoundedCornerShape(8.dp))
             if (current) Box(
-                Modifier.matchParentSize().clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = .5f)),
+                Modifier.matchParentSize().clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = .5f)),
                 contentAlignment = Alignment.Center,
             ) { PlayingBars(now!!.playing) }
-            Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
-                RoundButton(onMore, true, 34.dp, Color.Black.copy(alpha = .45f)) { Icon(Icons.More, "More options", Modifier.size(18.dp)) }
-            }
         }
-        Text(
-            s.title, Modifier.padding(top = 10.dp),
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = if (current) scheme.primary else Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
-        )
-        val line = listOfNotNull(
-            plays ?: s.durationSec.takeIf { it > 0 }?.let { clockText(it * 1000) },
-            yourPlays.takeIf { it > 0 }?.let { "you: ${playsText(it)}" },
-        ).joinToString(" · ")
-        if (line.isNotEmpty()) Text(
-            line, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodySmall,
-            color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                s.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (current) scheme.primary else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            val line = listOfNotNull(
+                plays ?: s.durationSec.takeIf { it > 0 }?.let { clockText(it * 1000) },
+                yourPlays.takeIf { it > 0 }?.let { "you: ${playsText(it)}" },
+            ).joinToString(" · ")
+            if (line.isNotEmpty()) Text(
+                line, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyMedium,
+                color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        RoundButton(onMore, true, 40.dp, Color.Transparent, Muted) { Icon(Icons.More, "More options", Modifier.size(20.dp)) }
     }
 }
 

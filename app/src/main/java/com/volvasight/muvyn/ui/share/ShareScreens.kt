@@ -260,15 +260,22 @@ fun MakePicturePage(
             if (!target.playlist) Segments(listOf("Story", "Square"), if (story) 0 else 1, Modifier.fillMaxWidth(), fill = true) { story = it == 0 }
             Label("Background")
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                // the Cover layout's cover background is the player's dominant-colour gradient;
+                // its swatch shows those three stops, not the plain tint the other layouts use
+                val coverGradient = remember(loaded) {
+                    com.volvasight.muvyn.ui.nowplaying.coverGradientColors(loaded?.first?.firstOrNull())
+                }
                 CardBackground.entries.forEach { b ->
                     val ink = cardInk(b, loaded?.second, accent)
+                    val swatch = if (b == CardBackground.COVER && !target.playlist && playerArt == SharePlayerArt.Cover)
+                        listOf(coverGradient.top, coverGradient.mid, coverGradient.bottom) else listOf(ink.top, ink.bottom)
                     val on = b == bg
                     Column(Modifier.weight(1f).clickable { bg = b }, horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(
                             Modifier.fillMaxWidth().height(40.dp)
                                 .border(2.dp, if (on) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(12.dp))
                                 .padding(if (on) 4.dp else 0.dp).clip(RoundedCornerShape(if (on) 8.dp else 12.dp))
-                                .background(Brush.verticalGradient(listOf(ink.top, ink.bottom))),
+                                .background(Brush.verticalGradient(swatch)),
                         )
                         Text(
                             b.label, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.labelMedium,

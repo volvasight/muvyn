@@ -59,6 +59,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -74,6 +75,8 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -155,7 +158,7 @@ fun NowPlayingContent(
     /** Downloads a song the usual way (it stays in Saved) and returns its file, for the share page's labelled
      *  download-first tap; progress is 0..1. Only ever called from that tap. */
     downloadSong: suspend (com.volvasight.muvyn.data.source.Song, (Float) -> Unit) -> String? = { _, _ -> null },
-    /** Cover, vinyl or poster in the cover area, and the small switch in its corner that cycles them. Kept in Settings. */
+    /** Cover, vinyl or poster in the cover area; tapping the artwork cycles them. Kept in Settings. */
     art: com.volvasight.muvyn.data.NowPlayingArt = com.volvasight.muvyn.data.NowPlayingArt.Cover,
     onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit = {},
     /** The picked chord provider (a ChordProvider name; null is the automatic rotation), kept in Settings. */
@@ -197,6 +200,14 @@ fun NowPlayingContent(
     val sung = remember(trimStart, position, lyricsShift) { { position() + trimStart + lyricsShift } }
     CompositionLocalProvider(LocalContentColor provides ink) {
     val blur by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, song.id, client) { value = com.volvasight.muvyn.ui.components.coverBlur(client, song.thumbnailUrl, song.localThumbPath, files) }
+    // the Cover layout's one full-field background: a gradient of the cover's own dominant colours,
+    // darkened (see coverGradientColors), taken from the blur bitmap already loaded above — no new
+    // fetch — and remembered per song. Vinyl and Poster keep the blurred veil below, unchanged.
+    val coverLayout = art == com.volvasight.muvyn.data.NowPlayingArt.Cover
+    val gradient = remember(song.id, blur) { coverGradientColors(blur?.asAndroidBitmap()) }
+    val gradTop by animateColorAsState(if (dark) gradient.top else pale(gradient.top, .35f, .93f), tween(500), label = "cover gradient top")
+    val gradMid by animateColorAsState(if (dark) gradient.mid else pale(gradient.mid, .3f, .96f), tween(500), label = "cover gradient mid")
+    val gradBottom by animateColorAsState(if (dark) gradient.bottom else pale(gradient.bottom, .2f, .985f), tween(500), label = "cover gradient bottom")
     // pure black keeps a near-black page; otherwise the veil is the cover colour, deep or pale
     val black = dark && MaterialTheme.colorScheme.background == Color.Black
     val veilTop = if (black) Color(0xFF0B0B0C) else top
@@ -215,6 +226,10 @@ fun NowPlayingContent(
     // the vinyl's turn, kept here so lyrics or the queue opening over it does not restart it
     val vinylSpin = remember { VinylSpinState() }
     Box(modifier.fillMaxSize().drawBehind {
+        if (coverLayout) {
+            // one field, top colour through the second dominant at the middle to near-black
+            drawRect(Brush.verticalGradient(0f to gradTop, .5f to gradMid, 1f to gradBottom))
+        } else {
         drawRect(Brush.verticalGradient(listOf(veilTop, veilBottom)))
         blur?.let { b ->
             val scale = maxOf(size.width / b.width, size.height / b.height)
@@ -225,7 +240,8 @@ fun NowPlayingContent(
             )
             drawRect(Brush.verticalGradient(listOf(veilTop.copy(alpha = .8f), veilBottom.copy(alpha = .92f))))
         }
-        val k = amount.value
+        }
+        val k = if (coverLayout) 0f else amount.value
         if (k > 0f) {
             val a = (drift?.value ?: 0f) * 2f * Math.PI.toFloat()
             blobs.forEachIndexed { i, c ->
@@ -285,17 +301,6 @@ fun NowPlayingContent(
                     state, onClose, sleep, sleepLeft, onSleep, speedLabel, onSpeed, side, hero,
                     art, onArt,
                 )
-                // the one layout switch, bottom-left in every layout, anchored to the title row's
-                // shared top rather than the artwork box — the poster's hero runs taller than the
-                // cover, and anchoring there would move it per layout or land it on the title row
-                val switchBounds = layoutSwitchBoundsDp(titleTopDp)
-                LayoutSwitch(
-                    art, onArt,
-                    Modifier.align(Alignment.TopStart).offset(
-                        x = switchBounds.left.dp,
-                        y = switchBounds.top.coerceAtLeast(0f).dp,
-                    ),
-                )
                 Column(
                     Modifier.fillMaxWidth().offset(y = titleTopDp.dp).onSizeChanged { body = with(density) { it.height.toDp() } }
                         .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 20.dp),
@@ -342,12 +347,20 @@ private fun BigCover(
     val song = state.current ?: return
     var pulled by remember { mutableStateOf(0f) }
     Box(
-        // One gesture detector for the artwork: a tap cycles the layout like its switch, a swipe
+        // One gesture detector for the artwork: a tap cycles Cover, Vinyl and Poster, a swipe
         // down closes as it always has. They cannot be separate detectors — the drag claims the
         // touch before a tap layer behind (or beside) it ever sees the release, so the tap would
         // never land. The header and pills inside keep their own taps: they consume the touch
         // before it reaches this box, and a consumed touch is left alone here.
-        Modifier.fillMaxWidth().height(maxOf(shown, 120.dp)).pointerInput(art) {
+        Modifier.fillMaxWidth().height(maxOf(shown, 120.dp))
+            // no visible layout button any more, so the artwork itself carries the action for
+            // accessibility: what it is, and what a tap does next
+            .semantics {
+                role = Role.Button
+                contentDescription = "${song.title} cover art"
+                onClick(label = "Show the ${art.next().name.lowercase()} layout") { onArt(art.next()); true }
+            }
+            .pointerInput(art) {
             awaitPointerEventScope {
                 while (true) {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -435,37 +448,6 @@ private fun BigCover(
                     if (sleep != SleepState.Off) SleepPill(sleep, sleepLeft, onSleep)
                 }
             }
-        }
-    }
-}
-
-/**
- * Cover, vinyl or poster: a small round switch over the art, in the one bottom-left place every
- * layout shares (see [layoutSwitchBoundsDp]), clear of the title row and its ⋯ and the lyric preview, so swapping never moves anything else
- * on the page and the finger always finds it in the same spot. The caller places it; its size never changes.
- */
-@Composable
-private fun LayoutSwitch(
-    art: com.volvasight.muvyn.data.NowPlayingArt,
-    onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val nextArt = art.next()
-    Box(
-        modifier.size(LAYOUT_SWITCH_SIZE_DP.dp).clip(CircleShape)
-            .clickable(role = Role.Button, onClickLabel = "Show the ${nextArt.name.lowercase()} layout") { onArt(nextArt) }
-            .semantics { contentDescription = nextArt.name; selected = art != com.volvasight.muvyn.data.NowPlayingArt.Cover },
-        Alignment.Center,
-    ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = .38f)), Alignment.Center) {
-            Icon(
-                when (nextArt) {
-                    com.volvasight.muvyn.data.NowPlayingArt.Cover -> Icons.Picture
-                    com.volvasight.muvyn.data.NowPlayingArt.Vinyl -> Icons.Vinyl
-                    com.volvasight.muvyn.data.NowPlayingArt.Poster -> Icons.Poster
-                },
-                null, Modifier.size(22.dp), tint = Color.White,
-            )
         }
     }
 }
@@ -560,17 +542,22 @@ private fun RoundMore(onMore: () -> Unit) {
 }
 
 /**
- * Lyrics, output, queue on one row at fixed places, with the output's name under its icon, so a long headphone name
- * can't push the row around. The mode buttons show a rounded square while their mode is open; a second tap goes back to the cover.
+ * Lyrics, output, queue on one row under the transport row: lyrics centred under Previous, queue
+ * centred under Next, the output (icon and its name under it) in the middle, so a long headphone
+ * name can't push the row around. The mode buttons show a rounded square while their mode is open;
+ * a second tap goes back to the cover. The transport row above is 48 (shuffle), 64 (previous), 72
+ * (play), 64 (next), 48 (repeat) spread SpaceBetween across the same width, so mirroring that
+ * geometry here puts each icon's centre exactly under its transport button's centre without
+ * touching the transport row itself.
  */
 @Composable
 private fun Tools(mode: NowPlayingMode, output: OutputInfo, onMode: (NowPlayingMode) -> Unit, onOutput: () -> Unit, modifier: Modifier, live: Boolean = false) {
-    Row(modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {
-        // a live station has no lyrics and no queue
-        if (live) Spacer(Modifier.size(48.dp)) else
-        ModeButton(Icons.LyricsBubble, "Lyrics", mode == NowPlayingMode.Lyrics) { onMode(if (mode == NowPlayingMode.Lyrics) NowPlayingMode.Cover else NowPlayingMode.Lyrics) }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val gap = ((maxWidth - 296.dp) / 4).coerceAtLeast(0.dp)
+        val prevCenter = 48.dp + gap + 32.dp
+        val nextCenter = maxWidth - prevCenter
         androidx.compose.foundation.layout.Column(
-            Modifier.weight(1f).padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp))
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 48.dp).clip(RoundedCornerShape(14.dp))
                 .clickable(role = Role.Button, onClickLabel = "Change output", onClick = onOutput)
                 .semantics(mergeDescendants = true) { contentDescription = "Audio output: ${output.name}" },
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -579,8 +566,18 @@ private fun Tools(mode: NowPlayingMode, output: OutputInfo, onMode: (NowPlayingM
             Text(output.name, style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = Faint, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(bottom = 4.dp))
         }
-        if (live) Spacer(Modifier.size(48.dp)) else
-        ModeButton(Icons.Queue, "Queue", mode == NowPlayingMode.Queue) { onMode(if (mode == NowPlayingMode.Queue) NowPlayingMode.Cover else NowPlayingMode.Queue) }
+        // a live station has no lyrics and no queue; the buttons ride over the output column's
+        // wide tap area so their own taps win where the two overlap
+        if (!live) {
+            ModeButton(
+                Icons.LyricsBubble, "Lyrics", mode == NowPlayingMode.Lyrics,
+                Modifier.align(Alignment.TopStart).offset(x = prevCenter - 24.dp),
+            ) { onMode(if (mode == NowPlayingMode.Lyrics) NowPlayingMode.Cover else NowPlayingMode.Lyrics) }
+            ModeButton(
+                Icons.Queue, "Queue", mode == NowPlayingMode.Queue,
+                Modifier.align(Alignment.TopStart).offset(x = nextCenter - 24.dp),
+            ) { onMode(if (mode == NowPlayingMode.Queue) NowPlayingMode.Cover else NowPlayingMode.Queue) }
+        }
     }
 }
 
@@ -608,9 +605,9 @@ private fun LiveControls(state: PlayerUiState, onToggle: () -> Unit, modifier: M
 }
 
 @Composable
-private fun ModeButton(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
+private fun ModeButton(icon: ImageVector, label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).let { if (on) it.background(Dim) else it }
+        modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).let { if (on) it.background(Dim) else it }
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label; selected = on },
         Alignment.Center,
     ) { Icon(icon, null, tint = if (on) LocalContentColor.current else Faint) }
@@ -978,4 +975,61 @@ private fun hueShift(c: Color, deg: Float): Color {
     val hsv = FloatArray(3); android.graphics.Color.colorToHSV(c.toArgb(), hsv)
     hsv[0] = (hsv[0] + deg + 360f) % 360f
     return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+/** The Cover layout's background gradient: [top] through [mid] at the middle to near-black [bottom]. */
+internal data class CoverGradient(val top: Color, val mid: Color, val bottom: Color)
+
+/**
+ * The gradient for the Cover layout (and its share mirrors), from a cover bitmap that is already
+ * loaded: the cover's two dominant hues — the one covering most of it, and the most saturated
+ * one at least 45° away from it with real area behind it — darkened and muted so white text
+ * and the lime accent stay readable on them, the second colour sinking to near-black at the bottom. A cover with one hue
+ * gives that hue twice, deeper at the middle; no cover, or one with no colour in it (grey, black,
+ * white), falls back to plain near-black. Sampling is a coarse grid over the middle square, so a
+ * full-size cover costs the same as the player's 32 px blur.
+ */
+internal fun coverGradientColors(cover: android.graphics.Bitmap?): CoverGradient {
+    val black = CoverGradient(Color(0xFF0D0D10), Color(0xFF0A0A0D), Color(0xFF0A0A0D))
+    if (cover == null || cover.width == 0 || cover.height == 0) return black
+    val side = minOf(cover.width, cover.height)
+    val x0 = (cover.width - side) / 2
+    val y0 = (cover.height - side) / 2
+    val grid = 48
+    // per 15° hue bucket: area (mildly saturation-weighted), saturation strength, the
+    // area-weighted hue direction, and area-weighted saturation
+    val area = FloatArray(24); val weight = FloatArray(24); val sin = FloatArray(24); val cos = FloatArray(24); val sat = FloatArray(24)
+    val hsv = FloatArray(3)
+    for (gy in 0 until grid) for (gx in 0 until grid) {
+        val px = cover.getPixel(x0 + (gx * 2 + 1) * side / (grid * 2), y0 + (gy * 2 + 1) * side / (grid * 2))
+        if (android.graphics.Color.alpha(px) < 128) continue
+        android.graphics.Color.colorToHSV(px, hsv)
+        // near-black, near-white and grey carry no hue worth painting the page with
+        if (hsv[2] < .07f || hsv[1] < .18f) continue
+        val a = .35f + .65f * hsv[1]
+        val b = (hsv[0] / 15f).toInt().coerceIn(0, 23)
+        val rad = Math.toRadians(hsv[0].toDouble())
+        area[b] += a; weight[b] += hsv[1] * hsv[1] * (.3f + .7f * hsv[2])
+        sin[b] += a * kotlin.math.sin(rad).toFloat(); cos[b] += a * kotlin.math.cos(rad).toFloat(); sat[b] += a * hsv[1]
+    }
+    fun hueOf(b: Int) = (Math.toDegrees(kotlin.math.atan2(sin[b].toDouble(), cos[b].toDouble())) + 360.0).toFloat() % 360f
+    fun hueDistance(a: Float, b: Float) = kotlin.math.abs(a - b).let { minOf(it, 360f - it) }
+    val first = area.indices.maxByOrNull { area[it] } ?: return black
+    if (area[first] <= 0f) return black
+    val firstHue = hueOf(first)
+    val second = area.indices
+        .filter { it != first && area[it] >= area[first] * .12f && hueDistance(hueOf(it), firstHue) >= 45f }
+        .maxByOrNull { weight[it] }
+    fun darkened(hue: Float, saturation: Float, value: Float): Color {
+        var c = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, value)))
+        // white text must read on it wherever it lands; deepen until it does
+        while (com.volvasight.muvyn.ui.theme.contrastRatio(Color.White, c) < 7.0) c = lerp(c, Color.Black, .1f)
+        return c
+    }
+    val top = darkened(firstHue, (sat[first] / area[first] * .75f).coerceIn(.28f, .52f), .235f)
+    val mid = if (second != null)
+        darkened(hueOf(second), (sat[second] / area[second] * .85f).coerceIn(.34f, .66f), .295f)
+    else
+        darkened(firstHue, (sat[first] / area[first] * .85f).coerceIn(.34f, .58f), .29f)
+    return CoverGradient(top, mid, lerp(mid, Color(0xFF0A0A0D), .86f))
 }

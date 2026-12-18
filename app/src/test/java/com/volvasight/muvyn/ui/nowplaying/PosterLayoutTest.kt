@@ -40,18 +40,51 @@ class PosterLayoutTest {
         assertTrue(posterHeroDp(960f, 406f, 535f) - 26.4f < 535f - 20f)
     }
 
-    @Test fun layoutSwitchCyclesCoverVinylPoster() {
-        var art = NowPlayingArt.Cover
+    @Test fun noLayoutButtonAndTheArtworkItselfCyclesCoverVinylPoster() {
+        // the bottom-left layout button is gone; the artwork carries the action instead, named
+        // for accessibility, and activating it cycles Cover -> Vinyl -> Poster -> Cover
+        val artState = androidx.compose.runtime.mutableStateOf(NowPlayingArt.Cover)
+        compose.setContent {
+            MusicTheme {
+                NowPlayingContent(
+                    playing.copy(isPlaying = false), SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                    art = artState.value, onArt = { artState.value = it },
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Vinyl").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Poster").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cover").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Title cover art").assertIsDisplayed().performClick()
+        assertEquals(NowPlayingArt.Vinyl, artState.value)
+        compose.onNodeWithContentDescription("Title cover art").performClick()
+        assertEquals(NowPlayingArt.Poster, artState.value)
+        compose.onNodeWithContentDescription("Title cover art").performClick()
+        assertEquals(NowPlayingArt.Cover, artState.value)
+    }
+
+    @Test fun lyricsAndQueueSitUnderPreviousAndNextWithTheOutputCentred() {
         compose.setContent {
             MusicTheme {
                 NowPlayingContent(
                     playing, SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
-                    art = art, onArt = { art = it },
                 )
             }
         }
-        compose.onNodeWithContentDescription("Vinyl").assertIsDisplayed().performClick()
-        assertEquals(NowPlayingArt.Vinyl, art)
+        fun centerX(description: String) =
+            compose.onNodeWithContentDescription(description).fetchSemanticsNode().boundsInRoot.center.x
+        val lyrics = compose.onNodeWithContentDescription("Lyrics").fetchSemanticsNode().boundsInRoot
+        val queue = compose.onNodeWithContentDescription("Queue").fetchSemanticsNode().boundsInRoot
+        val output = compose.onNodeWithContentDescription("Audio output: Phone speaker").fetchSemanticsNode().boundsInRoot
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        System.err.println("tools lyrics=$lyrics queue=$queue output=$output root=$root")
+        // centred under Previous and Next (the icon nodes sit centred in their 64 dp buttons),
+        // below the transport row, the output still in the middle of the screen
+        assertEquals(centerX("Previous song"), lyrics.center.x, 2f)
+        assertEquals(centerX("Next song"), queue.center.x, 2f)
+        assertEquals(root.center.x, output.center.x, 2f)
+        assertTrue(lyrics.top > compose.onNodeWithContentDescription("Previous song").fetchSemanticsNode().boundsInRoot.bottom)
+        assertTrue(queue.top > compose.onNodeWithContentDescription("Next song").fetchSemanticsNode().boundsInRoot.bottom)
     }
 
     @Test fun tappingTheArtCyclesTheLayoutButThePeekKeepsItsTap() {
@@ -79,34 +112,11 @@ class PosterLayoutTest {
         assertEquals(NowPlayingArt.Poster, artState.value)
     }
 
-    @Test fun layoutSwitchKeepsOneBottomLeftPlaceInEveryLayout() {
-        // the title row sits at the one shared top in every layout — about 534 on a 411x891
-        // phone, 20 dp clear of the disc's bottom edge — while the artwork boxes differ (the
-        // poster's hero runs taller than the cover). Anchoring the switch to the title row
-        // keeps it in the one bottom-left place for Cover, Vinyl and Poster alike.
-        val bounds = layoutSwitchBoundsDp(titleTopDp = 534f)
-        assertEquals(48f, bounds.right - bounds.left, .01f)
-        assertEquals(48f, bounds.bottom - bounds.top, .01f)
-        assertEquals(16f, bounds.left, .01f)
-        assertEquals(458f, bounds.top, .01f)
-        assertEquals(506f, bounds.bottom, .01f)
-        // 28 dp clear above the title row, whose ⋯ sits at its right end (left about 340,
-        // top about 538) — no shared edge with either, let alone an overlap
-        assertEquals(534f - 28f, bounds.bottom, .01f)
-        assertTrue(bounds.right < 340f - 100f)
-        assertTrue(bounds.bottom < 538f - 20f)
-        // the poster's big lyric preview starts under the title row, well below the switch
-        assertTrue(bounds.bottom < 534f + 56f - 50f)
-        // the same title top gives the same bounds whatever layout asks — the artwork's height
-        // never enters into it
-        assertEquals(bounds, layoutSwitchBoundsDp(titleTopDp = 534f))
-    }
-
-    @Test fun coverAndPosterShareTheBlockTopAndTheSwitchPlace() {
-        // switching layouts must not move the block: the title row (its ⋯ as the marker) and
-        // the layout switch land at the same place in Poster as in Cover — the vinyl's place,
-        // lower than either used to sit — and the poster's lyric preview shows under the title
-        // without overlapping it, the tools row still on screen
+    @Test fun coverAndPosterShareTheBlockTop() {
+        // switching layouts must not move the block: the title row (its ⋯ as the marker) lands
+        // at the same place in Poster as in Cover — the vinyl's place, lower than either used
+        // to sit — and the poster's lyric preview shows under the title without overlapping
+        // it, the tools row still on screen
         val artState = androidx.compose.runtime.mutableStateOf(NowPlayingArt.Cover)
         compose.setContent {
             MusicTheme {
@@ -117,17 +127,12 @@ class PosterLayoutTest {
             }
         }
         val coverMore = compose.onNodeWithContentDescription("More options").fetchSemanticsNode().boundsInRoot
-        val coverSwitch = compose.onNodeWithContentDescription("Vinyl").fetchSemanticsNode().boundsInRoot
         compose.runOnIdle { artState.value = NowPlayingArt.Poster }
         compose.waitForIdle()
         val posterMore = compose.onNodeWithContentDescription("More options").fetchSemanticsNode().boundsInRoot
-        val posterSwitch = compose.onNodeWithContentDescription("Cover").fetchSemanticsNode().boundsInRoot
         // the numbers ride in the message and on stderr: if this ever fails again, CI says by how much
-        System.err.println("block place cover more=$coverMore switch=$coverSwitch poster more=$posterMore switch=$posterSwitch")
+        System.err.println("block place cover more=$coverMore poster more=$posterMore")
         assertEquals("more-options top cover=${coverMore.top} poster=${posterMore.top}", coverMore.top, posterMore.top, 2f)
-        assertEquals("switch left cover=${coverSwitch.left} poster=${posterSwitch.left}", coverSwitch.left, posterSwitch.left, 2f)
-        assertEquals("switch top cover=${coverSwitch.top} poster=${posterSwitch.top}", coverSwitch.top, posterSwitch.top, 2f)
-        assertTrue("switch bottom=${posterSwitch.bottom} more top=${posterMore.top}", posterSwitch.bottom < posterMore.top - 20f)
         // no lyrics in this song, so the peek is the quiet "Lyrics" row — it carries no
         // "Show all lyrics" content description (that is the sung line's), only its test tag
         val peek = compose.onNodeWithTag("lyrics peek").assertIsDisplayed()
@@ -137,7 +142,7 @@ class PosterLayoutTest {
         compose.onNodeWithContentDescription("Queue").assertIsDisplayed()
     }
 
-    @Test fun posterLayoutSwitchIsBottomLeftWellClearOfTheMoreOptionsButton() {
+    @Test fun posterShowsNoLayoutButtonAndNoVideoPill() {
         compose.setContent {
             MusicTheme {
                 NowPlayingContent(
@@ -146,24 +151,9 @@ class PosterLayoutTest {
                 )
             }
         }
-        val switch = compose.onNodeWithContentDescription("Cover").fetchSemanticsNode().boundsInRoot
-        val more = compose.onNodeWithContentDescription("More options").fetchSemanticsNode().boundsInRoot
-        // the same 48 dp touch area, on the left, above and far from the ⋯ on the right
-        assertTrue(switch.right < more.left - 100f)
-        assertTrue(switch.bottom < more.top - 20f)
-        assertTrue(switch.width >= 48f && switch.height >= 48f)
-    }
-
-    @Test fun posterShowsTheLayoutSwitchAndNoVideoPill() {
-        compose.setContent {
-            MusicTheme {
-                NowPlayingContent(
-                    playing, SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
-                    art = NowPlayingArt.Poster,
-                )
-            }
-        }
-        compose.onNodeWithContentDescription("Cover").assertIsDisplayed()
+        // no layout button in the corner any more; the artwork itself is the way back to Cover
+        compose.onNodeWithContentDescription("Cover").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Title cover art").assertIsDisplayed()
         compose.onNodeWithText("Video").assertDoesNotExist()
         compose.onNodeWithText("Thumbnail").assertDoesNotExist()
     }

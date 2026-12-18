@@ -57,7 +57,18 @@ fun drawLyricFrame(
     val c = Canvas(out)
     when (bg) {
         LyricShareBackground.COVER_BLUR -> {
-            if (cover != null) {
+            if (art == SharePlayerArt.Cover) {
+                // the Cover layout's own background, mirrored: the cover's dominant-colour
+                // gradient in one field, the same three stops Now playing paints — no blur.
+                val gradient = com.volvasight.muvyn.ui.nowplaying.coverGradientColors(cover)
+                c.drawRect(0f, 0f, w, h, Paint().apply {
+                    shader = LinearGradient(
+                        0f, 0f, 0f, h,
+                        intArrayOf(gradient.top.toArgb(), gradient.mid.toArgb(), gradient.bottom.toArgb()),
+                        floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP,
+                    )
+                })
+            } else if (cover != null) {
                 val blurred = blurOf(cover, 48)
                 val scale = maxOf(w / blurred.width, h / blurred.height)
                 val dw = blurred.width * scale; val dh = blurred.height * scale

@@ -69,7 +69,17 @@ fun drawCard(
     val ink = cardInk(bg, tint, accent)
     val out = Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888)
     val c = Canvas(out)
-    c.drawRect(0f, 0f, w, h, Paint().apply { shader = LinearGradient(0f, 0f, 0f, h, ink.top.toArgb(), ink.bottom.toArgb(), Shader.TileMode.CLAMP) })
+    // a song in the Cover layout mirrors the player's own background: the cover's dominant-colour
+    // gradient, the same three stops Now playing paints. Playlists and the other layouts keep ink.
+    val gradient = if (bg == CardBackground.COVER && !playlist && art == SharePlayerArt.Cover)
+        com.volvasight.muvyn.ui.nowplaying.coverGradientColors(covers.firstOrNull()) else null
+    c.drawRect(0f, 0f, w, h, Paint().apply {
+        shader = if (gradient != null) LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(gradient.top.toArgb(), gradient.mid.toArgb(), gradient.bottom.toArgb()),
+            floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP,
+        ) else LinearGradient(0f, 0f, 0f, h, ink.top.toArgb(), ink.bottom.toArgb(), Shader.TileMode.CLAMP)
+    })
 
     val font = ResourcesCompat.getFont(context, R.font.albertsans)
     fun paint(size: Float, color: Color, weight: Int = 700, tight: Float = -.02f) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -395,12 +395,18 @@ fun LyricSharePage(
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(10.dp)) {
+                    // as in Make a picture: the Cover layout's swatch is the player's gradient
+                    val coverGradient = remember(coverArt) {
+                        com.volvasight.muvyn.ui.nowplaying.coverGradientColors(coverArt?.first)
+                    }
                     LyricShareBackground.entries.forEach { b ->
                         val ink = when (b) {
                             LyricShareBackground.COVER_BLUR -> cardInk(CardBackground.COVER, coverArt?.second, accent)
                             LyricShareBackground.ACCENT -> cardInk(CardBackground.ACCENT, coverArt?.second, accent)
                             LyricShareBackground.DARK -> cardInk(CardBackground.BLACK, coverArt?.second, accent)
                         }
+                        val swatch = if (b == LyricShareBackground.COVER_BLUR && playerArt == SharePlayerArt.Cover)
+                            listOf(coverGradient.top, coverGradient.mid, coverGradient.bottom) else listOf(ink.top, ink.bottom)
                         val on = b == bg
                         Column(
                             Modifier.weight(1f).clickable(role = Role.RadioButton) { bg = b }
@@ -411,7 +417,7 @@ fun LyricSharePage(
                                 Modifier.fillMaxWidth().height(34.dp)
                                     .border(2.dp, if (on) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(10.dp))
                                     .padding(if (on) 3.dp else 0.dp).clip(RoundedCornerShape(if (on) 7.dp else 10.dp))
-                                    .background(Brush.verticalGradient(listOf(ink.top, ink.bottom))),
+                                    .background(Brush.verticalGradient(swatch)),
                             )
                             Text(
                                 b.label, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium,
