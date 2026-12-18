@@ -247,13 +247,15 @@ class HomeScreenTest {
                     shelves = shelves, onOpenPage = { opened = it })
             }
         }
-        list.performScrollToNode(hasText("Because you listened to Seed Artist"))
+        // scroll to the card itself, not the shelf title: the title can sit at the bottom edge
+        // with its card still below the fold, and a click there lands on nothing
+        list.performScrollToNode(hasText("Because Song"))
         compose.onNodeWithText("Because Song").performClick()
         assertEquals(Triple(because, 0, "Because you listened to Seed Artist"), played)
-        list.performScrollToNode(hasText("New from your artists"))
+        list.performScrollToNode(hasText("New Single"))
         compose.onNodeWithText("New Single").performClick()
         assertEquals(release, opened)
-        list.performScrollToNode(hasText("Trending in Indonesia"))
+        list.performScrollToNode(hasText("Chart Song"))
         compose.onNodeWithText("Chart Song").performClick()
         assertEquals(Triple(trending, 0, "Trending in Indonesia"), played)
     }

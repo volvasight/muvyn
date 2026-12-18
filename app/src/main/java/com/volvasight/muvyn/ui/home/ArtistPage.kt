@@ -47,6 +47,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -69,6 +71,7 @@ import com.volvasight.muvyn.ui.Icons
 import com.volvasight.muvyn.ui.components.Cover
 import com.volvasight.muvyn.ui.components.CoverArt
 import com.volvasight.muvyn.ui.components.ErrorRow
+import com.volvasight.muvyn.ui.components.LoadingShapes
 import com.volvasight.muvyn.ui.components.LocalImageClient
 import com.volvasight.muvyn.ui.components.LocalNowPlaying
 import com.volvasight.muvyn.ui.components.PlayingBars
@@ -231,11 +234,28 @@ internal fun ArtistPage(
             }
             when {
                 p == null && !failed -> item {
-                    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(26.dp)).background(Glass))
-                        repeat(2) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                repeat(2) { Box(Modifier.weight(1f).aspectRatio(.82f).clip(RoundedCornerShape(20.dp)).background(Glass)) }
+                    // laid out like what is coming — the latest-release card, the real heading unseen, then
+                    // the song grid — so the first song lands where its shape was and nothing jumps
+                    LoadingShapes(Modifier.padding(horizontal = 20.dp)) {
+                        Box(Modifier.fillMaxWidth().height(108.dp).clip(RoundedCornerShape(26.dp)).background(Glass))
+                        Box(Modifier.padding(top = 30.dp, bottom = 10.dp)) {
+                            Text(
+                                "Top songs", Modifier.clearAndSetSemantics {}, Color.Transparent,
+                                fontFamily = Bodoni, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, letterSpacing = (-.26).sp,
+                            )
+                        }
+                        repeat(2) { row ->
+                            Row(
+                                Modifier.padding(top = if (row == 0) 4.dp else 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                repeat(2) { col ->
+                                    Box(
+                                        Modifier.weight(1f).aspectRatio(.82f)
+                                            .then(if (row == 0 && col == 0) Modifier.testTag("artist_loading_song") else Modifier)
+                                            .clip(RoundedCornerShape(20.dp)).background(Glass),
+                                    )
+                                }
                             }
                         }
                     }
@@ -255,7 +275,10 @@ internal fun ArtistPage(
                         ) {
                             pair.forEachIndexed { col, s ->
                                 val i = row * 2 + col
-                                TopSongCard(s, p.songPlays[s.id], counts[s.id] ?: 0, { onPlay(ordered, i, name) }, { onMore(s) }, Modifier.weight(1f))
+                                TopSongCard(
+                                    s, p.songPlays[s.id], counts[s.id] ?: 0, { onPlay(ordered, i, name) }, { onMore(s) },
+                                    Modifier.weight(1f).then(if (i == 0) Modifier.testTag("artist_first_song") else Modifier),
+                                )
                             }
                             if (pair.size == 1) Box(Modifier.weight(1f))
                         }

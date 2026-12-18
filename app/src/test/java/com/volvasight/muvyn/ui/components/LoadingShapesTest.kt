@@ -104,10 +104,13 @@ class LoadingShapesTest {
     @Test fun onAnArtistPageTheFirstSongLandsWhereTheFirstShapeWas() {
         val vm = page(SearchType.ARTISTS)
         show(vm)
-        val shape = compose.onAllNodesWithTag("loading_row").onFirst().getUnclippedBoundsInRoot()
-        gate.complete(PageContent("Name", "", "Artist", null, listOf(testSong), emptyList()))
+        // the obsidian page's shapes are the latest-release card, the heading and the song grid,
+        // not song rows; the first grid shape is where the first song card must land
+        val shape = compose.onNodeWithTag("artist_loading_song").getUnclippedBoundsInRoot()
+        val latest = PageLink(SearchType.ALBUMS, "https://music.youtube.com/playlist?list=OLAKx", "New Single", "Name", null, year = 2026, releaseKind = "Single")
+        gate.complete(PageContent("Name", "", "Artist", null, listOf(testSong), emptyList(), latestRelease = latest))
         compose.waitForIdle()
-        assertEquals(shape.top.value, compose.onNodeWithText(testSong.title).getUnclippedBoundsInRoot().top.value, 1f)
+        assertEquals(shape.top.value, compose.onNodeWithTag("artist_first_song").getUnclippedBoundsInRoot().top.value, 1f)
     }
 
     @Test fun onYourOwnPlaylistTheFirstSongLandsWhereTheFirstShapeWas() {

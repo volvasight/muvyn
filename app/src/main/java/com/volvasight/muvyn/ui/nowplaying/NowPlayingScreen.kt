@@ -10,7 +10,7 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -68,7 +68,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.changedToUpOrCanceled
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -269,17 +272,6 @@ fun NowPlayingContent(
                     vinyl -> shownUntightened
                     else -> shown
                 }
-                // tapping the artwork itself cycles the layout, like its switch: a tap layer behind
-                // everything, so the header, the switch, the lyric preview, the seek bar and every control
-                // keep their own taps, and only a tap above the title row — on the cover, the record or
-                // the poster hero — lands here. A swipe down still closes: a drag is not a tap.
-                Box(
-                    Modifier.fillMaxSize().pointerInput(art, titleTopDp) {
-                        detectTapGestures { at ->
-                            if (at.y < titleTopDp.dp.toPx()) onArt(art.next())
-                        }
-                    },
-                )
                 if (art == com.volvasight.muvyn.data.NowPlayingArt.Vinyl) {
                     // the record fills the whole screen over the page's one background — the cover colour
                     // blurred and veiled, top to bottom — and under the header and every control, so there
@@ -292,7 +284,7 @@ fun NowPlayingContent(
                 }
                 BigCover(
                     state, onClose, sleep, sleepLeft, onSleep, speedLabel, onSpeed, side, hero,
-                    art,
+                    art, onArt,
                 )
                 // the one layout switch, bottom-left in every layout, anchored to the title row's
                 // shared top rather than the artwork box — the poster's hero runs taller than the
@@ -346,16 +338,48 @@ private fun BigCover(
     state: PlayerUiState, onClose: () -> Unit, sleep: SleepState, sleepLeft: () -> Long?, onSleep: () -> Unit, speedLabel: String?, onSpeed: () -> Unit,
     side: androidx.compose.ui.unit.Dp, shown: androidx.compose.ui.unit.Dp,
     art: com.volvasight.muvyn.data.NowPlayingArt,
+    onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit,
 ) {
     val song = state.current ?: return
-    val density = LocalDensity.current
     var pulled by remember { mutableStateOf(0f) }
     Box(
-        Modifier.fillMaxWidth().height(maxOf(shown, 120.dp)).draggable(
-            rememberDraggableState { pulled += it }, Orientation.Vertical,
-            onDragStarted = { pulled = 0f },
-            onDragStopped = { v -> if (pulled > with(density) { 72.dp.toPx() } || v > 1_800f) onClose() },
-        ),
+        // One gesture detector for the artwork: a tap cycles the layout like its switch, a swipe
+        // down closes as it always has. They cannot be separate detectors — the drag claims the
+        // touch before a tap layer behind (or beside) it ever sees the release, so the tap would
+        // never land. The header and pills inside keep their own taps: they consume the touch
+        // before it reaches this box, and a consumed touch is left alone here.
+        Modifier.fillMaxWidth().height(maxOf(shown, 120.dp)).pointerInput(art) {
+            awaitPointerEventScope {
+                while (true) {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (down.isConsumed) continue
+                    val tracker = VelocityTracker()
+                    tracker.addPosition(down.uptimeMillis, down.position)
+                    var dragging = false
+                    var moved = false
+                    var released = false
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        if (change.changedToUp()) { released = !change.isConsumed; break }
+                        if (change.changedToUpOrCanceled()) break
+                        val dy = change.position.y - change.previousPosition.y
+                        if (!dragging && kotlin.math.abs(change.position.y - down.position.y) > viewConfiguration.touchSlop) {
+                            dragging = true
+                            pulled = change.position.y - down.position.y
+                        } else if (dragging) {
+                            pulled += dy
+                        }
+                        if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                        if (dragging) change.consume()
+                    }
+                    when {
+                        dragging -> if (pulled > 72.dp.toPx() || tracker.calculateVelocity().y > 1_800f) onClose()
+                        released && !moved -> onArt(art.next())
+                    }
+                }
+            }
+        },
     ) {
         if (art == com.volvasight.muvyn.data.NowPlayingArt.Vinyl) {
             // nothing here: the record is already drawn full-screen behind this area (see above), over the

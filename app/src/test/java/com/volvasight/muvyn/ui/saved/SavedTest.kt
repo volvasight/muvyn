@@ -152,11 +152,13 @@ class SavedTest {
     @Test fun savedListShowsTheSongTheMomentSaveIsPressed() = runBlocking<Unit> {
         val server = okhttp3.mockwebserver.MockWebServer().also { it.start() }
         val source = FakeMusicSource().apply { streamUrl = server.url("/a").toString() }
-        server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(okio.Buffer().write(ByteArray(300_000))).throttleBody(50_000, 100, java.util.concurrent.TimeUnit.MILLISECONDS))
+        // the body is held back a full two seconds, so the download is certainly still running
+        // when the list is checked — a throttled body races the check on a slow machine
+        server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(okio.Buffer().write(ByteArray(300_000))).setBodyDelay(2, java.util.concurrent.TimeUnit.SECONDS))
         val downloads = DownloadRepository(dir, OkHttpClient(), StreamResolver(source), db.songs())
         val vm = SavedViewModel(db.songs(), downloads, NoopPlayer(), com.volvasight.muvyn.data.LocalMusic(androidx.test.core.app.ApplicationProvider.getApplicationContext()), db.history())
         vm.save(testSong)
-        // the file is still downloading (about 600 ms), but the list already shows it
+        // the file is still downloading, but the list already shows it
         assertEquals(listOf("abc"), vm.saved.await { it.isNotEmpty() }.map { it.id })
         assertEquals(true, downloads.state("abc").value is com.volvasight.muvyn.data.DownloadState.Downloading)
         // let the download finish and write to the database before tearDown closes it: the
