@@ -369,7 +369,7 @@ private fun LatestCard(a: PageLink, isLatest: Boolean, actions: PageActions) {
         Cover(
             a.url, a.thumbnailUrl, null, 80.dp,
             Modifier.align(Alignment.CenterStart).offset(x = 8.dp)
-                .graphicsLayer { rotationZ = -4f; shadowElevation = 10f; shape = RoundedCornerShape(6.dp); clip = false },
+                .graphicsLayer { rotationZ = -4f; shadowElevation = 10f },
             radius = 6.dp,
         )
         Column(Modifier.align(Alignment.CenterStart).padding(start = 132.dp, end = 52.dp)) {
