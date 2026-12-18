@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -236,15 +235,16 @@ internal fun ArtistPage(
             }
             when {
                 p == null && !failed -> item {
-                    // laid out like what is coming — the latest-release card, the real heading unseen, then
-                    // the song grid — so the first song lands where its shape was and nothing jumps
-                    LoadingShapes(Modifier.padding(horizontal = 20.dp)) {
-                        Box(Modifier.fillMaxWidth().height(108.dp).clip(RoundedCornerShape(26.dp)).background(Glass))
+                    // laid out exactly like what is coming — the latest-release card, the real heading unseen,
+                    // then the song grid, each with the same padding and width it will have — so the first
+                    // song lands where its shape was and nothing jumps
+                    LoadingShapes {
+                        Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(108.dp).clip(RoundedCornerShape(26.dp)).background(Glass))
                         // the real heading, unseen, so its height is the heading's height by construction
-                        Box(Modifier.clearAndSetSemantics {}.graphicsLayer { alpha = 0f }.offset(x = (-20).dp)) { Heading("Top songs") }
+                        Box(Modifier.clearAndSetSemantics {}.graphicsLayer { alpha = 0f }) { Heading("Top songs") }
                         repeat(2) { row ->
                             Row(
-                                Modifier.padding(top = if (row == 0) 4.dp else 12.dp),
+                                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (row == 0) 4.dp else 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 repeat(2) { col ->
@@ -358,7 +358,8 @@ private fun Heading(text: String) {
 private fun LatestCard(a: PageLink, isLatest: Boolean, actions: PageActions) {
     val shape = RoundedCornerShape(26.dp)
     Row(
-        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(shape).background(Glass).border(1.dp, GlassBorder, shape)
+        // the height its loading shape has, whatever the words do, so the grid below never jumps
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(108.dp).clip(shape).background(Glass).border(1.dp, GlassBorder, shape)
             .clickable(onClickLabel = "Open album") { actions.open(a) }.padding(14.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
