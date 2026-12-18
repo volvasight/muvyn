@@ -462,7 +462,7 @@ fun VinylArt(
         val density = LocalDensity.current
         val edge = with(density) { (geoDp.radius * 2).dp.roundToPx() }.coerceIn(1, 1024)
         val disc by produceState(discTextures.get(edge), edge) {
-            value = discTextures.get(edge) ?: withContext(Dispatchers.Default) { discTexture(edge) }
+            value = discTextures.get(edge) ?: withContext(Dispatchers.Default) { runCatching { discTexture(edge) }.getOrNull() }
         }
         Canvas(Modifier.fillMaxSize()) {
             val g = vinylGeometry(size.width, size.height)

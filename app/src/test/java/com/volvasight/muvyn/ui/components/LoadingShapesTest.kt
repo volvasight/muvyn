@@ -110,7 +110,9 @@ class LoadingShapesTest {
         val latest = PageLink(SearchType.ALBUMS, "https://music.youtube.com/playlist?list=OLAKx", "New Single", "Name", null, year = 2026, releaseKind = "Single")
         gate.complete(PageContent("Name", "", "Artist", null, listOf(testSong), emptyList(), latestRelease = latest))
         compose.waitForIdle()
-        assertEquals(shape.top.value, compose.onNodeWithTag("artist_first_song").getUnclippedBoundsInRoot().top.value, 1f)
+        val songTop = compose.onNodeWithTag("artist_first_song").getUnclippedBoundsInRoot().top.value
+        System.err.println("artist shapes: shapeTop=${shape.top.value} songTop=$songTop delta=${songTop - shape.top.value}")
+        assertEquals(shape.top.value, songTop, 1f)
     }
 
     @Test fun onYourOwnPlaylistTheFirstSongLandsWhereTheFirstShapeWas() {
