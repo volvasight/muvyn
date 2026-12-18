@@ -42,6 +42,9 @@ class LoadingShapesTest {
     private val gate = CompletableDeferred<PageContent>()
     private fun page(type: SearchType = SearchType.PLAYLISTS) = PageViewModel(object : MusicSource by FakeMusicSource() {
         override suspend fun page(link: PageLink) = gate.await()
+        // delegation forwards artistPage to the fake, whose page() is the interface's erroring
+        // default — without this an artist page fails at once and never shows its shapes
+        override suspend fun artistPage(link: PageLink) = gate.await()
     }, PageLink(type, "u", "Name", "", null))
 
     private fun show(vm: PageViewModel) = compose.setContent {
@@ -101,6 +104,9 @@ class LoadingShapesTest {
     }
 
 
+    // a phone's size, like the other layout tests: on the small default screen the latest
+    // card's label wraps and the card outgrows its 108 dp shape for a reason no phone has
+    @Config(qualifiers = "w411dp-h891dp")
     @Test fun onAnArtistPageTheFirstSongLandsWhereTheFirstShapeWas() {
         val vm = page(SearchType.ARTISTS)
         show(vm)
@@ -112,7 +118,7 @@ class LoadingShapesTest {
         compose.waitForIdle()
         val songTop = compose.onNodeWithTag("artist_first_song").getUnclippedBoundsInRoot().top.value
         System.err.println("artist shapes: shapeTop=${shape.top.value} songTop=$songTop delta=${songTop - shape.top.value}")
-        assertEquals(shape.top.value, songTop, 1f)
+        assertEquals("shapeTop=${shape.top.value} songTop=$songTop", shape.top.value, songTop, 1f)
     }
 
     @Test fun onYourOwnPlaylistTheFirstSongLandsWhereTheFirstShapeWas() {

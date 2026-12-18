@@ -60,7 +60,9 @@ class PosterLayoutTest {
         compose.setContent {
             MusicTheme {
                 NowPlayingContent(
-                    playing, SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                    // paused: a playing vinyl spins on every frame and the test never idles,
+                    // so the second tap would wait for an idle that cannot come
+                    playing.copy(isPlaying = false), SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
                     mode = mode, onMode = { mode = it },
                     art = artState.value, onArt = { artState.value = it },
                 )
