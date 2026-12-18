@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
@@ -237,18 +238,24 @@ internal fun ArtistPage(
                 }
             }
             when {
-                p == null && !failed -> item {
-                    // laid out exactly like what is coming — the latest-release card, the real heading unseen,
-                    // then the song list, each with the same padding and width it will have — so the first
-                    // song lands where its shape was and nothing jumps
-                    LoadingShapes {
-                        Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(108.dp).clip(RoundedCornerShape(26.dp)).background(Glass))
-                        // the real heading, unseen, so its height is the heading's height by construction
-                        Box(Modifier.clearAndSetSemantics {}.graphicsLayer { alpha = 0f }) { Heading("Top songs") }
-                        // the same rows the songs land in: 60 dp thumbnail, title and plays bars, the menu's space
-                        repeat(5) { row ->
+                p == null && !failed -> {
+                    // the same items, in the same order, that the loaded page will have — the latest-release
+                    // card's shape, the real heading unseen, then the song rows — each its own lazy item
+                    // with the same padding, width and locked height, so the first song lands where its
+                    // shape was and nothing jumps
+                    item {
+                        LoadingShapes {
+                            Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().requiredHeight(108.dp).clip(RoundedCornerShape(26.dp)).background(Glass))
+                        }
+                    }
+                    // the real heading, unseen, so its height is the heading's height by construction
+                    item { Box(Modifier.clearAndSetSemantics {}.graphicsLayer { alpha = 0f }) { Heading("Top songs") } }
+                    // the same rows the songs land in: 60 dp thumbnail, title and plays bars, the menu's space
+                    items(5) { row ->
+                        LoadingShapes {
                             Row(
                                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (row == 0) 4.dp else 10.dp)
+                                    .requiredHeight(60.dp)
                                     .then(if (row == 0) Modifier.testTag("artist_loading_song") else Modifier),
                                 Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
                             ) {
@@ -274,6 +281,7 @@ internal fun ArtistPage(
                         TopSongRow(
                             s, p.songPlays[s.id], counts[s.id] ?: 0, { onPlay(ordered, i, name) }, { onMore(s) },
                             Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (i == 0) 4.dp else 10.dp)
+                                .requiredHeight(60.dp)
                                 .then(if (i == 0) Modifier.testTag("artist_first_song") else Modifier),
                         )
                     }
@@ -360,7 +368,7 @@ private fun Heading(text: String) {
 private fun LatestCard(a: PageLink, isLatest: Boolean, actions: PageActions) {
     val shape = RoundedCornerShape(26.dp)
     Box(
-        Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(108.dp).clip(shape)
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth().requiredHeight(108.dp).clip(shape)
             .background(Color(0xFF18181E)).border(1.dp, GlassBorder, shape)
             .clickable(onClickLabel = "Open album") { actions.open(a) },
     ) {
