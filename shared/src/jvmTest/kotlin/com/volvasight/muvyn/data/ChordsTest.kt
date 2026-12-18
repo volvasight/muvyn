@@ -488,6 +488,35 @@ class ChordsTest {
         assertEquals("Chop Suey System of a Down", chordSearchQuery("Chop Suey!", "System of a Down"))
         assertEquals("BYOB System of a Down", chordSearchQuery("B.Y.O.B.", "System of a Down"))
         assertEquals("Don't Stop Believin' Journey", chordSearchQuery("Don't Stop Believin'", "Journey"))
+        // a part subtitle is how the recording is named, not how the sheet is filed: Ultimate Guitar
+        // finds nothing for "… Pt 2 Heretic …" and the Part 2 sheet at once for "… Part 2 …"
+        assertEquals(
+            "In the Presence of Enemies Part 2 Dream Theater",
+            chordSearchQuery("In the Presence of Enemies, Pt. 2: Heretic", "Dream Theater"),
+        )
+        assertEquals(
+            "In the Presence of Enemies Part 2 Dream Theater",
+            chordSearchQuery("In the Presence of Enemies, Pt. 1: Prelude / Pt. 2: Heretic", "Dream Theater"),
+        )
+        assertEquals(
+            "In the Presence of Enemies Part 2 Dream Theater",
+            chordSearchQuery("In the Presence of Enemies, Part II", "Dream Theater"),
+        )
+    }
+
+    @Test fun aPartSheetServesItsPartAndACombinedRecording() {
+        val part2 = ugLink("dream-theater", "in-the-presence-of-enemies-part-2-chords-3943256")
+        // the recording Kyra played: Pt. 2 with its subtitle, sheet filed as Part 2
+        assertEquals(1, ugCandidates(part2, "In the Presence of Enemies, Pt. 2: Heretic", "Dream Theater").size)
+        // a combined Pt. 1 + Pt. 2 recording takes the Part 2 sheet; its lyrics are in there
+        assertEquals(
+            1,
+            ugCandidates(part2, "In the Presence of Enemies, Pt. 1: Prelude / Pt. 2: Heretic", "Dream Theater").size,
+        )
+        // but Part 1 alone is another song, a plain title takes no part sheet, and the artist must match
+        assertTrue(ugCandidates(part2, "In the Presence of Enemies, Pt. 1: Prelude", "Dream Theater").isEmpty())
+        assertTrue(ugCandidates(part2, "In the Presence of Enemies", "Dream Theater").isEmpty())
+        assertTrue(ugCandidates(part2, "In the Presence of Enemies, Pt. 2: Heretic", "Metallica").isEmpty())
     }
 
     @Test fun guitarTunaCandidatesAndPageGiveTheSheet() {

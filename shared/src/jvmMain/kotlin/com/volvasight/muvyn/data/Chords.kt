@@ -595,12 +595,38 @@ private fun sameWord(a: String, b: String) =
  * Whether a slug's title words are this title: most of the title's words are in the slug, and most of the slug's
  * words are the title's — so "Satru" takes neither "satru-2" nor "cinta-terlarang" for "Cinta".
  */
+private val ROMAN_PARTS = mapOf("i" to "1", "ii" to "2", "iii" to "3", "iv" to "4", "v" to "5", "vi" to "6")
+
+/** Title words with part markers spelled one way: "Pt. II" and "Part 2" are the same words. */
+private fun partWords(words: List<String>): List<String> = words.mapIndexed { i, w ->
+    when {
+        w == "pt" -> "part"
+        i > 0 && (words[i - 1] == "pt" || words[i - 1] == "part") -> ROMAN_PARTS[w] ?: w
+        else -> w
+    }
+}
+
+/** The numbers that follow a part marker, and every other number, kept apart. */
+private fun partNumbers(words: List<String>): Pair<List<String>, List<String>> {
+    val parts = mutableListOf<String>(); val other = mutableListOf<String>()
+    words.forEachIndexed { i, w ->
+        if (w.all { it.isDigit() }) (if (i > 0 && words[i - 1] == "part") parts else other) += w
+    }
+    return parts to other
+}
+
 private fun titleMatches(slugWords: List<String>, title: String): Boolean {
-    val wanted = nameWords(title)
-    val slug = slugWords.filter { it !in STOP_WORDS }.ifEmpty { slugWords }
+    val wanted = partWords(nameWords(title))
+    val slug = partWords(slugWords.filter { it !in STOP_WORDS }.ifEmpty { slugWords })
     if (wanted.isEmpty() || slug.isEmpty()) return false
-    // numbers name the song ("Satru 2" is not "Satru"), so they must agree exactly
-    if (wanted.filter { w -> w.all { it.isDigit() } } != slug.filter { w -> w.all { it.isDigit() } }) return false
+    // numbers name the song ("Satru 2" is not "Satru"), so they must agree exactly — except a part
+    // number: a combined "Pt. 1 … / Pt. 2 …" recording takes the Part 2 sheet (its lyrics are in
+    // there), while a lone Part 1 never takes Part 2, and a plain title never takes a part sheet
+    val (wantedParts, wantedOther) = partNumbers(wanted)
+    val (slugParts, slugOther) = partNumbers(slug)
+    if (wantedOther != slugOther) return false
+    if (slugParts.isEmpty() != wantedParts.isEmpty()) return false
+    if (!wantedParts.containsAll(slugParts)) return false
     if (wanted.joinToString("") == slug.joinToString("")) return true
     val wantedHit = wanted.count { w -> slug.any { sameWord(w, it) } }
     val slugHit = slug.count { s -> wanted.any { sameWord(s, it) } }
@@ -1347,10 +1373,29 @@ internal fun parseChordsIdPage(html: String, url: String): ChordSheet? {
  * sheets instead, while the same words without the marks find the sheet at once. Dots between letters
  * close up ("B.Y.O.B." is searched as "BYOB", the slug the sheet lives under); apostrophes stay.
  */
-internal fun chordSearchQuery(title: String, artist: String): String =
-    "$title $artist".replace(Regex("""(?<=\p{L})\.(?=\p{L})"""), "")
+internal fun chordSearchQuery(title: String, artist: String): String {
+    // a part subtitle ("Pt. 2: Heretic") is how recordings are named, not how sheets are filed:
+    // Ultimate Guitar finds nothing for "… Pt 2 Heretic …" and the sheet at once for "… Part 2 …"
+    val marks = Regex("""(?i)\b(?:pt|part)\.?\s*([0-9]+|[ivx]+)\b""").findAll(title).toList()
+    val main = when {
+        // a combined recording ("… Pt. 1: Prelude / Pt. 2: Heretic") is searched by its last part,
+        // the one with the singing; the core title before the first marker stays
+        marks.size > 1 -> title.substring(0, marks.first().range.first) + "Part " + marks.last().groupValues[1]
+        marks.size == 1 && title.contains(':') -> title.substringBefore(':')
+        else -> title
+    }
+    val words = "$main $artist".replace(Regex("""(?<=\p{L})\.(?=\p{L})"""), "")
         .replace(Regex("""[^\p{L}\p{N}']+"""), " ")
-        .replace(Regex("""\s+"""), " ").trim()
+        .replace(Regex("""\s+"""), " ").trim().split(' ')
+    return words.mapIndexed { i, w ->
+        when {
+            w.equals("pt", true) -> "Part"
+            i > 0 && (words[i - 1].equals("pt", true) || words[i - 1].equals("part", true)) ->
+                ROMAN_PARTS[w.lowercase()] ?: w
+            else -> w
+        }
+    }.joinToString(" ")
+}
 
 /**
  * The GuitarTuna sheet pages its search API names for this song: a result counts only when its title and
