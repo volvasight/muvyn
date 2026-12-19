@@ -71,13 +71,13 @@ internal fun LyricsStyleButton(style: LyricsStyle, onStyle: (LyricsStyle) -> Uni
         Row(
             Modifier.clip(CircleShape).background(Dim).clickable(role = Role.Button, onClickLabel = "Change lyrics style") { open = true }
                 .semantics { contentDescription = "Lyrics style: ${style.label}" }
-                .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
         ) {
             // just the style's name: with translate/share/more beside it, a longer pill
             // squeezes the small cover row's title to nothing on the lyrics page
             Text(style.label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
-            Icon(Icons.Down, null, Modifier.size(16.dp), tint = Faint)
+            Icon(Icons.Down, null, Modifier.size(14.dp), tint = Faint)
         }
         DropdownMenu(open, { open = false }) {
             LyricsStyle.entries.forEach { s ->

@@ -534,8 +534,8 @@ private fun Modifier.fadeEdges() = graphicsLayer { compositingStrategy = android
  * theirs stays plain faint text.
  */
 @Composable
-private fun ArtistText(song: com.volvasight.muvyn.data.source.Song, style: androidx.compose.ui.text.TextStyle, onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit) {
-    val openable = !song.isLocal && !song.isRadio && song.artist.isNotBlank()
+private fun ArtistText(song: com.volvasight.muvyn.data.source.Song, style: androidx.compose.ui.text.TextStyle, onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit, tappable: Boolean = true) {
+    val openable = tappable && !song.isLocal && !song.isRadio && song.artist.isNotBlank()
     Text(
         song.artist,
         if (openable) Modifier.clickable(role = Role.Button, onClickLabel = "Open artist page") { onOpenArtist(song) }
@@ -775,15 +775,20 @@ private fun ModeView(
                 Alignment.Center,
             ) { Box(Modifier.size(36.dp, 4.dp).clip(CircleShape).background(LocalContentColor.current.copy(alpha = .5f))) }
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                // the back row shares the header with the style pill, translate, share and more, so
+                // its cover and padding stay small: at 64 dp with 12 dp padding the title column was
+                // squeezed to ~50 dp on a 411 dp phone, the title ellipsised away and the row's own
+                // centre landed on the cover's edge instead of the title. The artist is plain text
+                // here too — a second clickable nested in the back row steals its taps.
                 Row(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Back to the cover") { onMode(NowPlayingMode.Cover) }.padding(12.dp),
-                    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Back to the cover") { onMode(NowPlayingMode.Cover) }.padding(8.dp),
+                    Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
                 ) {
-                    Cover(song.id, song.thumbnailUrl, song.localThumbPath, 64.dp, radius = 8.dp)
+                    Cover(song.id, song.thumbnailUrl, song.localThumbPath, 56.dp, radius = 8.dp)
                     Column(Modifier.weight(1f)) {
                         val mid = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 23.sp)
                         Text(song.title, style = mid.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        ArtistText(song, mid.copy(fontWeight = FontWeight.Normal), onOpenArtist)
+                        ArtistText(song, mid.copy(fontWeight = FontWeight.Normal), onOpenArtist, tappable = false)
                     }
                 }
                 if (mode == NowPlayingMode.Lyrics) LyricsStyleButton(lyricsStyle, onLyricsStyle)
