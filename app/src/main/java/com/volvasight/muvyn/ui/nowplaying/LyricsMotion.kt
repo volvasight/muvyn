@@ -146,9 +146,23 @@ internal fun sungWords(lines: List<LyricLine>, atMs: Long): SungWords? {
     // which has to place the sweep on the line's text. Gating here too dropped such lines to
     // whole-line light in the Poster and the styles — Railway read as per-line, not per-word.
     if (line.words.isNotEmpty()) {
-        val words = line.words.mapNotNull { w ->
-            w.text.trim().takeIf { it.isNotEmpty() }?.let { it to sweepFraction(atMs, w) }
+        // Syllables join back into whole words first: Apple/KuGou time "si" + "lence?" as two
+        // spans with no space between, and lighting those as separate words (joined with a
+        // space the singer never sang) read as per-line mush in Railway, not word by word.
+        // A whole word lights over its first syllable's start to its last one's end.
+        val words = ArrayList<Pair<String, Float>>()
+        var text = StringBuilder(); var start = 0L; var end = 0L
+        fun flush() {
+            val t = text.toString().trim()
+            if (t.isNotEmpty()) words += t to sweepFraction(atMs, LyricWord(start, end, t))
+            text = StringBuilder(); end = 0L
         }
+        for (w in line.words) {
+            if (text.isEmpty()) { start = w.startMs }
+            text.append(w.text); end = maxOf(end, w.endMs)
+            if (w.text.endsWith(' ') || w.text.endsWith('\n')) flush()
+        }
+        flush()
         if (words.isNotEmpty()) return SungWords(i, words)
     }
     val lit = lineLight(atMs, line)

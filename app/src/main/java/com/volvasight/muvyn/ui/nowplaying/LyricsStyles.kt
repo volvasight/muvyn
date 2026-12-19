@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -118,16 +119,30 @@ private data class StyledNow(
  * (never words spread by invention). [compact] is the Poster's smaller room; the full page shows
  * more lines around the sung one and tapping a line seeks to it ([onTapLine]).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StyledLyrics(
     style: LyricsStyle, lyrics: Lyrics, sung: () -> Long, playing: Boolean, speed: Float,
     translate: Boolean, compact: Boolean, modifier: Modifier = Modifier,
     onTapLine: ((LyricLine) -> Unit)? = null,
 ) {
+    // a short room (the phone turned sideways) shows fewer, smaller lines around the sung
+    // one, centred, instead of the portrait stack running off the top and bottom
+    BoxWithConstraints(modifier) {
+        StyledBody(style, lyrics, sung, playing, speed, translate, compact, short = maxWidth > maxHeight || (!compact && maxHeight < 520.dp),
+            modifier = Modifier.fillMaxSize(), onTapLine = onTapLine)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StyledBody(
+    style: LyricsStyle, lyrics: Lyrics, sung: () -> Long, playing: Boolean, speed: Float,
+    translate: Boolean, compact: Boolean, short: Boolean, modifier: Modifier = Modifier,
+    onTapLine: ((LyricLine) -> Unit)? = null,
+) {
     val timed = (lyrics as? Lyrics.Timed)?.lines
     val smooth = smoothPosition(sung, playing && timed != null, speed)
-    val around = if (compact) 1 else 2
+    val around = if (compact || short) 1 else 2
     val now by remember(timed, smooth, around) {
         derivedStateOf {
             val lines = timed ?: return@derivedStateOf null
@@ -136,7 +151,7 @@ internal fun StyledLyrics(
             StyledNow(
                 sungNow.index, sungNow.words,
                 lines.subList(maxOf(0, sungNow.index - around), sungNow.index).map { it.text.trim() }.filter { it.isNotEmpty() },
-                lines.drop(sungNow.index + 1).map { it.text.trim() }.filter { it.isNotEmpty() }.take(if (compact) 3 else 4),
+                lines.drop(sungNow.index + 1).map { it.text.trim() }.filter { it.isNotEmpty() }.take(if (short) 2 else if (compact) 3 else 4),
             )
         }
     }
@@ -149,7 +164,8 @@ internal fun StyledLyrics(
     val ink = LocalContentColor.current
     val accent = MaterialTheme.colorScheme.primary
     val big = MaterialTheme.typography.headlineMedium.copy(
-        fontSize = if (compact) 36.sp else 40.sp, lineHeight = if (compact) 44.sp else 48.sp,
+        fontSize = if (short) 32.sp else if (compact) 36.sp else 40.sp,
+        lineHeight = if (short) 40.sp else if (compact) 44.sp else 48.sp,
         fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp,
     )
     fun tap(index: Int): Modifier =
@@ -194,7 +210,7 @@ internal fun StyledLyrics(
                 drawCircle(accent, 6.dp.toPx(), Offset(x, y))
                 drawCircle(Color.White, 2.5.dp.toPx(), Offset(x, y))
             }
-            Column(Modifier.weight(1f).fillMaxHeight().padding(start = 6.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight().padding(start = 6.dp), verticalArrangement = if (short) Arrangement.Center else Arrangement.Top) {
                 current.before.forEachIndexed { n, text ->
                     Text(text, tap(current.index - current.before.size + n), style = big, color = ink.copy(alpha = .35f),
                         maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -204,16 +220,17 @@ internal fun StyledLyrics(
                     androidx.compose.ui.text.buildAnnotatedString {
                         current.words.forEachIndexed { i, (word, light) ->
                             if (i > 0) append(" ")
-                            // per word, plainly: sung words full ink, the word being sung in
-                            // the accent on a soft accent wash, words to come dim — a bare
-                            // alpha ramp read as the whole line lighting at once
+                            // per word, unmistakably: the word being sung boxed in the full
+                            // accent (Impact's box, on the rail), sung words full ink, words
+                            // to come barely there — the old soft wash over a .32-alpha ramp
+                            // still read as the whole line lighting at once on Kyra's phone
                             withStyle(
                                 if (i == active) androidx.compose.ui.text.SpanStyle(
-                                    color = accent, background = accent.copy(alpha = .22f),
+                                    color = MaterialTheme.colorScheme.onPrimary, background = accent,
                                 ) else androidx.compose.ui.text.SpanStyle(
-                                    color = lerp(ink.copy(alpha = .32f), ink, light),
+                                    color = lerp(ink.copy(alpha = .18f), ink, light),
                                 )
-                            ) { append(word) }
+                            ) { append(if (i == active) " $word " else word) }
                         }
                     },
                     tap(current.index), style = big, maxLines = 5, overflow = TextOverflow.Ellipsis,
@@ -262,56 +279,66 @@ internal fun StyledLyrics(
             }
             // the translation sits well below the words, as Kyra asked
             if (translation != null) Text(
-                translation, Modifier.padding(top = 40.dp),
+                translation, Modifier.padding(top = if (short) 16.dp else 40.dp),
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp, fontStyle = FontStyle.Italic),
                 color = accent, maxLines = 3, overflow = TextOverflow.Ellipsis,
             )
-            current.after.take(2).forEachIndexed { n, text ->
+            current.after.take(if (short) 1 else 2).forEachIndexed { n, text ->
                 Text(text.uppercase(), tap(current.index + 1 + n).padding(top = 16.dp), style = impactStyle(22.sp),
                     color = ink.copy(alpha = listOf(.38f, .22f)[n]), maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
-        else -> Column(modifier.fillMaxSize()) {
-            // Night Glass: the sung line large and glowing over the cover's colours, the lines
-            // around it blurred and dimming the further off they are. Kept a step smaller than
-            // the other styles so the lines before and after stay on screen with it.
+        else -> Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+            // Night Glass, to Kyra's sketch: the glass panel sits in the middle of the page
+            // with the sung line sharp inside it, and the lines above and below are blurred
+            // hard and dimmed almost away — one line in focus, not every line on show.
             val aroundStyle = big.copy(
-                fontSize = if (compact) 30.sp else 34.sp,
-                lineHeight = if (compact) 38.sp else 42.sp,
+                fontSize = if (compact || short) 28.sp else 32.sp,
+                lineHeight = if (compact || short) 36.sp else 40.sp,
             )
-            current.before.forEachIndexed { n, text ->
-                Text(text, tap(current.index - current.before.size + n).nightBlur(current.before.size - n),
-                    style = aroundStyle, color = ink.copy(alpha = .4f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(14.dp))
+            current.before.takeLast(2).forEachIndexed { n, text ->
+                val steps = current.before.takeLast(2).size - n
+                Text(text, tap(current.index - steps).padding(start = 26.dp).nightBlur(steps),
+                    style = aroundStyle, color = ink.copy(alpha = if (steps == 1) .22f else .12f),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(16.dp))
             }
             Row(
-                tap(current.index).fillMaxWidth().height(IntrinsicSize.Min).drawBehind {
-                    drawRect(Brush.radialGradient(listOf(accent.copy(alpha = .22f), Color.Transparent),
-                        Offset(size.width * .3f, size.height / 2), size.maxDimension * .7f))
-                }.padding(start = 14.dp),
+                tap(current.index).fillMaxWidth().height(IntrinsicSize.Min)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(ink.copy(alpha = .07f))
+                    .drawBehind {
+                        drawRect(Brush.radialGradient(listOf(accent.copy(alpha = .26f), Color.Transparent),
+                            Offset(size.width * .3f, size.height / 2), size.maxDimension * .7f))
+                    }
+                    .padding(horizontal = 16.dp, vertical = 18.dp),
             ) {
-                // intrinsic row height: the accent bar follows the sung line instead of
-                // stretching this panel over the lines that follow it
+                // intrinsic row height: the accent bar follows the sung line inside the glass
                 Box(Modifier.width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(accent))
-                Text(
-                    androidx.compose.ui.text.buildAnnotatedString {
-                        current.words.forEachIndexed { i, (word, light) ->
-                            if (i > 0) append(" ")
-                            withStyle(androidx.compose.ui.text.SpanStyle(color = lerp(ink.copy(alpha = .45f), ink, light))) { append(word) }
-                        }
-                    },
-                    Modifier.weight(1f).padding(start = 12.dp), style = big.copy(fontSize = if (compact) 36.sp else 38.sp, lineHeight = if (compact) 44.sp else 46.sp),
-                    maxLines = 5, overflow = TextOverflow.Ellipsis,
-                )
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            current.words.forEachIndexed { i, (word, light) ->
+                                if (i > 0) append(" ")
+                                withStyle(androidx.compose.ui.text.SpanStyle(color = lerp(ink.copy(alpha = .45f), ink, light))) { append(word) }
+                            }
+                        },
+                        style = big.copy(
+                            fontSize = if (short) 34.sp else if (compact) 36.sp else 38.sp,
+                            lineHeight = if (short) 42.sp else if (compact) 44.sp else 46.sp,
+                        ),
+                        maxLines = 5, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (translation != null) Text(
+                        translation, Modifier.padding(top = 10.dp),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp, fontStyle = FontStyle.Italic),
+                        color = accent, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            if (translation != null) Text(
-                translation, Modifier.padding(top = 12.dp, start = 26.dp),
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp, fontStyle = FontStyle.Italic),
-                color = accent, maxLines = 3, overflow = TextOverflow.Ellipsis,
-            )
-            current.after.forEachIndexed { n, text ->
-                Text(text, tap(current.index + 1 + n).padding(top = 14.dp, start = 26.dp).nightBlur(n + 1),
-                    style = aroundStyle, color = ink.copy(alpha = listOf(.42f, .3f, .2f, .13f)[n]),
+            current.after.take(2).forEachIndexed { n, text ->
+                Text(text, tap(current.index + 1 + n).padding(top = 16.dp, start = 26.dp).nightBlur(n + 1),
+                    style = aroundStyle, color = ink.copy(alpha = listOf(.22f, .12f)[n]),
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -325,6 +352,6 @@ private fun impactStyle(size: androidx.compose.ui.unit.TextUnit) = androidx.comp
 
 /** Night Glass's distance blur: a step more for each line away from the sung one. */
 private fun Modifier.nightBlur(steps: Int): Modifier = graphicsLayer {
-    val px = steps.coerceIn(1, 4) * 2.2f * density
+    val px = steps.coerceIn(1, 4) * 5f * density
     renderEffect = BlurEffect(px, px, TileMode.Decal)
 }

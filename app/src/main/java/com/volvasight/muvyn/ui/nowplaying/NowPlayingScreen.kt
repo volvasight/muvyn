@@ -276,10 +276,16 @@ fun NowPlayingContent(
             else if (m == NowPlayingMode.Cover) BoxWithConstraints(Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
                 var body by remember { mutableStateOf(0.dp) }
+                // sideways, the portrait stack cannot fit: the artwork takes the left of the
+                // screen at full height and the title/controls block its own pane on the right,
+                // centred — the same block, the same button sizes, nothing cut off the bottom
+                val landscape = maxWidth > maxHeight
+                val pane = if (landscape) minOf(460.dp, maxWidth * .52f) else maxWidth
+                val artWidth = maxWidth - pane
                 // the cover fills what the controls leave, at most 40 dp taller than wide (its sides cut); more room goes under the bottom row
                 val room = (maxHeight - body - 16.dp).coerceAtLeast(0.dp)
-                val side = room.coerceIn(maxWidth + 48.dp, maxWidth + 88.dp)
-                val shown = minOf(side, room)
+                val side = if (landscape) maxHeight + 48.dp else room.coerceIn(maxWidth + 48.dp, maxWidth + 88.dp)
+                val shown = if (landscape) maxHeight else minOf(side, room)
                 val poster = art == com.volvasight.muvyn.data.NowPlayingArt.Poster
                 val vinyl = art == com.volvasight.muvyn.data.NowPlayingArt.Vinyl
                 // the block (title down to the tools row) sits at the one place in every layout —
@@ -304,10 +310,13 @@ fun NowPlayingContent(
                 // the poster's hero: 61% of the screen as in Sonora, giving way so the controls
                 // below keep their size and place and never running over the title row
                 val hero = when {
+                    landscape -> maxHeight
                     poster -> posterHeroDp(maxHeight.value, body.value + 16f, titleTopDp).dp
                     vinyl -> shownUntightened
                     else -> shown
                 }
+                // sideways the block has its whole pane, so its gaps keep their full air
+                val gaps = if (landscape) VinylBodyLayout(0f, 0f, titleTopDp) else bodyLayout
                 if (art == com.volvasight.muvyn.data.NowPlayingArt.Vinyl) {
                     // the record fills the whole screen over the page's one background — the cover colour
                     // blurred and veiled, top to bottom — and under the header and every control, so there
@@ -315,27 +324,31 @@ fun NowPlayingContent(
                     VinylArt(
                         song, state.isPlaying, position,
                         state.durationMs.takeIf { it > 0 } ?: (song.durationSec * 1000L),
-                        calm, vinylSpin, Modifier.fillMaxSize(),
+                        calm, vinylSpin, if (landscape) Modifier.width(artWidth).fillMaxHeight() else Modifier.fillMaxSize(),
                     )
                 }
-                BigCover(
-                    state, onClose, sleep, sleepLeft, onSleep, speedLabel, onSpeed, side, hero,
-                    art, onArt,
-                )
+                Box(if (landscape) Modifier.width(artWidth).fillMaxHeight() else Modifier.fillMaxSize()) {
+                    BigCover(
+                        state, onClose, sleep, sleepLeft, onSleep, speedLabel, onSpeed, side, hero,
+                        art, onArt,
+                    )
+                }
                 Column(
-                    Modifier.fillMaxWidth().offset(y = titleTopDp.dp).onSizeChanged { body = with(density) { it.height.toDp() } }
-                        .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 20.dp),
+                    (if (landscape) Modifier.width(pane).align(Alignment.CenterEnd)
+                     else Modifier.fillMaxWidth().offset(y = titleTopDp.dp))
+                        .onSizeChanged { body = with(density) { it.height.toDp() } }
+                        .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = if (landscape) 0.dp else 20.dp),
                 ) {
                     TitleRow(song, save, note, onSave, onMore, onNote, Modifier.padding(horizontal = 12.dp), starred, onStar, onOpenArtist)
                     if (live) {
-                        LiveBar(state.onAir, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(18f, 6f, bodyLayout).dp))
-                        LiveControls(state, onToggle, Modifier.padding(top = vinylGapDp(16f, 4f, bodyLayout).dp))
+                        LiveBar(state.onAir, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(18f, 6f, gaps).dp))
+                        LiveControls(state, onToggle, Modifier.padding(top = vinylGapDp(16f, 4f, gaps).dp))
                     } else {
-                        LyricsPeek(lyrics, sung, { onMode(NowPlayingMode.Lyrics) }, onRetryLyrics, Modifier.padding(start = 12.dp, end = 12.dp, top = vinylGapDp(10f, 2f, bodyLayout).dp), big = poster, translate = lyricsTranslate, onTranslate = onLyricsTranslate)
-                        ProgressBar(state, position, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(8f, 2f, bodyLayout).dp), onSeek, onTrim, onQuality)
-                        Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, position, onSeek, Modifier.padding(top = vinylGapDp(16f, 4f, bodyLayout).dp))
+                        LyricsPeek(lyrics, sung, { onMode(NowPlayingMode.Lyrics) }, onRetryLyrics, Modifier.padding(start = 12.dp, end = 12.dp, top = vinylGapDp(10f, 2f, gaps).dp), big = poster, translate = lyricsTranslate, onTranslate = onLyricsTranslate)
+                        ProgressBar(state, position, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(8f, 2f, gaps).dp), onSeek, onTrim, onQuality)
+                        Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, position, onSeek, Modifier.padding(top = vinylGapDp(16f, 4f, gaps).dp))
                     }
-                    Tools(m, output, onMode, onOutput, Modifier.padding(top = vinylGapDp(16f, 4f, bodyLayout).dp), live)
+                    Tools(m, output, onMode, onOutput, Modifier.padding(top = vinylGapDp(16f, 4f, gaps).dp), live)
                 }
             } else ModeView(
                 m, state, lyrics, onRetryLyrics, position, sung, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onLyricsTranslate, lyricsStyle, onLyricsStyle, onSeek, onTrim, onQuality,
@@ -759,6 +772,8 @@ private fun ModeView(
     var easyChoice by androidx.compose.runtime.saveable.rememberSaveable(song.id) { androidx.compose.runtime.mutableIntStateOf(-1) }
     val easySelected = easyChoice == 1 || (easyChoice == -1 && easy?.easier == true)
     val shownTranspose = transpose + if (easySelected) -(easy?.capo ?: 0) else 0
+    // sideways the header and footer keep only what they need, so the words keep the room
+    val shortPage = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 520
     Column(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         var pulled by remember { mutableStateOf(0f) }
@@ -771,7 +786,7 @@ private fun ModeView(
             ),
         ) {
             Box(
-                Modifier.fillMaxWidth().height(28.dp).clickable(onClickLabel = "Back to the cover") { onMode(NowPlayingMode.Cover) }.semantics { contentDescription = "Back to the cover" },
+                Modifier.fillMaxWidth().height(if (shortPage) 18.dp else 28.dp).clickable(onClickLabel = "Back to the cover") { onMode(NowPlayingMode.Cover) }.semantics { contentDescription = "Back to the cover" },
                 Alignment.Center,
             ) { Box(Modifier.size(36.dp, 4.dp).clip(CircleShape).background(LocalContentColor.current.copy(alpha = .5f))) }
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -809,7 +824,7 @@ private fun ModeView(
                 // riding the Classic page, exactly as locked, so the style waits while they are on
                 else if (ready != null && lyricsStyle != com.volvasight.muvyn.data.LyricsStyle.Classic && !chordsOn) StyledLyrics(
                     lyricsStyle, ready, sung, state.isPlaying, speed, translate, compact = false,
-                    Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp),
+                    Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = if (shortPage) 8.dp else 20.dp),
                 ) { line -> onSeek((line.atMs - (state.trim?.startMs ?: 0L) - shift).coerceAtLeast(0)) }
                 else if (ready != null) LyricsLines(
                     state, position, ready, onSeek, speed = speed, shift = shift, sung = sung, translate = translate,
@@ -850,7 +865,7 @@ private fun ModeView(
         }
         // while the Chord toggle is on the controls stay put, so it is always there to turn back off
         androidx.compose.animation.AnimatedVisibility(!hider.hidden || (mode == NowPlayingMode.Lyrics && chordsOn)) {
-            Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = if (mode == NowPlayingMode.Lyrics) 24.dp else 20.dp)) {
+            Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = if (shortPage) 8.dp else if (mode == NowPlayingMode.Lyrics) 24.dp else 20.dp)) {
                 if (mode == NowPlayingMode.Lyrics) {
                     if (chordsOn) ChordControlsRow(chords, transpose, { transpose = it.coerceIn(-11, 11) }, onChordsToggle, song.title, song.artist, onRetryChords, Modifier.padding(start = 12.dp), easy = easy, easySelected = easySelected, onEasySelected = { easyChoice = if (it) 1 else 0 }, provider = chordProvider, onProvider = onChordProvider)
                     else Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1173,10 +1188,14 @@ private fun PosterView(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val pageWidth = maxWidth
         val hero = posterHeroDp(maxHeight.value, POSTER_BODY_MIN_DP, maxHeight.value).dp
-        Column(Modifier.fillMaxSize()) {
+        // sideways the hero cannot sit over the body (its 420 dp body alone is taller than
+        // the screen, so the hero measured zero): the hero takes the left at full height and
+        // the buttons and words the right, the same body either way
+        val landscape = maxWidth > maxHeight
+        val heroArt: @Composable (androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit = { side, shown ->
             BigCover(
                 state, onClose, sleep, sleepLeft, onSleep, speedLabel, onSpeed,
-                side = pageWidth, shown = hero + POSTER_SEEKBAR_STRIP_DP.dp,
+                side = side, shown = shown,
                 art = com.volvasight.muvyn.data.NowPlayingArt.Poster, onArt = onArt,
                 posterSeek = { PosterSeekbar(state, position, onSeek, onTrim) },
                 corner = {
@@ -1195,8 +1214,10 @@ private fun PosterView(
                     }
                 },
             )
+        }
+        val body: @Composable (Modifier) -> Unit = { bodyModifier ->
             Row(
-                Modifier.fillMaxWidth().weight(1f).windowInsetsPadding(WindowInsets.navigationBars)
+                bodyModifier.windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(start = 4.dp, end = 16.dp, bottom = 16.dp),
             ) {
                 // the buttons down the left, spread over the body's height; every one no
@@ -1282,6 +1303,13 @@ private fun PosterView(
                 }
                 }
             }
+        }
+        if (landscape) Row(Modifier.fillMaxSize()) {
+            Box(Modifier.width(maxWidth * .40f).fillMaxHeight()) { heroArt(maxWidth * .40f, maxHeight) }
+            body(Modifier.weight(1f).fillMaxHeight())
+        } else Column(Modifier.fillMaxSize()) {
+            heroArt(pageWidth, hero + POSTER_SEEKBAR_STRIP_DP.dp)
+            body(Modifier.fillMaxWidth().weight(1f))
         }
         androidx.compose.animation.AnimatedVisibility(
             hint != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),

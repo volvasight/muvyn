@@ -6,6 +6,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -119,6 +122,91 @@ class PosterLayoutTest {
         assertEquals(-1, activeWordIndex(sungWords(lines, 500)!!.words.map { it.second }))
         // a line without word times invents no active word in either style
         assertEquals(-1, activeWordIndex(sungWords(lines, 3_300)!!.words.map { it.second }))
+        // syllable spans (Apple/KuGou: "si" + "lence?" with no space between) join back into
+        // the whole word before lighting, so Railway boxes "silence?", never "si lence?"
+        val syllables = listOf(
+            com.volvasight.muvyn.data.LyricLine(
+                1_000, "hear the silence?",
+                listOf(
+                    com.volvasight.muvyn.data.LyricWord(1_000, 1_400, "hear "),
+                    com.volvasight.muvyn.data.LyricWord(1_400, 1_700, "the "),
+                    com.volvasight.muvyn.data.LyricWord(1_700, 2_100, "si"),
+                    com.volvasight.muvyn.data.LyricWord(2_100, 2_800, "lence?"),
+                ),
+            ),
+        )
+        val joined = sungWords(syllables, 2_450)!!
+        assertEquals(listOf("hear", "the", "silence?"), joined.words.map { it.first })
+        assertEquals(2, activeWordIndex(joined.words.map { it.second }))
+    }
+
+    @Test fun nightGlassPutsTheSungLineInTheMiddle() {
+        // Kyra's sketch: the glass in the middle, lyrics above and below it blurred away
+        val lines = (0..6).map { com.volvasight.muvyn.data.LyricLine(it * 1_000L, "line number $it") }
+        compose.setContent {
+            MusicTheme {
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier.size(411.dp, 891.dp)
+                ) {
+                    StyledLyrics(
+                        com.volvasight.muvyn.data.LyricsStyle.NightGlass,
+                        com.volvasight.muvyn.data.Lyrics.Timed(lines),
+                        sung = { 3_500L }, playing = false, speed = 1f,
+                        translate = false, compact = false,
+                        modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val sung = compose.onNodeWithText("line number 3").fetchSemanticsNode().boundsInRoot
+        System.err.println("night glass sung=$sung root=$root")
+        assertEquals(root.center.y, sung.center.y, root.height * .12f)
+    }
+
+    @Test fun landscapePlayerAndPosterKeepEveryControlOnScreen() {
+        // the phone turned sideways: artwork left, controls right, nothing off the bottom
+        compose.setContent {
+            MusicTheme {
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier.size(891.dp, 411.dp)
+                ) {
+                    NowPlayingContent(
+                        playing.copy(isPlaying = false), SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                        art = NowPlayingArt.Cover,
+                    )
+                }
+            }
+        }
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        for (label in listOf("Play", "Lyrics", "Queue")) {
+            val b = compose.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot
+            System.err.println("landscape $label=$b root=$root")
+            assertTrue("$label bottom ${b.bottom} past ${root.bottom}", b.bottom <= root.bottom + 1f)
+            assertTrue("$label in the right pane", b.center.x > root.center.x)
+        }
+    }
+
+    @Test fun landscapePosterKeepsHeroAndButtons() {
+        compose.setContent {
+            MusicTheme {
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier.size(891.dp, 411.dp)
+                ) {
+                    NowPlayingContent(
+                        playing.copy(isPlaying = false), SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                        art = NowPlayingArt.Poster,
+                    )
+                }
+            }
+        }
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithContentDescription("Title cover art").assertIsDisplayed()
+        for (label in listOf("Play", "Lyrics", "Queue")) {
+            val b = compose.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot
+            System.err.println("landscape poster $label=$b root=$root")
+            assertTrue("$label bottom ${b.bottom} past ${root.bottom}", b.bottom <= root.bottom + 1f)
+        }
     }
 
     @Test fun noLayoutButtonAndTheArtworkItselfCyclesCoverVinylPoster() {
