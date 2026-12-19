@@ -14,8 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -1278,15 +1276,39 @@ private fun PosterSeekbar(state: PlayerUiState, position: () -> Long, onSeek: (L
     Box(Modifier.fillMaxSize()) {
         Canvas(
             Modifier.fillMaxSize()
+                // Only touches near the curved line are the seekbar's. The canvas spans the
+                // whole hero so it can draw the curve, but a tap or swipe anywhere else on
+                // the artwork must reach the hero behind it — tap cycles the layout, swipe
+                // down closes — so those touches are left unconsumed here.
                 .pointerInput(duration) {
-                    detectTapGestures { at -> if (duration > 0) onSeek((posterSeekFraction(at.x, size.width.toFloat()) * duration).toLong()) }
-                }
-                .pointerInput(duration) {
-                    detectDragGestures(
-                        onDragStart = { at -> drag = posterSeekFraction(at.x, size.width.toFloat()) },
-                        onDragEnd = { drag?.let { onSeek((it * duration).toLong()) }; drag = null },
-                        onDragCancel = { drag = null },
-                    ) { change, _ -> change.consume(); drag = posterSeekFraction(change.position.x, size.width.toFloat()) }
+                    awaitPointerEventScope {
+                        while (true) {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            if (down.isConsumed) continue
+                            val heroH = size.height - POSTER_SEEKBAR_STRIP_DP.dp.toPx()
+                            val lineY = posterEdgeY(down.position.x, size.width.toFloat(), heroH) + 10.dp.toPx()
+                            if (kotlin.math.abs(down.position.y - lineY) > 28.dp.toPx()) continue
+                            down.consume()
+                            var last = down.position
+                            var dragging = false
+                            while (true) {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                if (change.changedToUp()) {
+                                    change.consume()
+                                    if (duration > 0) onSeek((posterSeekFraction(last.x, size.width.toFloat()) * duration).toLong())
+                                    break
+                                }
+                                if (!change.pressed) break
+                                if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) dragging = true
+                                if (dragging) {
+                                    change.consume()
+                                    last = change.position
+                                    drag = posterSeekFraction(last.x, size.width.toFloat())
+                                }
+                            }
+                            drag = null
+                        }
+                    }
                 }
                 .semantics {
                     contentDescription = "Song position"

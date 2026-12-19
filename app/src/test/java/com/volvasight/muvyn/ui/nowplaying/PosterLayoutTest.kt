@@ -150,6 +150,27 @@ class PosterLayoutTest {
         assertEquals(NowPlayingArt.Poster, artState.value)
     }
 
+    @Test fun tappingTheCurvedSeekbarSeeksInsteadOfCycling() {
+        // the seekbar canvas spans the hero to draw its curve, but only the band around
+        // the line is its own: a tap there seeks and keeps the poster, while a tap on
+        // the artwork above it still cycles (covered by the cycle test)
+        val artState = androidx.compose.runtime.mutableStateOf(NowPlayingArt.Poster)
+        var sought = -1L
+        compose.setContent {
+            MusicTheme {
+                NowPlayingContent(
+                    playing.copy(isPlaying = false), SaveUi.Unsaved, {}, {}, {}, {},
+                    onSeek = { sought = it },
+                    art = artState.value, onArt = { artState.value = it },
+                )
+            }
+        }
+        // the curve at mid-width sits at about 51% of the screen height on this phone
+        compose.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, height * .51f)) }
+        assertEquals(NowPlayingArt.Poster, artState.value)
+        assertTrue("sought=$sought", sought in 90_000..110_000)
+    }
+
     @Test fun posterButtonsRunDownTheLeftAndTheWordsSitBesideThem() {
         // Kyra's rombak: transport down the left, title and big words right of the column,
         // download and the output small in the hero's corner, no peek row any more
