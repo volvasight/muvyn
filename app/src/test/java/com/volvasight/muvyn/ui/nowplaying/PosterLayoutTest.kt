@@ -164,7 +164,10 @@ class PosterLayoutTest {
         assertEquals(root.center.y, sung.center.y, root.height * .12f)
     }
 
-    @Test fun landscapePlayerAndPosterKeepEveryControlOnScreen() {
+    // the window itself turned sideways: under the class's portrait window the 891 dp box
+    // below is coerced to 411x411, the landscape layout never engages, and the portrait
+    // stack runs off the bottom of the square
+    @Test @Config(qualifiers = "w891dp-h411dp") fun landscapePlayerAndPosterKeepEveryControlOnScreen() {
         // the phone turned sideways: artwork left, controls right, nothing off the bottom
         compose.setContent {
             MusicTheme {
@@ -187,7 +190,10 @@ class PosterLayoutTest {
         }
     }
 
-    @Test fun landscapePosterKeepsHeroAndButtons() {
+    // the window itself turned sideways: under the class's portrait window the 891 dp box
+    // below is coerced to 411x411, the landscape layout never engages, and the portrait
+    // stack runs off the bottom of the square
+    @Test @Config(qualifiers = "w891dp-h411dp") fun landscapePosterKeepsHeroAndButtons() {
         compose.setContent {
             MusicTheme {
                 androidx.compose.foundation.layout.Box(
