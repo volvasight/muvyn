@@ -264,15 +264,17 @@ class ChoosingLosslessTest {
     }
 
     @Test fun aSongPlayedNowStartsFromTheFastestAndHearsOfTheBetterOne() = runBlocking {
+        // the lossless answer lands after the tap's head start, so YouTube starts it and the better copy is offered for the next play
         val slowFlac: suspend (Song) -> ResolvedStream? = { delay(300); flac }
         val better = CompletableDeferred<ResolvedStream>()
-        val src = ChoosingSource(yt, { null }, { true }, mono(slowFlac)).also { it.onBetter = { _, s -> better.complete(s) } }
+        val src = ChoosingSource(yt, { null }, { true }, mono(slowFlac), headStartMs = { 100 }).also { it.onBetter = { _, s -> better.complete(s) } }
         assertEquals("youtube", src.resolve(song).origin)
         assertEquals(flac, withTimeout(2_000) { better.await() })
     }
     @Test fun aSongTappedWhileLookedUpAheadDoesNotWaitForTheBestAnswer() = runBlocking {
+        // the tap shares the lookup already running and waits only its head start, not the whole patient wait
         val slowFlac: suspend (Song) -> ResolvedStream? = { delay(800); flac }
-        val src = ChoosingSource(yt, { null }, { true }, mono(slowFlac))
+        val src = ChoosingSource(yt, { null }, { true }, mono(slowFlac), headStartMs = { 100 })
         val ahead = async { src.resolve(song, false, true, null) }
         delay(100)
         val started = System.currentTimeMillis()
@@ -280,11 +282,16 @@ class ChoosingLosslessTest {
         assertTrue(System.currentTimeMillis() - started < 500)
         assertEquals(flac, ahead.await())
     }
-    @Test fun aSongLookedUpAheadThatSettledForYoutubeStillHearsOfALateLosslessAnswer() = runBlocking {
-        // past the 5 s a lookup ahead waits: it settles for YouTube, and that link is what plays
+    @Test fun aSongLookedUpAheadWaitsPastTheOldFiveSecondsForLossless() = runBlocking {
+        // nobody is waiting on a lookup ahead, so it stays patient well past the old 5 s and the late FLAC is what plays
         val lateFlac: suspend (Song) -> ResolvedStream? = { delay(6_000); flac }
+        assertEquals(flac, ChoosingSource(yt, { null }, { true }, mono(lateFlac)).resolve(song, false, true, null))
+    }
+    @Test fun aSongLookedUpAheadThatSettledForYoutubeStillHearsOfALateLosslessAnswer() = runBlocking {
+        // past the wait a lookup ahead gives the best answer: it settles for YouTube, and that link is what plays
+        val lateFlac: suspend (Song) -> ResolvedStream? = { delay(900); flac }
         val better = CompletableDeferred<ResolvedStream>()
-        val src = ChoosingSource(yt, { null }, { true }, mono(lateFlac)).also { it.onBetter = { _, s -> better.complete(s) } }
+        val src = ChoosingSource(yt, { null }, { true }, mono(lateFlac), patientWaitMs = 400).also { it.onBetter = { _, s -> better.complete(s) } }
         assertEquals("youtube", src.resolve(song, false, true, null).origin)
         assertEquals(flac, withTimeout(3_000) { better.await() })
     }
