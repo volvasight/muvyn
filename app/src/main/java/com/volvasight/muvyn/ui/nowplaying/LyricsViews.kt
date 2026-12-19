@@ -342,7 +342,9 @@ internal fun LyricsLines(
     state: PlayerUiState, position: () -> Long, lyrics: Lyrics, onSeek: (Long) -> Unit, modifier: Modifier = Modifier,
     speed: Float = 1f,
     /** Milliseconds the lyrics run earlier (negative: later). */
-    shift: Int = 0, onReading: (Boolean) -> Unit = {},
+    shift: Int = 0,
+    /** The shared sung clock (position + trim + shift), the same one the Poster reads; derived here only when absent. */
+    sung: (() -> Long)? = null, onReading: (Boolean) -> Unit = {},
     /** Translate each line into the phone's language, italic under it (Settings > Lyrics). */
     translate: Boolean = true,
     /** How lines are translated; a seam for tests, the real one asks Google (see [com.volvasight.muvyn.data.LyricsTranslate]). */
@@ -356,8 +358,8 @@ internal fun LyricsLines(
     val lines = timed?.lines.orEmpty()
     // lyric times count from the whole song's start, the player from the trim's
     val trimStart = state.trim?.startMs ?: 0L
-    val sung = remember(trimStart, shift) { { position() + trimStart + shift } }
-    val smooth = smoothPosition(sung, state.isPlaying && timed != null, speed)
+    val derived = remember(trimStart, shift) { { position() + trimStart + shift } }
+    val smooth = smoothPosition(sung ?: derived, state.isPlaying && timed != null, speed)
     val starts = remember(timed) { LongArray(lines.size) { lines[it].atMs } }
     val focus = remember(starts) { derivedStateOf { focusPosition(starts, smooth.value) } }
     val now by remember(timed) { derivedStateOf { lines.indexAt(smooth.value) } }

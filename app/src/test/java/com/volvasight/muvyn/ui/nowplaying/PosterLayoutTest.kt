@@ -56,26 +56,42 @@ class PosterLayoutTest {
         assertEquals(.25f, posterSeekFraction(posterSeekX(.25f, 411f), 411f), .001f)
     }
 
-    @Test fun posterWordsLightWordByWord() {
-        val timed = com.volvasight.muvyn.data.LyricLine(
-            1_000, "hold the light",
-            listOf(
-                com.volvasight.muvyn.data.LyricWord(1_000, 1_400, "hold "),
-                com.volvasight.muvyn.data.LyricWord(1_400, 1_700, "the "),
-                com.volvasight.muvyn.data.LyricWord(1_700, 2_400, "light"),
+    @Test fun posterLightsExactlyLikeTheLyricsPage() {
+        // Kyra: Poster lagged the panel. One engine now: at the same sung position (player
+        // position + trim + her "0.5 s earlier" shift) the Poster's line and lit words are the
+        // panel's — indexAt for the line, sweepFraction for timed words, lineLight for a line
+        // without word times.
+        val lines = listOf(
+            com.volvasight.muvyn.data.LyricLine(
+                1_000, "hold the light",
+                listOf(
+                    com.volvasight.muvyn.data.LyricWord(1_000, 1_400, "hold "),
+                    com.volvasight.muvyn.data.LyricWord(1_400, 1_700, "the "),
+                    com.volvasight.muvyn.data.LyricWord(1_700, 2_400, "light"),
+                ),
             ),
+            // a long line with no word times, as YouTube lyrics arrive: the panel lights it
+            // whole 300 ms after it starts; spreading its words to the next line was the delay
+            com.volvasight.muvyn.data.LyricLine(3_000, "to face my past and ask for forgiveness"),
+            com.volvasight.muvyn.data.LyricLine(9_000, "cleaning up my dirty side"),
         )
-        assertEquals(
-            listOf("hold" to true, "the" to true, "light" to false),
-            posterWords(timed, 3_000, 1_500),
-        )
-        // no word timings: the words light in turn across the line's span
-        val plain = com.volvasight.muvyn.data.LyricLine(1_000, "hold the light tonight")
-        assertEquals(
-            listOf("hold" to true, "the" to true, "light" to false, "tonight" to false),
-            posterWords(plain, 5_000, 3_000),
-        )
-        assertEquals(listOf("♪" to true), posterWords(com.volvasight.muvyn.data.LyricLine(0, ""), null, 0))
+        fun panel(at: Long): Pair<Int, List<Float>> {
+            val i = lines.indexOfLast { it.atMs <= at }.coerceAtLeast(0)
+            val line = lines[i]
+            val lit = if (line.words.isNotEmpty()) line.words.map { sweepFraction(at, it) }
+            else line.text.split(" ").map { lineLight(at, line) }
+            return i to lit
+        }
+        // player position 700 + trim 0 + shift 500 = sung 1_200, mid-"hold"
+        for (at in listOf(500L, 1_200L, 1_550L, 2_999L, 3_000L, 3_300L, 5_000L, 8_999L)) {
+            val (i, lit) = panel(at)
+            val poster = sungWords(lines, at)!!
+            assertEquals("line at $at", i, poster.index)
+            assertEquals("words at $at", lit, poster.words.map { it.second })
+        }
+        // the regression in one line: 300 ms into the untimed line every word is lit, as on the page
+        assertTrue(sungWords(lines, 3_300)!!.words.all { it.second == 1f })
+        assertEquals(listOf("♪" to 1f), sungWords(listOf(com.volvasight.muvyn.data.LyricLine(0, "")), 0)!!.words)
     }
 
     @Test fun noLayoutButtonAndTheArtworkItselfCyclesCoverVinylPoster() {

@@ -335,7 +335,7 @@ fun NowPlayingContent(
                     Tools(m, output, onMode, onOutput, Modifier.padding(top = vinylGapDp(16f, 4f, bodyLayout).dp), live)
                 }
             } else ModeView(
-                m, state, lyrics, onRetryLyrics, position, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onLyricsTranslate, onSeek, onTrim, onQuality,
+                m, state, lyrics, onRetryLyrics, position, sung, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onLyricsTranslate, onSeek, onTrim, onQuality,
                 onToggle, onNext, onPrev, onShuffle, onRepeat, onMore, onMode, output, onOutput, saved, onPick, onSuggestionMore, onMove, onRemove, top, onOpenArtist,
                 chords, chordsOn, { chordsOn = it }, onRetryChords, savedAudioPath, art, downloadSong,
                 chordProvider, onChordProvider,
@@ -705,7 +705,7 @@ private class Hider : NestedScrollConnection {
  */
 @Composable
 private fun ModeView(
-    mode: NowPlayingMode, state: PlayerUiState, lyrics: LyricsUi, onRetry: () -> Unit, position: () -> Long, speed: Float,
+    mode: NowPlayingMode, state: PlayerUiState, lyrics: LyricsUi, onRetry: () -> Unit, position: () -> Long, sung: () -> Long, speed: Float,
     shift: Int, onShift: (Int) -> Unit, onSource: () -> Unit, translate: Boolean, onTranslate: (Boolean) -> Unit, onSeek: (Long) -> Unit, onTrim: () -> Unit, onQuality: () -> Unit,
     onToggle: () -> Unit, onNext: () -> Unit, onPrev: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onMore: () -> Unit,
     onMode: (NowPlayingMode) -> Unit, output: OutputInfo, onOutput: () -> Unit,
@@ -796,7 +796,7 @@ private fun ModeView(
                 // the sheet stand on its own (keyed by song so a new one starts at its top)
                 if (unpaired) ChordUnpairedView(sheet!!)
                 else if (ready != null) LyricsLines(
-                    state, position, ready, onSeek, speed = speed, shift = shift, translate = translate,
+                    state, position, ready, onSeek, speed = speed, shift = shift, sung = sung, translate = translate,
                     onReading = { if (!it) hider.hidden = false },
                     chordLines = if (chordsOn) chordLines else null, chordTranspose = shownTranspose,
                 )
@@ -1390,12 +1390,11 @@ private fun PosterWords(
         derivedStateOf {
             val lines = timed ?: return@derivedStateOf null
             if (lines.isEmpty()) return@derivedStateOf null
-            val at = smooth.value
-            val i = lines.indexOfLast { it.atMs <= at }.coerceAtLeast(0)
+            val sungNow = sungWords(lines, smooth.value) ?: return@derivedStateOf null
             Triple(
-                i,
-                posterWords(lines[i], lines.getOrNull(i + 1)?.atMs, at),
-                lines.drop(i + 1).map { it.text.trim() }.filter { it.isNotEmpty() }.take(4),
+                sungNow.index,
+                sungNow.words,
+                lines.drop(sungNow.index + 1).map { it.text.trim() }.filter { it.isNotEmpty() }.take(4),
             )
         }
     }
@@ -1423,9 +1422,9 @@ private fun PosterWords(
                     val (_, words, upcoming) = now!!
                     Text(
                         androidx.compose.ui.text.buildAnnotatedString {
-                            words.forEachIndexed { i, (word, isSung) ->
+                            words.forEachIndexed { i, (word, lit) ->
                                 if (i > 0) append(" ")
-                                withStyle(androidx.compose.ui.text.SpanStyle(color = if (isSung) ink else grey)) { append(word) }
+                                withStyle(androidx.compose.ui.text.SpanStyle(color = lerp(grey, ink, lit))) { append(word) }
                             }
                         },
                         style = big, maxLines = 5, overflow = TextOverflow.Ellipsis,

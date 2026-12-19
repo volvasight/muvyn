@@ -2,6 +2,7 @@ package com.volvasight.muvyn.ui.nowplaying
 
 import com.volvasight.muvyn.data.LyricLine
 import com.volvasight.muvyn.data.LyricWord
+import com.volvasight.muvyn.data.indexAt
 import kotlin.math.abs
 
 // All the timing of the full lyrics page, as plain maths so it can be tested and drawn from one clock.
@@ -122,4 +123,30 @@ internal fun wordOffsets(line: LyricLine): IntArray? {
     line.words.forEachIndexed { k, w -> out[k] = (at - lead).coerceIn(0, line.text.length); at += w.text.length }
     out[line.words.size] = line.text.length
     return out
+}
+
+/** The line being sung at [atMs] and how lit each of its words is, 0..1. */
+internal data class SungWords(val index: Int, val words: List<Pair<String, Float>>)
+
+/**
+ * The one lyrics engine both the full page and the Poster read: which line is sung at [atMs]
+ * (already carrying trim and the listener's shift) and how lit each word is. Word times sweep
+ * word by word exactly as the page draws them; a line without word times lights as a whole over
+ * [LINE_LIGHT_MS] — never spread word by word across the line's span, which left the Poster's
+ * later words grey seconds after the page had lit the line and read as delay. A blank line
+ * shows the note.
+ */
+internal fun sungWords(lines: List<LyricLine>, atMs: Long): SungWords? {
+    if (lines.isEmpty()) return null
+    val i = lines.indexAt(atMs).coerceAtLeast(0)
+    val line = lines[i]
+    if (line.text.isBlank()) return SungWords(i, listOf("♪" to 1f))
+    if (line.words.isNotEmpty() && wordOffsets(line) != null) {
+        val words = line.words.mapNotNull { w ->
+            w.text.trim().takeIf { it.isNotEmpty() }?.let { it to sweepFraction(atMs, w) }
+        }
+        if (words.isNotEmpty()) return SungWords(i, words)
+    }
+    val lit = lineLight(atMs, line)
+    return SungWords(i, line.text.trim().split(Regex("\\s+")).map { it to lit })
 }

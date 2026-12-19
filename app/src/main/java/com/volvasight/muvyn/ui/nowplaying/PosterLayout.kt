@@ -1,7 +1,5 @@
 package com.volvasight.muvyn.ui.nowplaying
 
-import com.volvasight.muvyn.data.LyricLine
-
 /*
  * Poster layout geometry: a tall artwork hero whose lower edge sweeps down from the left and
  * flattens to the right (the reverse of the old Sonora curve), the seekbar riding that edge,
@@ -47,24 +45,4 @@ internal fun posterSeekFraction(x: Float, width: Float): Float {
 internal fun posterSeekX(fraction: Float, width: Float): Float {
     val inset = .033f * width
     return inset + fraction.coerceIn(0f, 1f) * (width - 2 * inset)
-}
-
-/**
- * The words of the line being sung and whether each has been sung at [atMs], for the poster's
- * big flowing words. Word timings when the source knows them; without them the line's words
- * light in turn across the line's span (to [nextAtMs], or a plain four seconds). A blank line
- * (an intro, a break) shows the note, as the peek does.
- */
-internal fun posterWords(line: LyricLine, nextAtMs: Long?, atMs: Long): List<Pair<String, Boolean>> {
-    if (line.text.isBlank()) return listOf("♪" to true)
-    if (line.words.isNotEmpty()) {
-        return line.words.mapNotNull { w ->
-            w.text.trim().takeIf { it.isNotEmpty() }?.let { it to (atMs >= w.startMs) }
-        }.ifEmpty { listOf(line.text.trim() to true) }
-    }
-    val words = line.text.trim().split(Regex("\\s+"))
-    val end = nextAtMs?.takeIf { it > line.atMs } ?: (line.atMs + 4_000)
-    val fraction = ((atMs - line.atMs).toFloat() / (end - line.atMs)).coerceIn(0f, 1f)
-    val sung = (fraction * words.size).toInt().coerceIn(0, words.size)
-    return words.mapIndexed { i, w -> w to (i < sung) }
 }
