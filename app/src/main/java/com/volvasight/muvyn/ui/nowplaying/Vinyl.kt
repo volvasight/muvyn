@@ -541,7 +541,7 @@ fun VinylArt(
                 moveTo(pivot.x + shift.x, pivot.y + shift.y)
                 quadraticBezierTo(ctrl.x + shift.x, ctrl.y + shift.y, needle.x + shift.x, needle.y + shift.y)
             }
-            val shadowShift = Offset(aaw * .004f, aw * (.006f + .010f * lift.value))
+            val shadowShift = Offset(aw * .004f, aw * (.006f + .010f * lift.value))
             for (i in 3 downTo 1) {
                 drawPath(
                     armPath(shadowShift * i.toFloat()),
@@ -550,29 +550,29 @@ fun VinylArt(
                 )
             }
             // counterweight: a stub and a fat metal cylinder behind the base
-            val stub = pivot - dir * (aaw * .085f)
-            drawLine(Color.Black.copy(alpha = .35f), pivot + shadowShift, stub + shadowShift, strokeWidth = aaw * .030f, cap = StrokeCap.Round)
+            val stub = pivot - dir * (aw * .085f)
+            drawLine(Color.Black.copy(alpha = .35f), pivot + shadowShift, stub + shadowShift, strokeWidth = aw * .030f, cap = StrokeCap.Round)
             drawLine(
-                Brush.linearGradient(listOf(Color(0xFF8B929D), Color(0xFF3A3F47), Color(0xFF14161A)), start = pivot + perp * aaw * .02f, end = pivot - perp * aaw * .02f),
-                pivot, stub, strokeWidth = aaw * .026f, cap = StrokeCap.Round,
+                Brush.linearGradient(listOf(Color(0xFF8B929D), Color(0xFF3A3F47), Color(0xFF14161A)), start = pivot + perp * aw * .02f, end = pivot - perp * aw * .02f),
+                pivot, stub, strokeWidth = aw * .026f, cap = StrokeCap.Round,
             )
             drawCircle(
-                Brush.radialGradient(listOf(Color(0xFF7D848F), Color(0xFF2B2F36), Color(0xFF101216)), center = stub - Offset(aaw * .012f, aaw * .012f), radius = aaw * .048f),
-                aaw * .030f, stub,
+                Brush.radialGradient(listOf(Color(0xFF7D848F), Color(0xFF2B2F36), Color(0xFF101216)), center = stub - Offset(aw * .012f, aw * .012f), radius = aw * .048f),
+                aw * .030f, stub,
             )
-            drawCircle(Color.White.copy(alpha = .22f), aaw * .030f, stub, style = Stroke(width = maxOf(1f, aaw * .003f)))
-            drawCircle(Color.Black.copy(alpha = .5f), aaw * .017f, stub, style = Stroke(width = maxOf(1f, aaw * .003f)))
+            drawCircle(Color.White.copy(alpha = .22f), aw * .030f, stub, style = Stroke(width = maxOf(1f, aw * .003f)))
+            drawCircle(Color.Black.copy(alpha = .5f), aw * .017f, stub, style = Stroke(width = maxOf(1f, aw * .003f)))
             // the tube: dark underside, mid metal, then a thin bright highlight line along its top
-            drawPath(armPath(Offset(0f, aaw * .004f)), Color(0xFF20232A), style = Stroke(width = aaw * .015f, cap = StrokeCap.Round))
+            drawPath(armPath(Offset(0f, aw * .004f)), Color(0xFF20232A), style = Stroke(width = aw * .015f, cap = StrokeCap.Round))
             drawPath(
                 armPath(Offset.Zero),
                 Brush.linearGradient(listOf(Color(0xFFD7DBE2), Color(0xFF9AA1AD), Color(0xFF6B727E)), start = pivot, end = needle),
-                style = Stroke(width = aaw * .0125f, cap = StrokeCap.Round),
+                style = Stroke(width = aw * .0125f, cap = StrokeCap.Round),
             )
             drawPath(
-                armPath(perp * (aaw * .004f)),
+                armPath(perp * (aw * .004f)),
                 Color.White.copy(alpha = .75f),
-                style = Stroke(width = maxOf(1f, aaw * .003f), cap = StrokeCap.Round),
+                style = Stroke(width = maxOf(1f, aw * .003f), cap = StrokeCap.Round),
             )
             // headshell: black shell along the groove tangent, mirrored with the deck so its lime
             // stripe stays at the end away from the tube; gradient, finger lift and screws flip
@@ -581,51 +581,51 @@ fun VinylArt(
             rotate(degrees = tangent, pivot = needle) {
                 drawRoundRect(
                     Color.Black.copy(alpha = .40f),
-                    topLeft = needle + Offset(-aaw * .052f, -aaw * .023f), size = Size(aaw * .108f, aaw * .034f),
-                    cornerRadius = CornerRadius(aaw * .010f, aaw * .010f),
+                    topLeft = needle + Offset(-aw * .052f, -aw * .023f), size = Size(aw * .108f, aw * .034f),
+                    cornerRadius = CornerRadius(aw * .010f, aw * .010f),
                 )
                 drawRoundRect(
-                    Brush.linearGradient(listOf(Color(0xFF3C414B), Color(0xFF17191E), Color(0xFF0B0C0F)), start = needle + Offset(0f, aaw * .018f), end = needle + Offset(0f, -aaw * .018f)),
-                    topLeft = needle + Offset(-aaw * .056f, -aaw * .017f), size = Size(aaw * .108f, aaw * .034f),
-                    cornerRadius = CornerRadius(aaw * .010f, aaw * .010f),
+                    Brush.linearGradient(listOf(Color(0xFF3C414B), Color(0xFF17191E), Color(0xFF0B0C0F)), start = needle + Offset(0f, aw * .018f), end = needle + Offset(0f, -aw * .018f)),
+                    topLeft = needle + Offset(-aw * .056f, -aw * .017f), size = Size(aw * .108f, aw * .034f),
+                    cornerRadius = CornerRadius(aw * .010f, aw * .010f),
                 )
                 drawRoundRect(
                     Color.White.copy(alpha = .20f),
-                    topLeft = needle + Offset(-aaw * .056f, aaw * .008f), size = Size(aaw * .108f, aaw * .009f),
-                    cornerRadius = CornerRadius(aaw * .007f, aaw * .007f),
+                    topLeft = needle + Offset(-aw * .056f, aw * .008f), size = Size(aw * .108f, aw * .009f),
+                    cornerRadius = CornerRadius(aw * .007f, aw * .007f),
                 )
-                drawLine(Color(0xFF9AA1AD), needle + Offset(aaw * .026f, aaw * .017f), needle + Offset(aaw * .046f, aaw * .034f), strokeWidth = maxOf(1.5f, aaw * .004f), cap = StrokeCap.Round)
-                for (sx in listOf(-aaw * .036f, -aaw * .016f)) {
-                    drawCircle(Color(0xFF565D68), aaw * .0045f, needle + Offset(sx, 0f))
-                    drawCircle(Color.White.copy(alpha = .5f), aaw * .0018f, needle + Offset(sx - aaw * .0015f, aaw * .0015f))
+                drawLine(Color(0xFF9AA1AD), needle + Offset(aw * .026f, aw * .017f), needle + Offset(aw * .046f, aw * .034f), strokeWidth = maxOf(1.5f, aw * .004f), cap = StrokeCap.Round)
+                for (sx in listOf(-aw * .036f, -aw * .016f)) {
+                    drawCircle(Color(0xFF565D68), aw * .0045f, needle + Offset(sx, 0f))
+                    drawCircle(Color.White.copy(alpha = .5f), aw * .0018f, needle + Offset(sx - aw * .0015f, aw * .0015f))
                 }
                 drawRoundRect(
                     Lime.copy(alpha = .9f),
-                    topLeft = needle + Offset(aaw * .032f, -aaw * .017f), size = Size(aaw * .010f, aaw * .034f),
-                    cornerRadius = CornerRadius(aaw * .004f, aaw * .004f),
+                    topLeft = needle + Offset(aw * .032f, -aw * .017f), size = Size(aw * .010f, aw * .034f),
+                    cornerRadius = CornerRadius(aw * .004f, aw * .004f),
                 )
             }
             // the stylus point itself, a bright tip in a dark collar
-            drawCircle(Color(0xFF101216), aaw * .008f, needle)
-            drawCircle(Color.White, aaw * .003f, needle)
+            drawCircle(Color(0xFF101216), aw * .008f, needle)
+            drawCircle(Color.White, aw * .003f, needle)
             // the base: a machined cylinder — plinth shadow, brushed top, inner bearing, lime index dot
-            drawCircle(Color.Black.copy(alpha = .45f), aaw * .052f, pivot + Offset(aaw * .005f, aaw * .010f))
+            drawCircle(Color.Black.copy(alpha = .45f), aw * .052f, pivot + Offset(aw * .005f, aw * .010f))
             drawCircle(
-                Brush.radialGradient(listOf(Color(0xFF565D68), Color(0xFF23262C), Color(0xFF0C0D10)), center = pivot - Offset(aaw * .020f, aaw * .024f), radius = aaw * .09f),
-                aaw * .050f, pivot,
+                Brush.radialGradient(listOf(Color(0xFF565D68), Color(0xFF23262C), Color(0xFF0C0D10)), center = pivot - Offset(aw * .020f, aw * .024f), radius = aw * .09f),
+                aw * .050f, pivot,
             )
             drawArc(
                 Color.White.copy(alpha = .5f), startAngle = 150f, sweepAngle = 120f, useCenter = false,
-                topLeft = pivot - Offset(aaw * .050f, aaw * .050f), size = Size(aaw * .100f, aaw * .100f),
-                style = Stroke(width = maxOf(1f, aaw * .003f)),
+                topLeft = pivot - Offset(aw * .050f, aw * .050f), size = Size(aw * .100f, aw * .100f),
+                style = Stroke(width = maxOf(1f, aw * .003f)),
             )
-            drawCircle(Color(0xFF17191E), aaw * .032f, pivot)
-            drawCircle(Color.White.copy(alpha = .14f), aaw * .032f, pivot, style = Stroke(width = maxOf(1f, aaw * .0025f)))
+            drawCircle(Color(0xFF17191E), aw * .032f, pivot)
+            drawCircle(Color.White.copy(alpha = .14f), aw * .032f, pivot, style = Stroke(width = maxOf(1f, aw * .0025f)))
             drawCircle(
-                Brush.radialGradient(listOf(Color(0xFF8B929D), Color(0xFF2B2F36)), center = pivot - Offset(aaw * .007f, aaw * .007f), radius = aaw * .026f),
-                aaw * .014f, pivot,
+                Brush.radialGradient(listOf(Color(0xFF8B929D), Color(0xFF2B2F36)), center = pivot - Offset(aw * .007f, aw * .007f), radius = aw * .026f),
+                aw * .014f, pivot,
             )
-            drawCircle(Lime, aaw * .0055f, pivot + Offset(-aaw * .036f, -aaw * .036f))
+            drawCircle(Lime, aw * .0055f, pivot + Offset(-aw * .036f, -aw * .036f))
         }
     }
 }

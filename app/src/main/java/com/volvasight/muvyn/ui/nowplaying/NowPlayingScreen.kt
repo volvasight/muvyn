@@ -775,7 +775,7 @@ private fun MorphPlayGlyph(playing: Boolean, tint: Color, glyphSize: androidx.co
 }
 
 @Composable
-private fun ModeButton(icon: ImageVector, label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit, size: androidx.compose.ui.unit.Dp = 48.dp) {
+private fun ModeButton(icon: ImageVector, label: String, on: Boolean, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 48.dp, onClick: () -> Unit) {
     Box(
         modifier.size(size).clip(RoundedCornerShape(14.dp)).let { if (on) it.background(Dim) else it }
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label; selected = on },
@@ -1107,7 +1107,7 @@ private fun Controls(
 }
 
 @Composable
-private fun ToggleIcon(icon: ImageVector, description: String, active: Boolean, onClick: () -> Unit, size: androidx.compose.ui.unit.Dp = 48.dp) {
+private fun ToggleIcon(icon: ImageVector, description: String, active: Boolean, size: androidx.compose.ui.unit.Dp = 48.dp, onClick: () -> Unit) {
     Box(Modifier.size(size), Alignment.Center) {
         // on is full white (or ink) with a dot, off is faded; no accent, which can clash with the cover
         IconButton(onClick, Modifier.size(size)) { Icon(icon, description, Modifier.size(size / 2), tint = if (active) LocalContentColor.current else Faint.copy(alpha = .45f)) }
@@ -1385,7 +1385,7 @@ private fun PosterView(
                 art = com.volvasight.muvyn.data.NowPlayingArt.Poster, onArt = onArt,
                 posterSeek = { PosterSeekbar(state, position, onSeek, onTrim) },
                 landscape = landscape,
-                corner = if (landscape) null else {
+                corner = if (landscape) null else {{
                     Row(Modifier, Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
                         if (!song.isLocal) SaveButton(save, onSave)
                         RoundMore(onMore)
@@ -1399,7 +1399,7 @@ private fun PosterView(
                             }
                         }
                     }
-                },
+                }},
             )
         }
         val body: @Composable (Modifier) -> Unit = { bodyModifier ->
@@ -1734,9 +1734,9 @@ private fun PosterSeekbarCurved(state: PlayerUiState, position: () -> Long, onSe
 @Composable
 private fun PosterWords(
     lyrics: LyricsUi, sung: () -> Long, playing: Boolean, speed: Float, translate: Boolean,
-    onRetry: () -> Unit, modifier: Modifier, onShowAll: () -> Unit,
+    onRetry: () -> Unit, modifier: Modifier,
     /** The sung words' size: the poster's 38 upright, smaller in the sideways pane. */
-    fontSize: Float = 38f,
+    fontSize: Float = 38f, onShowAll: () -> Unit,
 ) {
     val ready = (lyrics as? LyricsUi.Ready)?.lyrics
     val timed = (ready as? com.volvasight.muvyn.data.Lyrics.Timed)?.lines
