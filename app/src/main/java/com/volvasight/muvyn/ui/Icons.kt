@@ -150,5 +150,7 @@ val Headphones = icon("headphones", "M12 1c-4.97 0-9 4.03-9 9v7c0 1.66 1.34 3 3 
     ).build()
     /** A poster: a tall picture with a curved lower edge, for Now playing's layout switch. */
     val Poster = icon("poster", "M5 2h14a2 2 0 0 1 2 2v13.2c-5.6 2.8-11.4 2.8-18 0V4a2 2 0 0 1 2-2zm3 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-3 10.6c2-2.6 4-3.9 6-3.9s4 1.3 6 3.9c1.2-.5 2.4-1.1 3.5-1.9V4H4v11.1c.3.2.7.4 1 .5z")
+    /** Translate: the material glyph, for the lyrics translation toggle. */
+    val Translate = icon("translate", "M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.2 7.3 9 6.69 7.61l-1.15.92C6.09 10.1 6.93 11.48 8 12.68l-2.63 2.62 1.41 1.41L10 13.5l1.22 1.22zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z")
     val Earbuds = icon("earbuds", "M7.5 3a4.5 4.5 0 0 0-1 8.89V19a2 2 0 0 0 4 0v-8.15A4.5 4.5 0 0 0 7.5 3zm9 0a4.5 4.5 0 0 1 1 8.89V19a2 2 0 0 1-4 0v-8.15A4.5 4.5 0 0 1 16.5 3z")
 }

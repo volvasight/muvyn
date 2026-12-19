@@ -152,6 +152,8 @@ fun NowPlayingContent(
     onQuality: () -> Unit = {},
     /** Milliseconds this song's lyrics run earlier (negative: later), set in lyrics mode. */
     lyricsShift: Int = 0, onLyricsShift: (Int) -> Unit = {}, onLyricsSource: () -> Unit = {}, lyricsTranslate: Boolean = true,
+    /** The translate toggle in the lyrics part of every layout; writes the same setting Settings shows. */
+    onLyricsTranslate: (Boolean) -> Unit = {},
     /** Chords for this song, shown over the synced lyrics while the Chord toggle in the lyrics panel is on. */
     chords: ChordUi = ChordUi.Off, onChordsToggle: (Boolean) -> Unit = {}, onRetryChords: () -> Unit = {},
     /** The listener's note on this song, one quiet line under the artist; tapping it edits it. */
@@ -266,7 +268,7 @@ fun NowPlayingContent(
             if (m == NowPlayingMode.Cover && art == com.volvasight.muvyn.data.NowPlayingArt.Poster && !live) PosterView(
                 state, save, note, lyrics, sung, output, onClose, onToggle, onNext, onPrev, onShuffle, onRepeat,
                 position, onSeek, onSave, onMore, onNote, onOpenArtist, onMode, onOutput, onRetryLyrics,
-                onTrim, onQuality, lyricsTranslate, sleep, sleepLeft, onSleep, speedLabel, onSpeed, onArt,
+                onTrim, onQuality, lyricsTranslate, onLyricsTranslate, speed, sleep, sleepLeft, onSleep, speedLabel, onSpeed, onArt,
             )
             else if (m == NowPlayingMode.Cover) BoxWithConstraints(Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
@@ -326,14 +328,14 @@ fun NowPlayingContent(
                         LiveBar(state.onAir, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(18f, 6f, bodyLayout).dp))
                         LiveControls(state, onToggle, Modifier.padding(top = vinylGapDp(16f, 4f, bodyLayout).dp))
                     } else {
-                        LyricsPeek(lyrics, sung, { onMode(NowPlayingMode.Lyrics) }, onRetryLyrics, Modifier.padding(start = 12.dp, end = 12.dp, top = vinylGapDp(10f, 2f, bodyLayout).dp), big = poster)
+                        LyricsPeek(lyrics, sung, { onMode(NowPlayingMode.Lyrics) }, onRetryLyrics, Modifier.padding(start = 12.dp, end = 12.dp, top = vinylGapDp(10f, 2f, bodyLayout).dp), big = poster, translate = lyricsTranslate, onTranslate = onLyricsTranslate)
                         ProgressBar(state, position, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(8f, 2f, bodyLayout).dp), onSeek, onTrim, onQuality)
                         Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, position, onSeek, Modifier.padding(top = vinylGapDp(16f, 4f, bodyLayout).dp))
                     }
                     Tools(m, output, onMode, onOutput, Modifier.padding(top = vinylGapDp(16f, 4f, bodyLayout).dp), live)
                 }
             } else ModeView(
-                m, state, lyrics, onRetryLyrics, position, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onSeek, onTrim, onQuality,
+                m, state, lyrics, onRetryLyrics, position, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onLyricsTranslate, onSeek, onTrim, onQuality,
                 onToggle, onNext, onPrev, onShuffle, onRepeat, onMore, onMode, output, onOutput, saved, onPick, onSuggestionMore, onMove, onRemove, top, onOpenArtist,
                 chords, chordsOn, { chordsOn = it }, onRetryChords, savedAudioPath, art, downloadSong,
                 chordProvider, onChordProvider,
@@ -704,7 +706,7 @@ private class Hider : NestedScrollConnection {
 @Composable
 private fun ModeView(
     mode: NowPlayingMode, state: PlayerUiState, lyrics: LyricsUi, onRetry: () -> Unit, position: () -> Long, speed: Float,
-    shift: Int, onShift: (Int) -> Unit, onSource: () -> Unit, translate: Boolean, onSeek: (Long) -> Unit, onTrim: () -> Unit, onQuality: () -> Unit,
+    shift: Int, onShift: (Int) -> Unit, onSource: () -> Unit, translate: Boolean, onTranslate: (Boolean) -> Unit, onSeek: (Long) -> Unit, onTrim: () -> Unit, onQuality: () -> Unit,
     onToggle: () -> Unit, onNext: () -> Unit, onPrev: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onMore: () -> Unit,
     onMode: (NowPlayingMode) -> Unit, output: OutputInfo, onOutput: () -> Unit,
     saved: Set<String>, onPick: (Int) -> Unit, onSuggestionMore: (Int) -> Unit, onMove: (Int, Int) -> Unit, onRemove: (Int) -> Unit, rowColor: Color,
@@ -780,6 +782,7 @@ private fun ModeView(
                         ArtistText(song, mid.copy(fontWeight = FontWeight.Normal), onOpenArtist)
                     }
                 }
+                if (mode == NowPlayingMode.Lyrics) TranslateButton(translate, onTranslate)
                 if (mode == NowPlayingMode.Lyrics && ready != null) IconButton({ sharing = true }, Modifier.size(48.dp)) {
                     Icon(Icons.Share, "Share lyrics", Modifier.size(24.dp))
                 }
@@ -1141,7 +1144,7 @@ private fun PosterView(
     onSave: () -> Unit, onMore: () -> Unit, onNote: () -> Unit,
     onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit,
     onMode: (NowPlayingMode) -> Unit, onOutput: () -> Unit, onRetryLyrics: () -> Unit,
-    onTrim: () -> Unit, onQuality: () -> Unit, translate: Boolean,
+    onTrim: () -> Unit, onQuality: () -> Unit, translate: Boolean, onTranslate: (Boolean) -> Unit, speed: Float,
     sleep: SleepState, sleepLeft: () -> Long?, onSleep: () -> Unit, speedLabel: String?, onSpeed: () -> Unit,
     onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit,
 ) {
@@ -1217,17 +1220,20 @@ private fun PosterView(
                     ModeButton(Icons.LyricsBubble, "Lyrics", false) { onMode(NowPlayingMode.Lyrics) }
                     ModeButton(Icons.Queue, "Queue", false) { onMode(NowPlayingMode.Queue) }
                 }
-                Column(Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp, top = 6.dp)) {
+                Box(Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp, top = 6.dp)) {
+                Column(Modifier.fillMaxSize()) {
                     Text(
-                        song.title, Modifier.basicMarquee(),
+                        song.title, Modifier.basicMarquee().padding(end = 52.dp),
                         style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Bold),
                         maxLines = 1,
                     )
-                    ArtistText(
-                        song,
-                        MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.3).sp),
-                        onOpenArtist,
-                    )
+                    Box(Modifier.padding(end = 52.dp)) {
+                        ArtistText(
+                            song,
+                            MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.3).sp),
+                            onOpenArtist,
+                        )
+                    }
                     if (note != null) Text(
                         note, Modifier.padding(top = 4.dp).fillMaxWidth().clickable(onClickLabel = "Edit note", onClick = onNote)
                             .semantics { contentDescription = "Your note: $note" },
@@ -1242,9 +1248,12 @@ private fun PosterView(
                         )
                     }
                     PosterWords(
-                        lyrics, sung, translate, onRetryLyrics,
+                        lyrics, sung, state.isPlaying, speed, translate, onRetryLyrics,
                         Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp),
                     ) { onMode(NowPlayingMode.Lyrics) }
+                }
+                // the translate toggle at the head of the words, as in every layout
+                TranslateButton(translate, onTranslate, Modifier.align(Alignment.TopEnd))
                 }
             }
         }
@@ -1359,26 +1368,35 @@ private fun PosterSeekbar(state: PlayerUiState, position: () -> Long, onSeek: (L
 }
 
 /**
- * The sung words, big and flowing: the words already sung in full ink, the ones still to come
- * grey, wrapping as they need — not one line at a time. Word timings when the source knows
- * them, the line's span shared over its words when it doesn't. The line's translation sits
- * small in the accent colour under the words. Tapping opens the full lyrics; no lyrics yet
- * says so quietly in the same place, so the page never jumps.
+ * The sung words, big and flowing: the line being sung word by word — words already sung in
+ * full ink, the ones still to come grey — and the lines after it dimmer underneath, filling
+ * the area as in Kyra's reference, never one line alone in a tall empty box. The words light
+ * from the same smoothed clock the lyrics page uses: the player's position only ticks twice a
+ * second, and reading it raw left every word up to half a second late. The sung line's
+ * translation sits small in the accent colour under it. Tapping opens the full lyrics; no
+ * lyrics yet says so quietly in the same place, so the page never jumps.
  */
 @Composable
 private fun PosterWords(
-    lyrics: LyricsUi, sung: () -> Long, translate: Boolean, onRetry: () -> Unit, modifier: Modifier, onShowAll: () -> Unit,
+    lyrics: LyricsUi, sung: () -> Long, playing: Boolean, speed: Float, translate: Boolean,
+    onRetry: () -> Unit, modifier: Modifier, onShowAll: () -> Unit,
 ) {
     val ready = (lyrics as? LyricsUi.Ready)?.lyrics
     val timed = (ready as? com.volvasight.muvyn.data.Lyrics.Timed)?.lines
-    // the line being sung and how far through its words: changes only when a word lights,
-    // so the position ticks stop here instead of recomposing the page
-    val now by remember(timed, sung) {
+    val smooth = smoothPosition(sung, playing && timed != null, speed)
+    // the line being sung, how far through its words, and the lines coming after it: changes
+    // only when a word lights or the line turns, so the frame clock stops here
+    val now by remember(timed, smooth) {
         derivedStateOf {
             val lines = timed ?: return@derivedStateOf null
             if (lines.isEmpty()) return@derivedStateOf null
-            val i = lines.indexOfLast { it.atMs <= sung() }.coerceAtLeast(0)
-            i to posterWords(lines[i], lines.getOrNull(i + 1)?.atMs, sung())
+            val at = smooth.value
+            val i = lines.indexOfLast { it.atMs <= at }.coerceAtLeast(0)
+            Triple(
+                i,
+                posterWords(lines[i], lines.getOrNull(i + 1)?.atMs, at),
+                lines.drop(i + 1).map { it.text.trim() }.filter { it.isNotEmpty() }.take(4),
+            )
         }
     }
     // the translation of every line, asked once when the poster shows timed lyrics and the
@@ -1388,18 +1406,21 @@ private fun PosterWords(
     LaunchedEffect(lineTexts, translate) {
         translationState.value = if (translate && lineTexts != null) com.volvasight.muvyn.data.LyricsTranslate.translate(lineTexts) else null
     }
-    val translation = now?.let { (i, _) -> translationState.value?.getOrNull(i) }?.takeIf { it.isNotBlank() }
+    val translation = now?.let { (i, _, _) -> translationState.value?.getOrNull(i) }?.takeIf { it.isNotBlank() }
     val ink = LocalContentColor.current
     val grey = ink.copy(alpha = .42f)
+    val big = MaterialTheme.typography.headlineMedium.copy(
+        fontSize = 38.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp,
+    )
     Box(
         modifier.clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Button, onClickLabel = "Show all lyrics", onClick = onShowAll)
             .semantics { contentDescription = "Show all lyrics" },
     ) {
-        Column {
+        Column(Modifier.fillMaxSize()) {
             when {
                 now != null -> {
-                    val words = now!!.second
+                    val (_, words, upcoming) = now!!
                     Text(
                         androidx.compose.ui.text.buildAnnotatedString {
                             words.forEachIndexed { i, (word, isSung) ->
@@ -1407,24 +1428,34 @@ private fun PosterWords(
                                 withStyle(androidx.compose.ui.text.SpanStyle(color = if (isSung) ink else grey)) { append(word) }
                             }
                         },
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontSize = 38.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp,
-                        ),
-                        maxLines = 5, overflow = TextOverflow.Ellipsis,
+                        style = big, maxLines = 5, overflow = TextOverflow.Ellipsis,
                     )
                     if (translation != null) Text(
                         translation, Modifier.padding(top = 12.dp),
                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
                         color = MaterialTheme.colorScheme.primary, maxLines = 3, overflow = TextOverflow.Ellipsis,
                     )
+                    // the lines still to come, dimmer the further off they are, filling the
+                    // area under the sung line instead of leaving it empty
+                    upcoming.forEachIndexed { n, text ->
+                        Text(
+                            text, Modifier.padding(top = if (n == 0 && translation == null) 14.dp else 10.dp),
+                            style = big, color = ink.copy(alpha = listOf(.38f, .27f, .18f, .12f)[n]),
+                            maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                ready is com.volvasight.muvyn.data.Lyrics.Plain -> Text(
-                    ready.lines.firstOrNull { it.isNotBlank() }.orEmpty(),
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = 38.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp,
-                    ),
-                    color = ink, maxLines = 5, overflow = TextOverflow.Ellipsis,
-                )
+                ready is com.volvasight.muvyn.data.Lyrics.Plain -> {
+                    val plain = ready.lines.map { it.trim() }.filter { it.isNotEmpty() }
+                    plain.firstOrNull()?.let { Text(it, style = big, color = ink, maxLines = 5, overflow = TextOverflow.Ellipsis) }
+                    plain.drop(1).take(4).forEachIndexed { n, text ->
+                        Text(
+                            text, Modifier.padding(top = 10.dp), style = big,
+                            color = ink.copy(alpha = listOf(.38f, .27f, .18f, .12f)[n]),
+                            maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 lyrics == LyricsUi.Loading -> Text("Looking for lyrics…", style = MaterialTheme.typography.titleMedium, color = Faint)
                 lyrics == LyricsUi.Failed -> Text(
                     "Couldn't load lyrics · Try again",

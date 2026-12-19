@@ -113,7 +113,7 @@ import com.volvasight.muvyn.ui.Icons
  * it only checks for a seek a few times a second.
  */
 @Composable
-private fun smoothPosition(position: () -> Long, playing: Boolean, speed: Float = 1f): androidx.compose.runtime.State<Long> {
+internal fun smoothPosition(position: () -> Long, playing: Boolean, speed: Float = 1f): androidx.compose.runtime.State<Long> {
     val smooth = remember { androidx.compose.runtime.mutableLongStateOf(position()) }
     // the newest lambda: a trim change shifts where lyrics count from
     val pos = androidx.compose.runtime.rememberUpdatedState(position)

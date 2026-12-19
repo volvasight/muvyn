@@ -225,4 +225,68 @@ class PosterLayoutTest {
         compose.onNodeWithText("Video").assertDoesNotExist()
         compose.onNodeWithText("Thumbnail").assertDoesNotExist()
     }
+
+    @Test fun posterShowsTheComingLinesUnderTheSungOne() {
+        // Kyra's phone test: one line alone in a tall empty box. The lines after the sung
+        // one now follow dimmer underneath, filling the area as in her reference
+        compose.setContent {
+            MusicTheme {
+                NowPlayingContent(
+                    playing.copy(isPlaying = false), SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                    lyrics = LyricsUi.Ready(
+                        com.volvasight.muvyn.data.Lyrics.Timed(
+                            listOf(
+                                com.volvasight.muvyn.data.LyricLine(0, "nameless hooded forms"),
+                                com.volvasight.muvyn.data.LyricLine(5_000, "appear before my eyes"),
+                                com.volvasight.muvyn.data.LyricLine(10_000, "the dark eternal night"),
+                                com.volvasight.muvyn.data.LyricLine(15_000, "is falling over me"),
+                            ),
+                        ),
+                    ),
+                    position = { 1_000L },
+                    art = NowPlayingArt.Poster,
+                )
+            }
+        }
+        compose.onNodeWithText("nameless hooded forms").assertIsDisplayed()
+        compose.onNodeWithText("appear before my eyes").assertIsDisplayed()
+        compose.onNodeWithText("the dark eternal night").assertIsDisplayed()
+        compose.onNodeWithText("is falling over me").assertExists()
+    }
+
+    @Test fun translateToggleSitsInTheLyricsOfEveryLayout() {
+        // Kyra: a translate button in the lyrics part of every mode, on by default,
+        // switchable there instead of only in Settings — all writing the one setting
+        val artState = androidx.compose.runtime.mutableStateOf(NowPlayingArt.Cover)
+        val modeState = androidx.compose.runtime.mutableStateOf(NowPlayingMode.Cover)
+        val translateState = androidx.compose.runtime.mutableStateOf(true)
+        compose.setContent {
+            MusicTheme {
+                NowPlayingContent(
+                    playing.copy(isPlaying = false), SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                    lyrics = LyricsUi.Ready(
+                        com.volvasight.muvyn.data.Lyrics.Timed(
+                            listOf(com.volvasight.muvyn.data.LyricLine(0, "hold the light tonight")),
+                        ),
+                    ),
+                    position = { 1_000L },
+                    mode = modeState.value, onMode = { modeState.value = it },
+                    art = artState.value, onArt = { artState.value = it },
+                    lyricsTranslate = translateState.value,
+                    onLyricsTranslate = { translateState.value = it },
+                )
+            }
+        }
+        // Cover: in the peek row
+        compose.onNodeWithContentDescription("Translate lyrics").assertIsDisplayed().performClick()
+        assertEquals(false, translateState.value)
+        // Poster: at the head of the words
+        artState.value = NowPlayingArt.Poster
+        compose.onNodeWithContentDescription("Translate lyrics").assertIsDisplayed().performClick()
+        assertEquals(true, translateState.value)
+        // the lyrics page itself: in its header
+        modeState.value = NowPlayingMode.Lyrics
+        compose.onNodeWithContentDescription("Translate lyrics").assertIsDisplayed().performClick()
+        assertEquals(false, translateState.value)
+    }
 }

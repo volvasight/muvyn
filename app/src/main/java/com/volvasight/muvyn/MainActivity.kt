@@ -586,7 +586,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     onSuggestionMore = suggestionMenu, onTrim = { showTrim = true }, onQuality = { showAudioPath = true },
                     lyricsShift = player.current?.let { lyricsShifts[it.id] } ?: 0,
                     onLyricsShift = { ms -> player.current?.let { c.settings.setLyricsShift(it.id, ms) } },
-                    onLyricsSource = { showLyricsSource = true; npVm.checkSources() }, lyricsTranslate = lyricsTranslate,
+                    onLyricsSource = { showLyricsSource = true; npVm.checkSources() }, lyricsTranslate = lyricsTranslate, onLyricsTranslate = c.settings::setLyricsTranslate,
                     chords = chords, onChordsToggle = npVm::onChordsToggled, onRetryChords = npVm::retryChords,
                     chordProvider = chordProvider, onChordProvider = c.settings::setChordProvider,
                     art = nowPlayingArt, onArt = c.settings::setNowPlayingArt,

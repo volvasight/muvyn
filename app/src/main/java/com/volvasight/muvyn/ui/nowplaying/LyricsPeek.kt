@@ -2,8 +2,10 @@ package com.volvasight.muvyn.ui.nowplaying
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -25,6 +27,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,48 +45,83 @@ internal fun peekLine(lyrics: Lyrics?, at: Long): String? = when (lyrics) {
 }
 
 /**
- * Under the title: a note, the line being sung, and ">". Tapping opens lyrics mode. The row keeps its height with no
- * lyrics too, so the controls don't move between songs or while lyrics load.
+ * The lyrics translation toggle, sitting in the lyrics part of every layout (the peek on Cover
+ * and Vinyl, beside the poster's words, the lyrics page's header) so it never needs a trip to
+ * Settings. It writes the same setting Settings shows — on by default — so the two never disagree.
  */
 @Composable
-internal fun LyricsPeek(lyrics: LyricsUi, sung: () -> Long, onShowAll: () -> Unit, onRetry: () -> Unit = {}, modifier: Modifier = Modifier, big: Boolean = false) {
+internal fun TranslateButton(on: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).let { if (on) it.background(Dim) else it }
+            .clickable(role = Role.Button, onClick = { onToggle(!on) })
+            .semantics { contentDescription = "Translate lyrics"; selected = on },
+        Alignment.Center,
+    ) {
+        Icon(
+            Icons.Translate, null, Modifier.size(22.dp),
+            tint = if (on) MaterialTheme.colorScheme.primary else Faint.copy(alpha = .55f),
+        )
+    }
+}
+
+/**
+ * Under the title: a note, the line being sung, the translate toggle and ">". Tapping the line
+ * opens lyrics mode. The row keeps its height with no lyrics too, so the controls don't move
+ * between songs or while lyrics load.
+ */
+@Composable
+internal fun LyricsPeek(
+    lyrics: LyricsUi, sung: () -> Long, onShowAll: () -> Unit, onRetry: () -> Unit = {},
+    modifier: Modifier = Modifier, big: Boolean = false,
+    translate: Boolean = true, onTranslate: (Boolean) -> Unit = {},
+) {
     val ready = (lyrics as? LyricsUi.Ready)?.lyrics
     // changes only when the sung line does, so the position ticks stop here
     val line by remember(ready, sung) { derivedStateOf { peekLine(ready, sung()) } }
     // the poster layout's preview: the sung line large under the hero, two lines tall, same tap to open
     val base = modifier.fillMaxWidth().heightIn(min = if (big) 72.dp else 48.dp).testTag("lyrics peek")
-    when {
-        line != null -> Row(
-            base.clip(RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button, onClickLabel = "Show all lyrics", onClick = onShowAll)
-                // one stop for a screen reader, reading the line being sung; the rest isn't read out as it changes
-                .clearAndSetSemantics { role = Role.Button; contentDescription = "Show all lyrics. $line"; onClick("Show all lyrics") { onShowAll(); true } },
-            Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Note, null, Modifier.size(20.dp), tint = Faint)
-            Crossfade(line, Modifier.weight(1f), animationSpec = tween(150), label = "lyric peek") { t ->
-                Text(
-                    t.orEmpty(),
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = if (big) 24.sp else 16.sp, lineHeight = if (big) 30.sp else 22.sp, fontWeight = FontWeight.Bold,
-                    ),
-                    maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis,
+    Row(base, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            when {
+                line != null -> Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button, onClickLabel = "Show all lyrics", onClick = onShowAll)
+                        // one stop for a screen reader, reading the line being sung; the rest isn't read out as it changes
+                        .clearAndSetSemantics { role = Role.Button; contentDescription = "Show all lyrics. $line"; onClick("Show all lyrics") { onShowAll(); true } },
+                    Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Note, null, Modifier.size(20.dp), tint = Faint)
+                    Crossfade(line, Modifier.weight(1f), animationSpec = tween(150), label = "lyric peek") { t ->
+                        Text(
+                            t.orEmpty(),
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = if (big) 24.sp else 16.sp, lineHeight = if (big) 30.sp else 22.sp, fontWeight = FontWeight.Bold,
+                            ),
+                            maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                // no line to show: a quiet row of the same shape, so there is no hole under the title
+                lyrics == LyricsUi.Loading -> QuietPeek(Modifier.fillMaxWidth(), "Looking for lyrics…")
+                lyrics == LyricsUi.Failed -> QuietPeek(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Try again", onClick = onRetry),
+                    "Couldn't load lyrics · Try again",
+                )
+                else -> QuietPeek(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "Show all lyrics", onClick = onShowAll),
+                    "Lyrics",
                 )
             }
-            Icon(Icons.Chevron, null, Modifier.size(18.dp), tint = Faint)
         }
-        // no line to show: a quiet row of the same shape, so there is no hole under the title
-        lyrics == LyricsUi.Loading -> QuietPeek(base, "Looking for lyrics…", false)
-        lyrics == LyricsUi.Failed -> QuietPeek(base.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Try again", onClick = onRetry), "Couldn't load lyrics · Try again", true)
-        else -> QuietPeek(base.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "Show all lyrics", onClick = onShowAll), "Lyrics", true)
+        TranslateButton(translate, onTranslate)
+        if (lyrics != LyricsUi.Loading) Icon(Icons.Chevron, null, Modifier.size(18.dp), tint = Faint)
     }
 }
 
 @Composable
-private fun QuietPeek(modifier: Modifier, text: String, chevron: Boolean) {
+private fun QuietPeek(modifier: Modifier, text: String) {
     Row(modifier, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Icon(Icons.Note, null, Modifier.size(20.dp), tint = Faint)
         Text(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), color = Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (chevron) Icon(Icons.Chevron, null, Modifier.size(18.dp), tint = Faint)
     }
 }
