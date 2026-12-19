@@ -1187,6 +1187,7 @@ private fun PosterView(
     fun say(text: String) { hint = text; hintTick++ }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val pageWidth = maxWidth
+        val pageHeight = maxHeight
         val hero = posterHeroDp(maxHeight.value, POSTER_BODY_MIN_DP, maxHeight.value).dp
         // sideways the hero cannot sit over the body (its 420 dp body alone is taller than
         // the screen, so the hero measured zero): the hero takes the left at full height and
@@ -1305,7 +1306,7 @@ private fun PosterView(
             }
         }
         if (landscape) Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(maxWidth * .40f).fillMaxHeight()) { heroArt(maxWidth * .40f, maxHeight) }
+            Box(Modifier.width(pageWidth * .40f).fillMaxHeight()) { heroArt(pageWidth * .40f, pageHeight) }
             body(Modifier.weight(1f).fillMaxHeight())
         } else Column(Modifier.fillMaxSize()) {
             heroArt(pageWidth, hero + POSTER_SEEKBAR_STRIP_DP.dp)
