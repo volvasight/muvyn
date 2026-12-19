@@ -94,6 +94,33 @@ class PosterLayoutTest {
         assertEquals(listOf("♪" to 1f), sungWords(listOf(com.volvasight.muvyn.data.LyricLine(0, "")), 0)!!.words)
     }
 
+    @Test fun railwayLightsWordByWordLikeImpact() {
+        // Kyra: Railway read per-line while Impact boxed the sung word. Both now take the
+        // active word from the same sungWords fractions, and timed words light per word even
+        // when they don't spell the line (here the censored word), instead of the whole line.
+        val lines = listOf(
+            com.volvasight.muvyn.data.LyricLine(
+                1_000, "can't ******* stand it",
+                listOf(
+                    com.volvasight.muvyn.data.LyricWord(1_000, 1_400, "can't "),
+                    com.volvasight.muvyn.data.LyricWord(1_400, 1_900, "fucking "),
+                    com.volvasight.muvyn.data.LyricWord(1_900, 2_300, "stand "),
+                    com.volvasight.muvyn.data.LyricWord(2_300, 2_800, "it"),
+                ),
+            ),
+            com.volvasight.muvyn.data.LyricLine(3_000, "someone tell me"),
+        )
+        // mid second word: first fully lit, second part-lit, the rest dark — not one line light
+        val mid = sungWords(lines, 1_650)!!
+        assertEquals(listOf(1f, .5f, 0f, 0f), mid.words.map { it.second })
+        assertEquals(1, activeWordIndex(mid.words.map { it.second }))
+        // between words the last sung word stays the active one; before the line, none
+        assertEquals(0, activeWordIndex(sungWords(lines, 1_400)!!.words.map { it.second }))
+        assertEquals(-1, activeWordIndex(sungWords(lines, 500)!!.words.map { it.second }))
+        // a line without word times invents no active word in either style
+        assertEquals(-1, activeWordIndex(sungWords(lines, 3_300)!!.words.map { it.second }))
+    }
+
     @Test fun noLayoutButtonAndTheArtworkItselfCyclesCoverVinylPoster() {
         // the bottom-left layout button is gone; the artwork carries the action instead, named
         // for accessibility, and activating it cycles Cover -> Vinyl -> Poster -> Cover

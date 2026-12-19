@@ -141,7 +141,11 @@ internal fun sungWords(lines: List<LyricLine>, atMs: Long): SungWords? {
     val i = lines.indexAt(atMs).coerceAtLeast(0)
     val line = lines[i]
     if (line.text.isBlank()) return SungWords(i, listOf("♪" to 1f))
-    if (line.words.isNotEmpty() && wordOffsets(line) != null) {
+    // Timed words carry their own text, so they light word by word even when they don't spell
+    // the line exactly (a censored word, punctuation): wordOffsets only gates the Classic page,
+    // which has to place the sweep on the line's text. Gating here too dropped such lines to
+    // whole-line light in the Poster and the styles — Railway read as per-line, not per-word.
+    if (line.words.isNotEmpty()) {
         val words = line.words.mapNotNull { w ->
             w.text.trim().takeIf { it.isNotEmpty() }?.let { it to sweepFraction(atMs, w) }
         }

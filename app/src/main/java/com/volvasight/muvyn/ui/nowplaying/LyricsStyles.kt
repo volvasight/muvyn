@@ -92,6 +92,18 @@ internal fun LyricsStyleButton(style: LyricsStyle, onStyle: (LyricsStyle) -> Uni
     }
 }
 
+/**
+ * The word being sung right now, from [sungWords] light fractions: the one part-lit, else the
+ * last fully lit. -1 when the line has no word times (every word shares the whole-line light),
+ * so no style invents an active word. Railway and Impact share this, so both light per word.
+ */
+internal fun activeWordIndex(fractions: List<Float>): Int {
+    val wordTimed = fractions.any { it in 0.01f..0.99f } || fractions.toSet().size > 1
+    if (!wordTimed) return -1
+    return fractions.indexOfFirst { it in 0.01f..0.99f }.takeIf { it >= 0 }
+        ?: fractions.indexOfLast { it >= 1f }
+}
+
 /** What a styled view shows around the sung line: its words and light, the lines before and after, its translation. */
 private data class StyledNow(
     val index: Int,
@@ -161,8 +173,10 @@ internal fun StyledLyrics(
     when (style) {
         LyricsStyle.Railway -> Row(modifier.fillMaxSize()) {
             // the rail down the left: a station per line shown, the glowing dot travelling
-            // down it as the sung line's words light
-            val lit = if (current.words.isEmpty()) 0f else current.words.count { it.second >= 1f }.toFloat() / current.words.size
+            // down it word by word with the sung line, like Impact's boxed word
+            val active = activeWordIndex(current.words.map { it.second })
+            val lit = if (current.words.isEmpty()) 0f
+                else current.words.sumOf { it.second.toDouble() }.toFloat() / current.words.size
             val stations = current.before.size + 1 + current.after.size
             Canvas(Modifier.width(30.dp).fillMaxHeight()) {
                 val x = size.width / 2
@@ -190,7 +204,16 @@ internal fun StyledLyrics(
                     androidx.compose.ui.text.buildAnnotatedString {
                         current.words.forEachIndexed { i, (word, light) ->
                             if (i > 0) append(" ")
-                            withStyle(androidx.compose.ui.text.SpanStyle(color = lerp(ink.copy(alpha = .42f), ink, light))) { append(word) }
+                            // per word, plainly: sung words full ink, the word being sung in
+                            // the accent on a soft accent wash, words to come dim — a bare
+                            // alpha ramp read as the whole line lighting at once
+                            withStyle(
+                                if (i == active) androidx.compose.ui.text.SpanStyle(
+                                    color = accent, background = accent.copy(alpha = .22f),
+                                ) else androidx.compose.ui.text.SpanStyle(
+                                    color = lerp(ink.copy(alpha = .32f), ink, light),
+                                )
+                            ) { append(word) }
                         }
                     },
                     tap(current.index), style = big, maxLines = 5, overflow = TextOverflow.Ellipsis,
@@ -213,10 +236,7 @@ internal fun StyledLyrics(
         ) {
             // condensed, slanted, mixed sizes; the word being sung boxed in the accent.
             // No word times, no box: the whole line lights together, honestly.
-            val fractions = current.words.map { it.second }
-            val wordTimed = fractions.any { it in 0.01f..0.99f } || fractions.toSet().size > 1
-            val active = if (!wordTimed) -1 else fractions.indexOfFirst { it in 0.01f..0.99f }
-                .takeIf { it >= 0 } ?: fractions.indexOfLast { it >= 1f }
+            val active = activeWordIndex(current.words.map { it.second })
             current.before.lastOrNull()?.let {
                 Text(it.uppercase(), tap(current.index - 1), style = impactStyle(20.sp), color = ink.copy(alpha = .35f),
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
