@@ -51,6 +51,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -654,11 +655,11 @@ private fun PlayButton(state: PlayerUiState, onToggle: () -> Unit, footprint: an
 
 /** The play triangle (8,5)-(19,12)-(8,19) morphing into the pause bars (6..10 and 14..18, 5..19), in the icons' 24-unit box. */
 @Composable
-private fun MorphPlayGlyph(playing: Boolean, tint: Color, size: androidx.compose.ui.unit.Dp = 52.dp) {
+private fun MorphPlayGlyph(playing: Boolean, tint: Color, glyphSize: androidx.compose.ui.unit.Dp = 52.dp) {
     val t by androidx.compose.animation.core.animateFloatAsState(
         if (playing) 1f else 0f, tween(220), label = "play pause morph",
     )
-    Canvas(Modifier.size(size).semantics { contentDescription = if (playing) "Pause" else "Play" }) {
+    Canvas(Modifier.size(glyphSize).semantics { contentDescription = if (playing) "Pause" else "Play" }) {
         val u = size.width / 24f
         fun lerp(a: Float, b: Float) = a + (b - a) * t
         // left shape: the triangle's left edge becomes the left bar; its point splits to the bar's right corners
@@ -1152,15 +1153,16 @@ private fun PosterView(
     LaunchedEffect(hintTick) { if (hint != null) { kotlinx.coroutines.delay(1_500); hint = null } }
     fun say(text: String) { hint = text; hintTick++ }
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val pageWidth = maxWidth
         val hero = posterHeroDp(maxHeight.value, POSTER_BODY_MIN_DP, maxHeight.value).dp
         Column(Modifier.fillMaxSize()) {
             BigCover(
                 state, onClose, sleep, sleepLeft, onSleep, speedLabel, onSpeed,
-                side = maxWidth, shown = hero + POSTER_SEEKBAR_STRIP_DP.dp,
+                side = pageWidth, shown = hero + POSTER_SEEKBAR_STRIP_DP.dp,
                 art = com.volvasight.muvyn.data.NowPlayingArt.Poster, onArt = onArt,
                 posterSeek = { PosterSeekbar(state, position, onSeek, onTrim) },
                 corner = {
-                    Row(Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+                    Row(Modifier, Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
                         if (!song.isLocal) SaveButton(save, onSave)
                         RoundMore(onMore)
                         Box(
