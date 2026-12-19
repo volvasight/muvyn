@@ -209,12 +209,20 @@ fun PhoneSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
 fun LyricsSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
     val lyricsOff by vm.settings.lyricsOff.collectAsStateWithLifecycle()
     val translate by vm.settings.lyricsTranslate.collectAsStateWithLifecycle()
+    val wordSync by vm.settings.lyricsWordSync.collectAsStateWithLifecycle()
     Page("Lyrics", onBack, bottomInset) {
         Group("Translation") {
             SwitchItem(
                 "Translate lyrics automatically",
                 "Each line translated into your phone's language, italic under it. Uses Google Translate; lines already in your language stay as they are.",
                 translate, vm.settings::setLyricsTranslate,
+            )
+        }
+        Group("Timing") {
+            SwitchItem(
+                "Prioritise word sync",
+                "Lyrics timed word by word win over line-by-line ones, so the sung word lights up. Sources keep being asked until one answers word by word.",
+                wordSync, vm.settings::setLyricsWordSync,
             )
         }
         Group("Sources") {
@@ -232,6 +240,7 @@ fun LyricsSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
                         Lyrics.UNISON -> "Written by listeners."
                         Lyrics.LASTWAVE -> "Word or line by line, from Lastwave Lyrics (clashgram.org)."
                         Lyrics.KUGOU -> "Word by word, from KuGou. Unofficial, may stop working."
+                        Lyrics.LYRICS_PLUS -> "Word by word, gathered by LyricsPlus."
                         else -> "Line by line, the last choice."
                     }, on,
                 ) { vm.settings.setLyricsSource(name, it) }

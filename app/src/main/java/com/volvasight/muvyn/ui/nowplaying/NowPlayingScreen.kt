@@ -154,6 +154,9 @@ fun NowPlayingContent(
     lyricsShift: Int = 0, onLyricsShift: (Int) -> Unit = {}, onLyricsSource: () -> Unit = {}, lyricsTranslate: Boolean = true,
     /** The translate toggle in the lyrics part of every layout; writes the same setting Settings shows. */
     onLyricsTranslate: (Boolean) -> Unit = {},
+    /** The lyrics style shared by the Poster and the full lyrics page; one button changes both. */
+    lyricsStyle: com.volvasight.muvyn.data.LyricsStyle = com.volvasight.muvyn.data.LyricsStyle.Classic,
+    onLyricsStyle: (com.volvasight.muvyn.data.LyricsStyle) -> Unit = {},
     /** Chords for this song, shown over the synced lyrics while the Chord toggle in the lyrics panel is on. */
     chords: ChordUi = ChordUi.Off, onChordsToggle: (Boolean) -> Unit = {}, onRetryChords: () -> Unit = {},
     /** The listener's note on this song, one quiet line under the artist; tapping it edits it. */
@@ -268,7 +271,7 @@ fun NowPlayingContent(
             if (m == NowPlayingMode.Cover && art == com.volvasight.muvyn.data.NowPlayingArt.Poster && !live) PosterView(
                 state, save, note, lyrics, sung, output, onClose, onToggle, onNext, onPrev, onShuffle, onRepeat,
                 position, onSeek, onSave, onMore, onNote, onOpenArtist, onMode, onOutput, onRetryLyrics,
-                onTrim, onQuality, lyricsTranslate, onLyricsTranslate, speed, sleep, sleepLeft, onSleep, speedLabel, onSpeed, onArt,
+                onTrim, onQuality, lyricsTranslate, onLyricsTranslate, lyricsStyle, onLyricsStyle, speed, sleep, sleepLeft, onSleep, speedLabel, onSpeed, onArt,
             )
             else if (m == NowPlayingMode.Cover) BoxWithConstraints(Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
@@ -335,7 +338,7 @@ fun NowPlayingContent(
                     Tools(m, output, onMode, onOutput, Modifier.padding(top = vinylGapDp(16f, 4f, bodyLayout).dp), live)
                 }
             } else ModeView(
-                m, state, lyrics, onRetryLyrics, position, sung, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onLyricsTranslate, onSeek, onTrim, onQuality,
+                m, state, lyrics, onRetryLyrics, position, sung, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onLyricsTranslate, lyricsStyle, onLyricsStyle, onSeek, onTrim, onQuality,
                 onToggle, onNext, onPrev, onShuffle, onRepeat, onMore, onMode, output, onOutput, saved, onPick, onSuggestionMore, onMove, onRemove, top, onOpenArtist,
                 chords, chordsOn, { chordsOn = it }, onRetryChords, savedAudioPath, art, downloadSong,
                 chordProvider, onChordProvider,
@@ -706,7 +709,8 @@ private class Hider : NestedScrollConnection {
 @Composable
 private fun ModeView(
     mode: NowPlayingMode, state: PlayerUiState, lyrics: LyricsUi, onRetry: () -> Unit, position: () -> Long, sung: () -> Long, speed: Float,
-    shift: Int, onShift: (Int) -> Unit, onSource: () -> Unit, translate: Boolean, onTranslate: (Boolean) -> Unit, onSeek: (Long) -> Unit, onTrim: () -> Unit, onQuality: () -> Unit,
+    shift: Int, onShift: (Int) -> Unit, onSource: () -> Unit, translate: Boolean, onTranslate: (Boolean) -> Unit,
+    lyricsStyle: com.volvasight.muvyn.data.LyricsStyle, onLyricsStyle: (com.volvasight.muvyn.data.LyricsStyle) -> Unit, onSeek: (Long) -> Unit, onTrim: () -> Unit, onQuality: () -> Unit,
     onToggle: () -> Unit, onNext: () -> Unit, onPrev: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onMore: () -> Unit,
     onMode: (NowPlayingMode) -> Unit, output: OutputInfo, onOutput: () -> Unit,
     saved: Set<String>, onPick: (Int) -> Unit, onSuggestionMore: (Int) -> Unit, onMove: (Int, Int) -> Unit, onRemove: (Int) -> Unit, rowColor: Color,
@@ -782,6 +786,7 @@ private fun ModeView(
                         ArtistText(song, mid.copy(fontWeight = FontWeight.Normal), onOpenArtist)
                     }
                 }
+                if (mode == NowPlayingMode.Lyrics) LyricsStyleButton(lyricsStyle, onLyricsStyle)
                 if (mode == NowPlayingMode.Lyrics) TranslateButton(translate, onTranslate)
                 if (mode == NowPlayingMode.Lyrics && ready != null) IconButton({ sharing = true }, Modifier.size(48.dp)) {
                     Icon(Icons.Share, "Share lyrics", Modifier.size(24.dp))
@@ -795,6 +800,12 @@ private fun ModeView(
                 // their lines. A sheet that would not match says so instead, and only with no lyrics at all does
                 // the sheet stand on its own (keyed by song so a new one starts at its top)
                 if (unpaired) ChordUnpairedView(sheet!!)
+                // a styled page (Railway/Impact/Night Glass) over the same engine; chords keep
+                // riding the Classic page, exactly as locked, so the style waits while they are on
+                else if (ready != null && lyricsStyle != com.volvasight.muvyn.data.LyricsStyle.Classic && !chordsOn) StyledLyrics(
+                    lyricsStyle, ready, sung, state.isPlaying, speed, translate, compact = false,
+                    Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp),
+                ) { line -> onSeek((line.atMs - (state.trim?.startMs ?: 0L) - shift).coerceAtLeast(0)) }
                 else if (ready != null) LyricsLines(
                     state, position, ready, onSeek, speed = speed, shift = shift, sung = sung, translate = translate,
                     onReading = { if (!it) hider.hidden = false },
@@ -1144,7 +1155,8 @@ private fun PosterView(
     onSave: () -> Unit, onMore: () -> Unit, onNote: () -> Unit,
     onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit,
     onMode: (NowPlayingMode) -> Unit, onOutput: () -> Unit, onRetryLyrics: () -> Unit,
-    onTrim: () -> Unit, onQuality: () -> Unit, translate: Boolean, onTranslate: (Boolean) -> Unit, speed: Float,
+    onTrim: () -> Unit, onQuality: () -> Unit, translate: Boolean, onTranslate: (Boolean) -> Unit,
+    lyricsStyle: com.volvasight.muvyn.data.LyricsStyle, onLyricsStyle: (com.volvasight.muvyn.data.LyricsStyle) -> Unit, speed: Float,
     sleep: SleepState, sleepLeft: () -> Long?, onSleep: () -> Unit, speedLabel: String?, onSpeed: () -> Unit,
     onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit,
 ) {
@@ -1223,11 +1235,11 @@ private fun PosterView(
                 Box(Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp, top = 6.dp)) {
                 Column(Modifier.fillMaxSize()) {
                     Text(
-                        song.title, Modifier.basicMarquee().padding(end = 52.dp),
+                        song.title, Modifier.basicMarquee().padding(end = 150.dp),
                         style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Bold),
                         maxLines = 1,
                     )
-                    Box(Modifier.padding(end = 52.dp)) {
+                    Box(Modifier.padding(end = 150.dp)) {
                         ArtistText(
                             song,
                             MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.3).sp),
@@ -1247,13 +1259,22 @@ private fun PosterView(
                                 .clickable(onClickLabel = "Show audio path", onClick = onQuality).padding(horizontal = 4.dp, vertical = 4.dp),
                         )
                     }
-                    PosterWords(
+                    val readyLyrics = (lyrics as? LyricsUi.Ready)?.lyrics
+                    if (lyricsStyle != com.volvasight.muvyn.data.LyricsStyle.Classic && readyLyrics != null) StyledLyrics(
+                        lyricsStyle, readyLyrics, sung, state.isPlaying, speed, translate, compact = true,
+                        Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp)
+                            .clickable(role = Role.Button, onClickLabel = "Show all lyrics") { onMode(NowPlayingMode.Lyrics) }
+                            .semantics { contentDescription = "Show all lyrics" },
+                    ) else PosterWords(
                         lyrics, sung, state.isPlaying, speed, translate, onRetryLyrics,
                         Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp),
                     ) { onMode(NowPlayingMode.Lyrics) }
                 }
-                // the translate toggle at the head of the words, as in every layout
-                TranslateButton(translate, onTranslate, Modifier.align(Alignment.TopEnd))
+                // the style button and the translate toggle at the head of the words
+                Column(Modifier.align(Alignment.TopEnd), horizontalAlignment = Alignment.End) {
+                    LyricsStyleButton(lyricsStyle, onLyricsStyle)
+                    TranslateButton(translate, onTranslate)
+                }
                 }
             }
         }

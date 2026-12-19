@@ -75,7 +75,7 @@ class LyricsPickTest {
             }
             Response.Builder().request(c.request()).protocol(Protocol.HTTP_1_1).code(if (body == null) 404 else 200).message("x")
                 .body((body ?: "").toResponseBody()).build()
-        }.build())
+        }.build(), wordSync = { false })
         val found = s.get(song) as Lyrics.Timed
         assertEquals(Lyrics.KUGOU, found.from)
         assertEquals("first line", found.lines.first().text)

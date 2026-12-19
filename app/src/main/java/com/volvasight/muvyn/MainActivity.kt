@@ -277,6 +277,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     val lyricsShifts by c.settings.lyricsShift.collectAsStateWithLifecycle()
     val lyricsPicks by c.settings.lyricsPick.collectAsStateWithLifecycle()
     val lyricsTranslate by c.settings.lyricsTranslate.collectAsStateWithLifecycle()
+    val lyricsStyle by c.settings.lyricsStyle.collectAsStateWithLifecycle()
     val pitch by c.settings.pitch.collectAsStateWithLifecycle()
     val soundStyle by c.settings.soundStyle.collectAsStateWithLifecycle()
     // the pill and menu name the style first, then the listener's own speed and pitch under it
@@ -587,6 +588,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     lyricsShift = player.current?.let { lyricsShifts[it.id] } ?: 0,
                     onLyricsShift = { ms -> player.current?.let { c.settings.setLyricsShift(it.id, ms) } },
                     onLyricsSource = { showLyricsSource = true; npVm.checkSources() }, lyricsTranslate = lyricsTranslate, onLyricsTranslate = c.settings::setLyricsTranslate,
+                    lyricsStyle = lyricsStyle, onLyricsStyle = c.settings::setLyricsStyle,
                     chords = chords, onChordsToggle = npVm::onChordsToggled, onRetryChords = npVm::retryChords,
                     chordProvider = chordProvider, onChordProvider = c.settings::setChordProvider,
                     art = nowPlayingArt, onArt = c.settings::setNowPlayingArt,

@@ -41,6 +41,7 @@ sealed interface Lyrics {
         const val DEEZER = "Deezer"
         const val KUGOU = "KuGou"
         const val LASTWAVE = "Lastwave"
+        const val LYRICS_PLUS = "LyricsPlus"
         const val YOUTUBE_MUSIC = "YouTube Music"
         /**
          * Every source, best first, asked in tiers (see [LyricsSource.fromSources]): the top tier first, the next only
@@ -48,7 +49,7 @@ sealed interface Lyrics {
          * YouTube Music's timed lyrics win (made for that exact upload), then word-timed beats line-timed, then the
          * earlier wins. LRCLIB is asked only when the rest have no timed lyrics.
          */
-        val SOURCES = listOf(YOUTUBE_MUSIC, KUGOU, BETTER_LYRICS, LRC_RED, PORTATO, SIMPMUSIC, NETEASE, DEEZER, LASTWAVE, UNISON, LRCLIB)
+        val SOURCES = listOf(YOUTUBE_MUSIC, KUGOU, BETTER_LYRICS, LRC_RED, PORTATO, SIMPMUSIC, NETEASE, DEEZER, LYRICS_PLUS, LASTWAVE, UNISON, LRCLIB)
     }
 }
 
@@ -78,6 +79,8 @@ class LyricsSource(
     /** Clock seam for tests: when a remembered miss may be asked again. */
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val off: () -> Set<String> = { emptySet() },
+    /** Prioritise word sync: tiers keep being asked until a word-timed answer wins over a line-timed one. */
+    private val wordSync: () -> Boolean = { true },
 ) {
     // ponytail: kept for this run of the app only; a disk copy would make lyrics work offline.
     // Found lyrics are kept; a miss (null) only for [MISS_TTL_MS], so reopening lyrics or replaying
@@ -127,10 +130,12 @@ class LyricsSource(
         for ((i, named) in namings(song).withIndex()) {
             // YouTube Music is asked by the video id, which the second naming doesn't change
             val sourced = fromSources(named, if (i == 0) skip else skip + Lyrics.YOUTUBE_MUSIC)
-            if (sourced is Lyrics.Timed) return sourced
+            if (sourced is Lyrics.Timed && (sourced.kind() == LyricsKind.WORD || !wordSync())) return sourced
             untimed = untimed ?: sourced
+            // LRCLIB is asked even with line-timed lyrics in hand when word sync is prioritised:
+            // its lyricsfile may carry word times the earlier tiers didn't have
             val lrc = if (Lyrics.LRCLIB in skip) null else try { lrclib(named) } catch (e: IOException) { if (untimed == null) throw e else null }
-            if (lrc is Lyrics.Timed) return lrc
+            if (lrc is Lyrics.Timed && (untimed !is Lyrics.Timed || lrc.kind() == LyricsKind.WORD)) return lrc
             untimed = untimed ?: lrc
             if (untimed != null) return untimed
         }
@@ -162,7 +167,7 @@ class LyricsSource(
         if (song.isLocal) return null // a file on this phone is not broadcast to lyrics sites
         val skip = off()
         if (pick != null && pick !in skip) from(song, pick)?.let { return it }
-        val key = song.id + skip.sorted()
+        val key = song.id + skip.sorted() + wordSync()
         remembered(known, key).let { (hit, found) -> if (hit) return found }
         // a failure throws and is not remembered at all; a miss is remembered only briefly (see [remembered])
         val found = withContext(Dispatchers.IO) { lookUp(song, skip)?.cleaned() }
@@ -173,7 +178,7 @@ class LyricsSource(
     /** Every source but LRCLIB (which waits for the rest), in priority order. */
     private val asking: Map<String, (Song) -> Lyrics?> = linkedMapOf(
         Lyrics.YOUTUBE_MUSIC to ::youTubeMusic, Lyrics.KUGOU to ::kugou, Lyrics.BETTER_LYRICS to ::wordTimed, Lyrics.LRC_RED to ::lrcRed, Lyrics.PORTATO to ::portato,
-        Lyrics.SIMPMUSIC to ::simpMusic, Lyrics.NETEASE to ::netease, Lyrics.DEEZER to ::deezer, Lyrics.LASTWAVE to ::lastwave, Lyrics.UNISON to ::unison,
+        Lyrics.SIMPMUSIC to ::simpMusic, Lyrics.NETEASE to ::netease, Lyrics.DEEZER to ::deezer, Lyrics.LYRICS_PLUS to ::lyricsPlus, Lyrics.LASTWAVE to ::lastwave, Lyrics.UNISON to ::unison,
     )
 
     /**
@@ -184,7 +189,7 @@ class LyricsSource(
         listOf(Lyrics.YOUTUBE_MUSIC, Lyrics.KUGOU),
         listOf(Lyrics.BETTER_LYRICS, Lyrics.LRC_RED, Lyrics.PORTATO),
         listOf(Lyrics.SIMPMUSIC, Lyrics.NETEASE, Lyrics.DEEZER),
-        listOf(Lyrics.LASTWAVE, Lyrics.UNISON),
+        listOf(Lyrics.LYRICS_PLUS, Lyrics.LASTWAVE, Lyrics.UNISON),
     )
 
     /**
@@ -197,22 +202,32 @@ class LyricsSource(
      */
     private suspend fun fromSources(song: Song, skip: Set<String>): Lyrics? {
         var plain: Lyrics? = null
+        val all = ArrayList<Lyrics>()
         for (tier in tiers) {
             val asked = tier.filter { it !in skip }
             if (asked.isEmpty()) continue
             val answers = coroutineScope { asked.map { async { asking.getValue(it)(song) } }.awaitAll() }.filterNotNull()
-            val best = bestOf(answers) ?: continue
-            if (best is Lyrics.Timed) return best
+            all += answers
+            val best = bestOf(all) ?: continue
+            // prioritising word sync, a line-timed answer doesn't stop the tiers: a later
+            // tier's word-timed answer wins over it (YouTube Music becomes the fallback)
+            if (best is Lyrics.Timed && (best.kind() == LyricsKind.WORD || !wordSync())) return best
             plain = plain ?: best
         }
-        return plain
+        return bestOf(all) ?: plain
     }
 
-    /** YouTube Music's timed lyrics first; then word-timed beats line-timed, then timed beats plain; within each, the earlier in [Lyrics.SOURCES] wins. */
-    private fun bestOf(answers: List<Lyrics>): Lyrics? =
-        answers.firstOrNull { it is Lyrics.Timed && it.from == Lyrics.YOUTUBE_MUSIC }
-            ?: answers.firstOrNull { a -> a is Lyrics.Timed && a.lines.any { it.words.isNotEmpty() } }
-            ?: answers.firstOrNull { it is Lyrics.Timed } ?: answers.firstOrNull()
+    /**
+     * With word sync prioritised, word-timed beats everything (earlier in [Lyrics.SOURCES] first);
+     * without it, YouTube Music's timed lyrics first, then word-timed, then line-timed, then plain.
+     */
+    private fun bestOf(answers: List<Lyrics>): Lyrics? {
+        val ordered = answers.sortedBy { a -> Lyrics.SOURCES.indexOf((a as? Lyrics.Timed)?.from).takeIf { it >= 0 } ?: Lyrics.SOURCES.size }
+        val word = ordered.firstOrNull { it.kind() == LyricsKind.WORD }
+        val youtube = ordered.firstOrNull { it is Lyrics.Timed && it.from == Lyrics.YOUTUBE_MUSIC }
+        return if (wordSync()) word ?: youtube ?: ordered.firstOrNull { it is Lyrics.Timed } ?: ordered.firstOrNull()
+        else youtube ?: word ?: ordered.firstOrNull { it is Lyrics.Timed } ?: ordered.firstOrNull()
+    }
 
     /** Time left of a source's 4 seconds, so a source that needs two or three requests still answers in 4 s in all. */
     private fun fetch(url: String, endAtMs: Long, post: String? = null, headers: Map<String, String> = emptyMap()): String? {
@@ -311,6 +326,27 @@ class LyricsSource(
             JSONObject(it.body.readCapped()).optString("lyrics")
         }
         parseQrc(raw).takeIf { it.isNotEmpty() }?.let { Lyrics.Timed(it, Lyrics.PORTATO) }
+    }.getOrNull()
+
+    /**
+     * LyricsPlus: a free aggregator (Apple/QQ/Spotify syllable timings), no key. Its answer counts
+     * only when [sameRecording] agrees it is this song; credit lines are dropped in [lyricsPlusLines].
+     * Fragile upstream, so a mirror is tried when the first host doesn't answer.
+     */
+    private fun lyricsPlus(song: Song): Lyrics? = runCatching {
+        val end = System.currentTimeMillis() + 4_000
+        for (host in LYRICS_PLUS_HOSTS) {
+            val url = "https://$host/v1/lyrics/get".toHttpUrl().newBuilder().addQueryParameter("title", song.title)
+                .addQueryParameter("artist", song.artist).apply { if (song.durationSec > 0) addQueryParameter("duration", song.durationSec.toString()) }.build()
+            val body = try { fetch(url.toString(), end) } catch (_: IOException) { null } ?: continue
+            val json = JSONObject(body)
+            val meta = json.optJSONObject("metadata")
+            val total = meta?.optString("totalDuration")?.let { clock(it)?.div(1000.0) }
+            if (meta != null && !sameRecording(meta.optString("title"), meta.optString("artist"), total, song.title, song.artist, song.durationSec)) return null
+            val lines = lyricsPlusLines(json.optJSONArray("lyrics") ?: return null, json.optString("type"))
+            if (lines.isNotEmpty()) return Lyrics.Timed(lines, Lyrics.LYRICS_PLUS)
+        }
+        null
     }.getOrNull()
 
     /**
@@ -443,10 +479,91 @@ class LyricsSource(
 
     companion object {
         private const val BASE = "https://lrclib.net/"
+        /** LyricsPlus hosts, best first; the mirror is only asked when the first doesn't answer. */
+        private val LYRICS_PLUS_HOSTS = listOf("lyricsplus.binimum.org", "lyricsplus.prjktla.workers.dev")
         /** How long a "no lyrics" answer is trusted before the sites are asked again. */
         internal const val MISS_TTL_MS = 120_000L
         /** Most lines an LRC file may contribute; a real song is a few hundred. */
         internal const val MAX_LRC_LINES = 2_000
+        /**
+         * LRCLIB's lyricsfile (YAML): "- text: …" lines with start_ms/end_ms and a words list of
+         * "- text: 'word '" with start_ms (a word ends where the next starts, the last at the line's
+         * end). Single-quoted scalars double their quotes; plain and double-quoted ones are read too.
+         * Broken entries are skipped, never fatal, and at most [MAX_LRC_LINES] lines are taken.
+         */
+        fun parseLyricsFile(yaml: String): List<LyricLine> {
+            fun scalar(raw: String): String {
+                val v = raw.trim()
+                return when {
+                    v.length >= 2 && v.first() == '\'' && v.last() == '\'' -> v.substring(1, v.length - 1).replace("''", "'")
+                    v.length >= 2 && v.first() == '"' && v.last() == '"' -> v.substring(1, v.length - 1)
+                        .replace("\\n", "\n").replace("\\t", "\t").replace("\\\"", "\"").replace("\\\\", "\\")
+                    else -> v
+                }
+            }
+            val lines = ArrayList<LyricLine>()
+            var text: String? = null; var start = 0L; var end = 0L
+            var words = ArrayList<Pair<String, Long>>()
+            var inWords = false
+            fun flush() {
+                val t = text?.trim().orEmpty()
+                if (t.isNotEmpty() && lines.size < MAX_LRC_LINES) {
+                    val ws = words.mapIndexed { n, (w, at) ->
+                        LyricWord(at, maxOf(at, words.getOrNull(n + 1)?.second ?: end.takeIf { it > at } ?: (at + 500)), w)
+                    }.filter { it.text.isNotEmpty() && it.startMs >= 0 }
+                    lines += LyricLine(minOf(start, ws.firstOrNull()?.startMs ?: start), t, ws)
+                }
+                text = null; start = 0; end = 0; words = ArrayList(); inWords = false
+            }
+            var inLines = false
+            for (raw in yaml.lineSequence()) {
+                val line = raw.trimEnd()
+                if (line == "lines:") { inLines = true; continue }
+                if (!inLines) continue
+                val trimmed = line.trim()
+                when {
+                    trimmed.startsWith("- text:") && !line.startsWith("  -") -> { flush(); text = scalar(trimmed.removePrefix("- text:")) }
+                    trimmed.startsWith("- text:") -> { inWords = true; words += scalar(trimmed.removePrefix("- text:")) to -1L }
+                    trimmed == "words:" -> inWords = true
+                    trimmed.startsWith("start_ms:") -> {
+                        val v = trimmed.removePrefix("start_ms:").trim().toLongOrNull() ?: continue
+                        if (inWords && words.isNotEmpty() && words.last().second < 0) words[words.lastIndex] = words.last().first to v else start = v
+                    }
+                    trimmed.startsWith("end_ms:") -> { if (!inWords) end = trimmed.removePrefix("end_ms:").trim().toLongOrNull() ?: 0 }
+                }
+            }
+            flush()
+            return lines.sortedBy { it.atMs }
+        }
+
+        /**
+         * LyricsPlus syllables: each entry is a syllable ("time", "duration", "text", "isLineEnding");
+         * a line ends at the entry flagged so. Line-typed answers give whole lines. Credit lines
+         * ("Lyrics by …", "Composed by: …") the aggregator leaves in are dropped.
+         */
+        fun lyricsPlusLines(entries: JSONArray, type: String): List<LyricLine> {
+            val credit = Regex("""^(lyrics|composed|written|produced|arranged|music|words).*[:：]""", RegexOption.IGNORE_CASE)
+            val out = ArrayList<LyricLine>()
+            var words = ArrayList<LyricWord>()
+            fun flush() {
+                val text = words.joinToString("") { it.text }.trim()
+                if (text.isNotEmpty() && !credit.containsMatchIn(text) && out.size < MAX_LRC_LINES)
+                    out += LyricLine(words.first().startMs, text, if (type.equals("syllable", true)) words.toList() else emptyList())
+                words = ArrayList()
+            }
+            for (i in 0 until entries.length()) {
+                val e = entries.optJSONObject(i) ?: continue
+                val singer = e.optJSONObject("element")?.optString("singer").orEmpty()
+                if (singer.contains("bg", true)) continue
+                val at = e.optLong("time", -1); if (at < 0) continue
+                val text = e.optString("text"); if (text.isEmpty()) continue
+                words += LyricWord(at, at + e.optLong("duration").coerceAtLeast(0), text)
+                if (!type.equals("syllable", true) || e.optInt("isLineEnding") == 1) flush()
+            }
+            flush()
+            return out.sortedBy { it.atMs }
+        }
+
         /**
          * QQ Music's karaoke format, inside an XML wrapper: "[lineStartMs,lengthMs]word (startMs,lengthMs)word (...)".
          * Each word keeps the space after it. Credit lines ("Composed by：…") and the title line are dropped. If the
@@ -673,7 +790,7 @@ class LyricsSource(
         fun pickClosest(results: JSONArray, durationSec: Long, title: String): Lyrics? =
             (0 until results.length()).map { results.getJSONObject(it) }
                 .filter { abs(it.optDouble("duration", 0.0) - durationSec) <= 5 && nearlySameTitle(titleForLyrics(it.optString("trackName")), title) }
-                .sortedByDescending { !it.isNull("syncedLyrics") }
+                .sortedWith(compareByDescending<JSONObject> { it.optBoolean("hasWordSync") }.thenByDescending { !it.isNull("syncedLyrics") })
                 .firstNotNullOfOrNull { fromEntry(it)?.takeUnless(::isJunk) }
 
         /** Untimed text that is one line said over and over (6+ lines, 90%+ the same) is a bad upload; only trusted for an exact match. */
@@ -684,6 +801,9 @@ class LyricsSource(
 
         fun fromEntry(o: JSONObject): Lyrics? {
             if (o.optBoolean("instrumental")) return null
+            // LRCLIB's lyricsfile carries word times when hasWordSync says so; it beats the line-timed LRC
+            if (!o.isNull("lyricsfile")) parseLyricsFile(o.optString("lyricsfile")).takeIf { l -> l.any { it.words.isNotEmpty() } }
+                ?.let { return Lyrics.Timed(it) }
             val synced = if (o.isNull("syncedLyrics")) "" else o.optString("syncedLyrics")
             parseLrc(synced).takeIf { it.isNotEmpty() }?.let { return Lyrics.Timed(it) }
             val plain = if (o.isNull("plainLyrics")) "" else o.optString("plainLyrics")
@@ -727,7 +847,7 @@ class LyricsSource(
             return (0 until results.length()).map { results.getJSONObject(it) }
                 .filter { it.optString("trackName").trim().equals(title.trim(), true) && abs(it.optDouble("duration", 0.0) - durationSec) <= 3 &&
                     words(it.optString("artistName")).any { w -> w in ours } }
-                .sortedByDescending { !it.isNull("syncedLyrics") }
+                .sortedWith(compareByDescending<JSONObject> { it.optBoolean("hasWordSync") }.thenByDescending { !it.isNull("syncedLyrics") })
                 .firstNotNullOfOrNull { fromEntry(it)?.takeUnless(::isJunk) }
         }
 

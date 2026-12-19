@@ -24,6 +24,11 @@ fun NowPlayingArt.next(): NowPlayingArt = when (this) {
     NowPlayingArt.Poster -> NowPlayingArt.Cover
 }
 
+/** How the sung words are drawn, in the Poster and on the full lyrics page alike; one button changes both. */
+enum class LyricsStyle(val label: String) {
+    Classic("Classic"), Railway("Railway"), Impact("Impact"), NightGlass("Night Glass"),
+}
+
 const val FIRST_LAUNCH_SEEN = "first_launch_seen"
 
 /**
@@ -402,6 +407,16 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
     val lyricsTranslate: StateFlow<Boolean> = _lyricsTranslate
     fun setLyricsTranslate(on: Boolean) { _lyricsTranslate.value = on; prefs.edit().putBoolean(LYRICS_TRANSLATE, on).apply() }
 
+    private val _lyricsWordSync = MutableStateFlow(prefs.getBoolean(LYRICS_WORD_SYNC, true))
+    /** Word-timed lyrics win over line-timed ones, even when a line-timed source answers first. On unless turned off. */
+    val lyricsWordSync: StateFlow<Boolean> = _lyricsWordSync
+    fun setLyricsWordSync(on: Boolean) { _lyricsWordSync.value = on; prefs.edit().putBoolean(LYRICS_WORD_SYNC, on).apply() }
+
+    private val _lyricsStyle = MutableStateFlow(runCatching { LyricsStyle.valueOf(prefs.getString(LYRICS_STYLE, null)!!) }.getOrDefault(LyricsStyle.Classic))
+    /** The lyrics style (Classic, Railway, Impact, Night Glass), shared by the Poster and the full lyrics page. */
+    val lyricsStyle: StateFlow<LyricsStyle> = _lyricsStyle
+    fun setLyricsStyle(style: LyricsStyle) { _lyricsStyle.value = style; prefs.edit().putString(LYRICS_STYLE, style.name).apply() }
+
     private val _lyricsShift = MutableStateFlow(
         prefs.all.mapNotNull { (k, v) -> if (k.startsWith(LYRICS_SHIFT) && v is Int) k.removePrefix(LYRICS_SHIFT) to v else null }.toMap(),
     )
@@ -497,6 +512,8 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
         const val HIDE_NON_MUSIC = "hide_non_music"
         const val LYRICS_OFF = "lyrics_off"
         const val LYRICS_TRANSLATE = "lyrics_translate"
+        const val LYRICS_WORD_SYNC = "lyrics_word_sync"
+        const val LYRICS_STYLE = "lyrics_style"
         /** Followed by a song id. */
         const val LYRICS_SHIFT = "lyrics_shift_"
         const val LYRICS_PICK = "lyrics_pick_"

@@ -42,11 +42,11 @@ val SETTING_TYPES: Map<String, String> = plainSettingTypes().let { plain ->
 }
 
 private fun plainSettingTypes(): Map<String, String> =
-    listOf(Settings.JIOSAAVN, Settings.HIFI, Settings.MONOCHROME, Settings.LOSSLESS_HEAD_START, Settings.UPGRADE_ON_MOBILE_DATA, Settings.DATA_SAVER, Settings.SAVE_LOW, Settings.KEEP_SCREEN_ON, Settings.SAME_LOUDNESS, Settings.SKIP_SILENCE, Settings.SMART_TRIM, Settings.EQ_ON, Settings.MONO, Settings.SPATIAL_ON, Settings.PURE_BLACK, Settings.SOUND_PER_DEVICE, Settings.LYRICS_TRANSLATE, Settings.TUNE_LIMITER, Settings.HIDE_NON_MUSIC).associateWith { "boolean" } +
+    listOf(Settings.JIOSAAVN, Settings.HIFI, Settings.MONOCHROME, Settings.LOSSLESS_HEAD_START, Settings.UPGRADE_ON_MOBILE_DATA, Settings.DATA_SAVER, Settings.SAVE_LOW, Settings.KEEP_SCREEN_ON, Settings.SAME_LOUDNESS, Settings.SKIP_SILENCE, Settings.SMART_TRIM, Settings.EQ_ON, Settings.MONO, Settings.SPATIAL_ON, Settings.PURE_BLACK, Settings.SOUND_PER_DEVICE, Settings.LYRICS_TRANSLATE, Settings.LYRICS_WORD_SYNC, Settings.TUNE_LIMITER, Settings.HIDE_NON_MUSIC).associateWith { "boolean" } +
         listOf(Settings.PITCH, Settings.FADE, Settings.TRANSITION, Settings.SILENCE_DB, Settings.SILENCE_CUT, Settings.ACCENT_COLOR, Settings.SPATIAL_HZ, Settings.SPATIAL_DB, Settings.SPATIAL_AMOUNT,
             Settings.TUNE_BALANCE, Settings.TUNE_WIDTH, Settings.TUNE_GAIN, Settings.TUNE_HIGH_PASS, Settings.TUNE_LOW_PASS, Settings.TUNE_NIGHT, Settings.CACHE_MB, Settings.RECAP_YEAR).associateWith { "int" } +
         (Settings.SPEED to "float") +
-        listOf(Settings.ARTISTS, Settings.NAME, Settings.THEME, Settings.EQ_PRESET, Settings.EQ_LEVELS, Settings.EQ_BANDS_KEY, Settings.EQ_BEFORE, Settings.EQ_SHAPE, Settings.EQ_BASE, Settings.SOUND_SET, Settings.SOUND_STYLE, Settings.NOW_PLAYING_ART, Settings.ACCENT, Settings.ARTIST_NAMES, Settings.ADD_ONS, Settings.ADD_ON_NAMES, Settings.LOSSLESS_ORDER, Settings.LYRICS_OFF, Settings.CHORD_PROVIDER, Settings.RADIO_FAVOURITES, "recent_searches").associateWith { "string" } +
+        listOf(Settings.ARTISTS, Settings.NAME, Settings.THEME, Settings.EQ_PRESET, Settings.EQ_LEVELS, Settings.EQ_BANDS_KEY, Settings.EQ_BEFORE, Settings.EQ_SHAPE, Settings.EQ_BASE, Settings.SOUND_SET, Settings.SOUND_STYLE, Settings.NOW_PLAYING_ART, Settings.ACCENT, Settings.ARTIST_NAMES, Settings.ADD_ONS, Settings.ADD_ON_NAMES, Settings.LOSSLESS_ORDER, Settings.LYRICS_OFF, Settings.LYRICS_STYLE, Settings.CHORD_PROVIDER, Settings.RADIO_FAVOURITES, "recent_searches").associateWith { "string" } +
         ("not_suggested" to "set")
 
 /** The range each number setting can be picked in; a restored value outside it is pulled back to the nearest end. */
