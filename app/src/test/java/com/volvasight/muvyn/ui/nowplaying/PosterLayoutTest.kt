@@ -160,7 +160,7 @@ class PosterLayoutTest {
             MusicTheme {
                 NowPlayingContent(
                     playing.copy(isPlaying = false), SaveUi.Unsaved, {}, {}, {}, {},
-                    onSeek = { sought = it },
+                    onSeek = { sought = it }, onShuffle = {}, onRepeat = {}, onSave = {}, onMore = {},
                     art = artState.value, onArt = { artState.value = it },
                 )
             }
