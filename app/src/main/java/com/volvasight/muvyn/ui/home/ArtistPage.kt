@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.volvasight.muvyn.ui.home
 
 import android.graphics.BitmapFactory
