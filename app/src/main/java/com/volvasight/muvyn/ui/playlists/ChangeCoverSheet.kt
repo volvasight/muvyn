@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -110,7 +112,7 @@ fun SongCoverPicker(songs: List<SongEntity>, onPick: (SongEntity) -> Unit, onBac
     BackHandler(onBack = onBack)
     var chosen by remember { mutableStateOf<String?>(null) }
     val scheme = MaterialTheme.colorScheme
-    Column(modifier.fillMaxSize().background(scheme.background).statusBarsPadding()) {
+    Column(modifier.fillMaxSize().background(scheme.background).windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)) {
         Row(Modifier.padding(start = 4.dp, end = 20.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack, Modifier.size(48.dp)) { Icon(Icons.Back, "Back") }
             Text("Pick a cover", style = MaterialTheme.typography.titleLarge)
@@ -144,7 +146,7 @@ fun CropScreen(picture: Bitmap, onDone: (Bitmap) -> Unit, onCancel: () -> Unit, 
     val density = LocalDensity.current
     var zoom by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding().padding(bottom = bottomInset)) {
+    Column(modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(bottom = bottomInset)) {
         Row(Modifier.padding(start = 4.dp, end = 20.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onCancel, Modifier.size(48.dp)) { Icon(Icons.Close, "Cancel", tint = Color.White) }
             Text("Move and zoom", style = MaterialTheme.typography.titleLarge, color = Color.White)

@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
 import com.volvasight.muvyn.ui.theme.WhiteStatusIcons
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.DropdownMenu
@@ -208,7 +208,7 @@ fun MuvynWrappedScreen(
             finally { working = false; toast = done }
         }
     }
-    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val top = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
     // the back arrow and the period button float on the page, in its ink
     val header: @Composable (Color) -> Unit = { ink ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp).ix(), verticalAlignment = Alignment.CenterVertically) {

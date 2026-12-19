@@ -33,7 +33,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
@@ -196,6 +197,10 @@ fun NowPlayingContent(
     // up as it starts, even though the panel itself closes back to the cover on a song change.
     var chordsOn by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(chordsOn) { onChordsToggle(chordsOn) }
+    // sideways clean view (Kyra): tapping the right pane hides every button but the
+    // seekbar, leaving title, artist and the words with the room the buttons had;
+    // tapping again brings them back. Kept here so Cover, Vinyl and Poster share it.
+    var cleanLandscape by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val client = LocalImageClient.current
     val files = androidx.compose.ui.platform.LocalContext.current.contentResolver
     val tint by produceState<Color?>(null, song.id, client) { value = coverTint(client, song.thumbnailUrl, song.localThumbPath, files) }
@@ -287,6 +292,7 @@ fun NowPlayingContent(
                 state, save, note, lyrics, sung, output, onClose, onToggle, onNext, onPrev, onShuffle, onRepeat,
                 position, onSeek, onSave, onMore, onNote, onOpenArtist, onMode, onOutput, onRetryLyrics,
                 onTrim, onQuality, lyricsTranslate, onLyricsTranslate, lyricsStyle, onLyricsStyle, speed, sleep, sleepLeft, onSleep, speedLabel, onSpeed, onArt,
+                clean = cleanLandscape, onToggleClean = { cleanLandscape = !cleanLandscape },
             )
             else if (m == NowPlayingMode.Cover) BoxWithConstraints(Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
@@ -353,6 +359,7 @@ fun NowPlayingContent(
                     position, onSeek, onSave, onMore, onNote, onOpenArtist, onMode, onOutput, onRetryLyrics,
                     onTrim, onQuality, lyricsTranslate, onLyricsTranslate, lyricsStyle, onLyricsStyle, speed,
                     sleep, sleepLeft, onSleep, speedLabel, onSpeed, starred, onStar, seekbar = true,
+                    clean = cleanLandscape, onToggleClean = { cleanLandscape = !cleanLandscape },
                     modifier = Modifier.width(pane).align(Alignment.CenterEnd).fillMaxHeight(),
                 ) else Column(
                     Modifier.fillMaxWidth().offset(y = titleTopDp.dp)
@@ -517,7 +524,7 @@ private fun BigCover(
         // white on both themes: it sits on the shade. Sideways it is gone entirely —
         // Kyra crossed the grabber and "Playing from" out; the pane carries the rest
         if (!landscape) CompositionLocalProvider(LocalContentColor provides Color.White) {
-            Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
+            Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)) {
                 Column(
                     Modifier.fillMaxWidth().height(48.dp).clickable(onClickLabel = "Close player", onClick = onClose),
                     Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
@@ -541,7 +548,7 @@ private fun BigCover(
             }
         }
         if (corner != null) CompositionLocalProvider(LocalContentColor provides Color.White) {
-            Box(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 4.dp, end = 8.dp)) { corner() }
+            Box(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(top = 4.dp, end = 8.dp)) { corner() }
         }
     }
 }
@@ -860,7 +867,7 @@ private fun ModeView(
         var pulled by remember { mutableStateOf(0f) }
         // only the header starts a pull down, so the list below keeps its own scrolling
         Column(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).draggable(
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).draggable(
                 rememberDraggableState { pulled += it }, Orientation.Vertical,
                 onDragStarted = { pulled = 0f },
                 onDragStopped = { v -> if (pulled > with(density) { 56.dp.toPx() } || v > 1_800f) onMode(NowPlayingMode.Cover) },
@@ -1252,7 +1259,11 @@ internal fun coverGradientColors(cover: android.graphics.Bitmap?): CoverGradient
  * edge instead, so no second bar there), and every button in two rows at the bottom —
  * transport, then lyrics, queue, translate, style, download, ⋯ and the output, the last
  * four plain with no background behind them — a step smaller than upright. Nothing sits
- * over the artwork.
+ * over the artwork. Tapping the pane (the words included: sideways they never open the
+ * full lyrics page, that stays upright-only) hides every button but the seekbar —
+ * title, artist and words remain, the words taking the buttons' room — and tapping
+ * again brings the buttons back. The buttons, seekbar, artist and pills keep their
+ * own taps; only a tap nothing else claimed toggles.
  */
 @Composable
 private fun LandscapePane(
@@ -1265,12 +1276,14 @@ private fun LandscapePane(
     lyricsStyle: com.volvasight.muvyn.data.LyricsStyle, onLyricsStyle: (com.volvasight.muvyn.data.LyricsStyle) -> Unit,
     speed: Float, sleep: SleepState, sleepLeft: () -> Long?, onSleep: () -> Unit,
     speedLabel: String?, onSpeed: () -> Unit, starred: Boolean, onStar: () -> Unit,
-    seekbar: Boolean, modifier: Modifier = Modifier,
+    seekbar: Boolean, clean: Boolean, onToggleClean: () -> Unit, modifier: Modifier = Modifier,
 ) {
     val song = state.current ?: return
     val live = song.isRadio
+    val toggleClean by androidx.compose.runtime.rememberUpdatedState(onToggleClean)
     Column(
         modifier.windowInsetsPadding(WindowInsets.navigationBars)
+            .pointerInput(Unit) { detectTapGestures { toggleClean() } }
             .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1281,7 +1294,7 @@ private fun LandscapePane(
             )
             // the quality badge plain at the top right in every sideways layout, clear of
             // the artist and the words; the seekbar below carries only its times
-            if (!live) state.quality?.let {
+            if (!live && !clean) state.quality?.let {
                 QualityPill(
                     it,
                     Modifier.padding(start = 12.dp).clip(RoundedCornerShape(8.dp))
@@ -1294,13 +1307,13 @@ private fun LandscapePane(
             MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.3).sp),
             onOpenArtist,
         )
-        if (note != null) Text(
+        if (note != null && !clean) Text(
             note, Modifier.padding(top = 4.dp).fillMaxWidth().clickable(onClickLabel = "Edit note", onClick = onNote)
                 .semantics { contentDescription = "Your note: $note" },
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, lineHeight = 20.sp),
             color = Faint, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        if (sleep != SleepState.Off || speedLabel != null) Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(8.dp)) {
+        if (!clean && (sleep != SleepState.Off || speedLabel != null)) Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(8.dp)) {
             if (speedLabel != null) InfoPill(Icons.Speed, speedLabel, "Change speed, pitch and style", onSpeed)
             if (sleep != SleepState.Off) SleepPill(sleep, sleepLeft, onSleep)
         }
@@ -1312,17 +1325,24 @@ private fun LandscapePane(
                 lyricsStyle != com.volvasight.muvyn.data.LyricsStyle.Classic && readyLyrics != null -> StyledLyrics(
                     lyricsStyle, readyLyrics, sung, state.isPlaying, speed, translate, compact = true,
                     Modifier.fillMaxSize()
-                        .clickable(role = Role.Button, onClickLabel = "Show all lyrics") { onMode(NowPlayingMode.Lyrics) }
-                        .semantics { contentDescription = "Show all lyrics" },
+                        .clickable(role = Role.Button, onClickLabel = if (clean) "Show buttons" else "Hide buttons") { onToggleClean() }
+                        .semantics { contentDescription = if (clean) "Show buttons" else "Hide buttons" },
                     centered = true,
                 )
                 else -> PosterWords(
                     lyrics, sung, state.isPlaying, speed, translate, onRetryLyrics,
-                    Modifier.fillMaxSize(), fontSize = 27f, centered = true,
-                ) { onMode(NowPlayingMode.Lyrics) }
+                    Modifier.fillMaxSize(), fontSize = if (clean) 32f else 27f, centered = true,
+                    tapLabel = if (clean) "Show buttons" else "Hide buttons",
+                ) { onToggleClean() }
             }
         }
         if (seekbar && !live) ProgressBar(state, position, Modifier.fillMaxWidth(), onSeek, onTrim, onQuality, showQuality = false)
+        androidx.compose.animation.AnimatedVisibility(
+            !clean,
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
+        ) {
+        Column {
         if (live) Box(Modifier.fillMaxWidth().padding(top = 4.dp), Alignment.Center) {
             PlayButton(state, onToggle, footprint = 60.dp, circle = 54.dp, glyph = 44.dp)
         } else Controls(
@@ -1349,6 +1369,8 @@ private fun LandscapePane(
                 Alignment.Center,
             ) { Icon(outputIcon(output.look), null, Modifier.size(22.dp), tint = Faint) }
         }
+        }
+        }
     }
 }
 
@@ -1373,6 +1395,7 @@ private fun PosterView(
     lyricsStyle: com.volvasight.muvyn.data.LyricsStyle, onLyricsStyle: (com.volvasight.muvyn.data.LyricsStyle) -> Unit, speed: Float,
     sleep: SleepState, sleepLeft: () -> Long?, onSleep: () -> Unit, speedLabel: String?, onSpeed: () -> Unit,
     onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit,
+    clean: Boolean = false, onToggleClean: () -> Unit = {},
 ) {
     val song = state.current ?: return
     var hint by remember { mutableStateOf<String?>(null) }
@@ -1510,7 +1533,7 @@ private fun PosterView(
                 position, onSeek, onSave, onMore, onNote, onOpenArtist, onMode, onOutput, onRetryLyrics,
                 onTrim, onQuality, translate, onTranslate, lyricsStyle, onLyricsStyle, speed,
                 sleep, sleepLeft, onSleep, speedLabel, onSpeed, starred = false, onStar = {},
-                seekbar = false,
+                seekbar = false, clean = clean, onToggleClean = onToggleClean,
                 modifier = Modifier.width(pageWidth * .46f).align(Alignment.CenterEnd).fillMaxHeight(),
             )
         } else Column(Modifier.fillMaxSize()) {
@@ -1746,7 +1769,7 @@ private fun PosterWords(
     lyrics: LyricsUi, sung: () -> Long, playing: Boolean, speed: Float, translate: Boolean,
     onRetry: () -> Unit, modifier: Modifier,
     /** The sung words' size: the poster's 38 upright, smaller in the sideways pane. */
-    fontSize: Float = 38f, centered: Boolean = false, onShowAll: () -> Unit,
+    fontSize: Float = 38f, centered: Boolean = false, tapLabel: String = "Show all lyrics", onShowAll: () -> Unit,
 ) {
     val ready = (lyrics as? LyricsUi.Ready)?.lyrics
     val timed = (ready as? com.volvasight.muvyn.data.Lyrics.Timed)?.lines
@@ -1780,8 +1803,8 @@ private fun PosterWords(
     )
     Box(
         modifier.clip(RoundedCornerShape(8.dp))
-            .clickable(role = Role.Button, onClickLabel = "Show all lyrics", onClick = onShowAll)
-            .semantics { contentDescription = "Show all lyrics" },
+            .clickable(role = Role.Button, onClickLabel = tapLabel, onClick = onShowAll)
+            .semantics { contentDescription = tapLabel },
     ) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
             when {

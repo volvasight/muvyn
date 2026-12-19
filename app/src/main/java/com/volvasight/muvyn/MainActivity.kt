@@ -17,7 +17,6 @@ import com.volvasight.muvyn.ui.FadeBarSpec
 import com.volvasight.muvyn.ui.SlideOverlay
 import com.volvasight.muvyn.ui.FadeBar
 import com.volvasight.muvyn.ui.BarTab
-import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
@@ -25,6 +24,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -182,6 +182,21 @@ class MainActivity : ComponentActivity() {
         sharedText(intent)?.let { shared.value = it }
     }
 
+    /** Kyra: no notification bar over MUVYN, upright or sideways. A swipe from the top
+     *  brings it back for a moment, then it hides itself again; the layouts keep the
+     *  room it used (their insets ignore its visibility), so nothing jumps. */
+    private fun hideStatusBar() {
+        val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // a dialog, the keyboard or coming back from another app can leave it showing
+        if (hasFocus) hideStatusBar()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // the manifest's starting theme only paints the splash; the app itself keeps the plain theme
         setTheme(android.R.style.Theme_DeviceDefault_NoActionBar)
@@ -199,6 +214,7 @@ class MainActivity : ComponentActivity() {
             view.remove()
         }
         enableEdgeToEdge()
+        hideStatusBar()
         val container = (application as MusicApp).container
         setContent {
             val theme by container.settings.theme.collectAsStateWithLifecycle()
@@ -445,7 +461,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
             if (!covered) Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = FadeBarSpec.solid(mini, navInset))) },
-                contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+                contentWindowInsets = WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
             ) { pad ->
                 if (route != Routes.MUVYN_WRAPPED && !artistPage) TopGlow()
                 Box(Modifier.padding(if (artistPage || route == Routes.MUVYN_WRAPPED) { val dir = androidx.compose.ui.platform.LocalLayoutDirection.current; androidx.compose.foundation.layout.PaddingValues(start = pad.calculateStartPadding(dir), end = pad.calculateEndPadding(dir), bottom = pad.calculateBottomPadding()) } else pad).consumeWindowInsets(pad).fillMaxSize().nestedScroll(fold.connection)) {

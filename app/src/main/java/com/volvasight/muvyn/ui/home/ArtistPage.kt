@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -181,7 +181,7 @@ internal fun ArtistPage(
 
     val list = rememberLazyListState()
     val heroH = LocalConfiguration.current.screenHeightDp.dp * .44f
-    val statusH = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+    val statusH = with(density) { WindowInsets.statusBarsIgnoringVisibility.getTop(density).toDp() }
 
     // the screen hands this page the whole height, status bar included, so the photo starts at the very top
     Box(Modifier.fillMaxSize().background(Bg)) {

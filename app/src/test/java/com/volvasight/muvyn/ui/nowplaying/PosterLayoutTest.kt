@@ -275,6 +275,44 @@ class PosterLayoutTest {
         compose.onNodeWithContentDescription("Song position").assertIsDisplayed()
     }
 
+    // Kyra sideways: tapping the right pane hides every button but the seekbar —
+    // title, artist and words stay, the words taking the buttons' room — tapping
+    // again brings them back, and tapping the words never opens the full lyrics
+    // page sideways (that stays upright-only). The artwork still cycles layouts.
+    @Test @Config(qualifiers = "w891dp-h411dp") fun landscapeTapHidesButtonsButSeekbarAndWordsNeverOpenFullLyrics() {
+        val artState = androidx.compose.runtime.mutableStateOf(NowPlayingArt.Cover)
+        val modes = mutableListOf<NowPlayingMode>()
+        compose.setContent {
+            MusicTheme {
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier.size(891.dp, 411.dp)
+                ) {
+                    NowPlayingContent(
+                        playing.copy(isPlaying = false), SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                        onMode = { modes += it },
+                        art = artState.value, onArt = { artState.value = it },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Play").assertIsDisplayed()
+        // a real touch on the words: one toggle only, not the pane's detector too
+        compose.onNodeWithContentDescription("Hide buttons").performTouchInput { click(center) }
+        compose.onNodeWithContentDescription("Play").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Lyrics").assertDoesNotExist()
+        compose.onNodeWithContentDescription("More options").assertDoesNotExist()
+        // what stays: the seekbar, the title and the artist
+        compose.onNodeWithContentDescription("Song position").assertIsDisplayed()
+        compose.onNodeWithText("Title").assertIsDisplayed()
+        assertTrue("words sideways must not open full lyrics: $modes", modes.none { it == NowPlayingMode.Lyrics })
+        compose.onNodeWithContentDescription("Show buttons").performTouchInput { click(center) }
+        compose.onNodeWithContentDescription("Play").assertIsDisplayed()
+        assertTrue("words sideways must not open full lyrics: $modes", modes.none { it == NowPlayingMode.Lyrics })
+        // the artwork on the left still cycles the layout
+        compose.onNodeWithContentDescription("Title cover art").performClick()
+        assertEquals(NowPlayingArt.Vinyl, artState.value)
+    }
+
     @Test fun noLayoutButtonAndTheArtworkItselfCyclesCoverVinylPoster() {
         // the bottom-left layout button is gone; the artwork carries the action instead, named
         // for accessibility, and activating it cycles Cover -> Vinyl -> Poster -> Cover

@@ -79,7 +79,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -277,7 +277,7 @@ private fun PlaylistHero(name: String, subtitle: String?, coverSongs: List<SongE
     val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val heroH = LocalConfiguration.current.screenHeightDp.dp * .55f
-    val statusH = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+    val statusH = with(density) { WindowInsets.statusBarsIgnoringVisibility.getTop(density).toDp() }
     val toned = fadeColor(tint, scheme.background, scheme.surfaceContainerHigh)
     val ink = if (scheme.background.luminance() < .5f) Color.White else scheme.onBackground
     com.volvasight.muvyn.ui.theme.WhiteStatusIcons()
@@ -375,7 +375,7 @@ fun PlaylistDetailContent(
             }
         }
         if (picked != null) {
-            SelectTopBar(picked.size, ready && picked.size == songs.size, { onPicked(null) }, { onPicked(if (picked.size == songs.size) emptySet() else songs.map { it.id }.toSet()) }, Modifier.padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()))
+            SelectTopBar(picked.size, ready && picked.size == songs.size, { onPicked(null) }, { onPicked(if (picked.size == songs.size) emptySet() else songs.map { it.id }.toSet()) }, Modifier.padding(top = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()))
             SelectActions(all.filter { it.id in picked }, songs.filter { it.isSaved }.map { it.id }.toSet(), actions, Modifier.align(Alignment.BottomCenter)) { onPicked(null) }
         }
     }

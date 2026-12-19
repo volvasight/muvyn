@@ -20,7 +20,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -108,7 +109,7 @@ fun FirstLaunchScreen(
     
     // a Surface, so text takes the theme's ink: outside the Scaffold it would default to black on the dark background
     androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
-    Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility).imePadding()) {
         val starters by vm.starters.collectAsStateWithLifecycle()
         if (intro == Intro.WELCOME) {
             WelcomeStep(starters, onFresh = vm::startFresh, onRestore = onRestore)
