@@ -45,9 +45,10 @@ internal fun peekLine(lyrics: Lyrics?, at: Long): String? = when (lyrics) {
 }
 
 /**
- * The lyrics translation toggle, sitting in the lyrics part of every layout (the peek on Cover
- * and Vinyl, beside the poster's words, the lyrics page's header) so it never needs a trip to
- * Settings. It writes the same setting Settings shows — on by default — so the two never disagree.
+ * The lyrics translation toggle, up by the title in every layout (beside download and ⋯ on
+ * Cover and Vinyl, beside the style pill on the Poster, in the lyrics page's header) so it
+ * never needs a trip to Settings. It writes the same setting Settings shows — on by default —
+ * so the two never disagree.
  */
 @Composable
 internal fun TranslateButton(on: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 48.dp, plain: Boolean = false) {
@@ -66,15 +67,14 @@ internal fun TranslateButton(on: Boolean, onToggle: (Boolean) -> Unit, modifier:
 }
 
 /**
- * Under the title: a note, the line being sung, the translate toggle and ">". Tapping the line
- * opens lyrics mode. The row keeps its height with no lyrics too, so the controls don't move
- * between songs or while lyrics load.
+ * Under the title: a note, the line being sung and ">". Tapping the line opens lyrics mode.
+ * The row keeps its height with no lyrics too, so the controls don't move between songs or
+ * while lyrics load.
  */
 @Composable
 internal fun LyricsPeek(
     lyrics: LyricsUi, sung: () -> Long, onShowAll: () -> Unit, onRetry: () -> Unit = {},
     modifier: Modifier = Modifier, big: Boolean = false,
-    translate: Boolean = true, onTranslate: (Boolean) -> Unit = {},
 ) {
     val ready = (lyrics as? LyricsUi.Ready)?.lyrics
     // changes only when the sung line does, so the position ticks stop here
@@ -114,7 +114,6 @@ internal fun LyricsPeek(
                 )
             }
         }
-        TranslateButton(translate, onTranslate)
         if (lyrics != LyricsUi.Loading) Icon(Icons.Chevron, null, Modifier.size(18.dp), tint = Faint)
     }
 }

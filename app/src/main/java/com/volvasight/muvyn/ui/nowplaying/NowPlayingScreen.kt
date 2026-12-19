@@ -359,12 +359,12 @@ fun NowPlayingContent(
                         .onSizeChanged { body = with(density) { it.height.toDp() } }
                         .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 20.dp),
                 ) {
-                    TitleRow(song, save, note, onSave, onMore, onNote, Modifier.padding(horizontal = 12.dp), starred, onStar, onOpenArtist)
+                    TitleRow(song, save, note, onSave, onMore, onNote, Modifier.padding(horizontal = 12.dp), starred, onStar, onOpenArtist, lyricsTranslate, onLyricsTranslate)
                     if (live) {
                         LiveBar(state.onAir, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(18f, 6f, gaps).dp))
                         LiveControls(state, onToggle, Modifier.padding(top = vinylGapDp(16f, 4f, gaps).dp))
                     } else {
-                        LyricsPeek(lyrics, sung, { onMode(NowPlayingMode.Lyrics) }, onRetryLyrics, Modifier.padding(start = 12.dp, end = 12.dp, top = vinylGapDp(10f, 2f, gaps).dp), big = poster, translate = lyricsTranslate, onTranslate = onLyricsTranslate)
+                        LyricsPeek(lyrics, sung, { onMode(NowPlayingMode.Lyrics) }, onRetryLyrics, Modifier.padding(start = 12.dp, end = 12.dp, top = vinylGapDp(10f, 2f, gaps).dp), big = poster)
                         ProgressBar(state, position, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(8f, 2f, gaps).dp), onSeek, onTrim, onQuality)
                         Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, position, onSeek, Modifier.padding(top = vinylGapDp(16f, 4f, gaps).dp))
                     }
@@ -636,9 +636,9 @@ private fun ArtistText(song: com.volvasight.muvyn.data.source.Song, style: andro
     )
 }
 
-/** Title and artist the same size, the note under them, then save and the round ⋯ for the song menu. */
+/** Title and artist the same size, the note under them, then translate, save and the round ⋯ for the song menu. */
 @Composable
-private fun TitleRow(song: com.volvasight.muvyn.data.source.Song, save: SaveUi, note: String?, onSave: () -> Unit, onMore: () -> Unit, onNote: () -> Unit, modifier: Modifier, starred: Boolean = false, onStar: () -> Unit = {}, onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit = {}) {
+private fun TitleRow(song: com.volvasight.muvyn.data.source.Song, save: SaveUi, note: String?, onSave: () -> Unit, onMore: () -> Unit, onNote: () -> Unit, modifier: Modifier, starred: Boolean = false, onStar: () -> Unit = {}, onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit = {}, translate: Boolean = true, onTranslate: (Boolean) -> Unit = {}) {
     val big = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.3).sp)
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -654,6 +654,8 @@ private fun TitleRow(song: com.volvasight.muvyn.data.source.Song, save: SaveUi, 
             // a station can't be saved or added to a list; the star keeps it in Your stations
             IconButton(onStar, Modifier.size(48.dp)) { Icon(if (starred) Icons.Star else Icons.StarOutline, if (starred) "Remove from Your stations" else "Add to Your stations", Modifier.size(26.dp)) }
         } else {
+            // translate up here with download and ⋯, to Kyra's arrow — not down in the peek row
+            TranslateButton(translate, onTranslate)
             // a file on the phone is already there: nothing to save
             if (!song.isLocal) SaveButton(save, onSave)
             RoundMore(onMore)
@@ -1490,10 +1492,11 @@ private fun PosterView(
                         Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp),
                     ) { onMode(NowPlayingMode.Lyrics) }
                 }
-                // the style button and the translate toggle at the head of the words
-                Column(Modifier.align(Alignment.TopEnd), horizontalAlignment = Alignment.End) {
-                    LyricsStyleButton(lyricsStyle, onLyricsStyle)
+                // translate beside the style pill at the head of the words, to Kyra's arrow —
+                // level with it, not stacked under it
+                Row(Modifier.align(Alignment.TopEnd), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
                     TranslateButton(translate, onTranslate)
+                    LyricsStyleButton(lyricsStyle, onLyricsStyle)
                 }
                 }
             }

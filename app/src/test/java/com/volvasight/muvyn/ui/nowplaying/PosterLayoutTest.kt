@@ -1,11 +1,13 @@
 package com.volvasight.muvyn.ui.nowplaying
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.absoluteValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -472,12 +474,26 @@ class PosterLayoutTest {
                 )
             }
         }
-        // Cover: in the peek row
-        compose.onNodeWithContentDescription("Translate lyrics").assertIsDisplayed().performClick()
+        // Cover: up in the title row, level with download and ⋯ to Kyra's arrow, and
+        // clear above the peek line it used to sit in
+        val translate = compose.onNodeWithContentDescription("Translate lyrics").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val save = compose.onNodeWithContentDescription("Save on this phone").getUnclippedBoundsInRoot()
+        val more = compose.onNodeWithContentDescription("More options").getUnclippedBoundsInRoot()
+        assertTrue("translate $translate save $save", ((translate.top + translate.bottom) - (save.top + save.bottom)).absoluteValue < 4.dp)
+        assertTrue("translate $translate more $more", translate.right <= save.left && save.right <= more.left + 4.dp)
+        assertTrue("translate $translate", translate.bottom <= compose.onNodeWithContentDescription("Show all lyrics. hold the light tonight").getUnclippedBoundsInRoot().top)
+        compose.onNodeWithContentDescription("Translate lyrics").performClick()
         assertEquals(false, translateState.value)
-        // Poster: at the head of the words
+        // Vinyl: the same title row
+        artState.value = NowPlayingArt.Vinyl
+        compose.onNodeWithContentDescription("Translate lyrics").assertIsDisplayed()
+        // Poster: beside the style pill, level with it, not stacked under it
         artState.value = NowPlayingArt.Poster
-        compose.onNodeWithContentDescription("Translate lyrics").assertIsDisplayed().performClick()
+        val posterTranslate = compose.onNodeWithContentDescription("Translate lyrics").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val style = compose.onNodeWithContentDescription("Lyrics style: Classic").getUnclippedBoundsInRoot()
+        assertTrue("translate $posterTranslate style $style", posterTranslate.right <= style.left + 4.dp)
+        assertTrue("translate $posterTranslate style $style", ((posterTranslate.top + posterTranslate.bottom) - (style.top + style.bottom)).absoluteValue < 4.dp)
+        compose.onNodeWithContentDescription("Translate lyrics").performClick()
         assertEquals(true, translateState.value)
         // the lyrics page itself: in its header
         modeState.value = NowPlayingMode.Lyrics

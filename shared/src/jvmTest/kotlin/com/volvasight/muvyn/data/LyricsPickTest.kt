@@ -114,6 +114,31 @@ class LyricsPickTest {
         assertEquals(listOf(LyricWord(1000, 1800, "Konco "), LyricWord(1800, 2600, "mesra")), l.lines[0].words)
     }
 
+    @Test fun lastwaveBareWordsAndSyllablesGetTheirSpacesFromTheLine() {
+        // Kyra's phone: Auto picked Lastwave and Impact showed ITCOULDALLBEYOURSIFYOU — that
+        // entry's words arrive bare, no trailing spaces, unlike the shape above. Whole words
+        // take the line's spaces back; syllables stay joined until the line's space, so
+        // "Perjalanan" never becomes "Perja la nan"; a censored word the line doesn't spell
+        // still ends with the space before the next word that matches.
+        fun line(text: String, vararg words: String) = JSONObject().put("start", 1000).put("end", 9000).put("text", text)
+            .put("words", org.json.JSONArray(words.mapIndexed { i, w -> JSONObject().put("text", w).put("start", 1000 + i * 100) }))
+        val lines = LyricsSource.lastwaveLines(org.json.JSONArray()
+            .put(line("It could all be yours if you", "It", "could", "all", "be", "yours", "if", "you"))
+            .put(line("Perjalanan membawamu", "Perja", "la", "nan", "mem", "ba", "wa", "mu"))
+            .put(line("can't ******* stand it", "can't", "fucking", "stand", "it"))
+            .put(line("Can you hear the silence?", "Can ", "you ", "hear ", "the ", "silence?")))
+        assertEquals(
+            listOf("It ", "could ", "all ", "be ", "yours ", "if ", "you"),
+            lines[0].words.map { it.text },
+        )
+        assertEquals(listOf("Perja", "la", "nan ", "mem", "ba", "wa", "mu"), lines[1].words.map { it.text })
+        assertEquals(listOf("can't ", "fucking ", "stand ", "it"), lines[2].words.map { it.text })
+        assertEquals(listOf("Can ", "you ", "hear ", "the ", "silence?"), lines[3].words.map { it.text })
+        // and the words join back into each line, which is what every style and the
+        // Classic page's sweep rely on
+        lines.filterIndexed { i, _ -> i != 2 }.forEach { assertEquals(it.text, it.words.joinToString("") { w -> w.text }.trim()) }
+    }
+
     @Test fun lastwaveAnswerForAnotherSongIsAMiss() = runBlocking {
         assertNull(lastwave(lastwaveAnswer("Konco Mesra 2", 301_000)).from(song, Lyrics.LASTWAVE))
         assertNull(lastwave(lastwaveAnswer("Konco Mesra", 250_000)).from(song, Lyrics.LASTWAVE))

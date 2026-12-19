@@ -588,18 +588,46 @@ class LyricsSource(
         private fun unescapeXml(s: String) = decodeEntities(s)
 
         /**
-         * Lastwave's lines: "start", "end", "text", and "words" (each "text" keeps its space, "end" may be missing: then it
-         * ends where the next word starts). Background singing ("isBg") is left out, as from the other sources.
+         * Lastwave's lines: "start", "end", "text", and "words" ("end" may be missing: then it ends where
+         * the next word starts). Its entries come in two shapes: some words keep the space after them,
+         * others are bare whole words or syllables with no spaces at all — joined as they arrive, the
+         * bare shape read as one long word in every style (Kyra's "ITCOULDALLBEYOURSIFYOU"). So each
+         * word is matched back into the line's own text in order and takes the whitespace that follows
+         * it there: whole words gain their space, syllables ("Perja"+"la"+"nan") stay joined until the
+         * line's space. A word that doesn't spell the line (censored, other punctuation) keeps its own
+         * text, and the next word that does match lends it the space the line has before that word.
+         * Background singing ("isBg") is left out, as from the other sources.
          */
         fun lastwaveLines(lines: JSONArray): List<LyricLine> = (0 until lines.length()).map { lines.getJSONObject(it) }
             .filter { !it.optBoolean("isBg") && it.optString("text").isNotBlank() }.map { l ->
-                val ws = l.optJSONArray("words")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty().filter { it.optString("text").isNotEmpty() }
+                val text = l.optString("text").trim()
+                val ws = l.optJSONArray("words")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty().filter { it.optString("text").isNotBlank() }
                 val lineEnd = l.optLong("end", l.optLong("start"))
+                val texts = ArrayList<String>(ws.size)
+                var cursor = 0
+                for (w in ws) {
+                    val raw = w.optString("text")
+                    val core = raw.trim()
+                    val found = text.indexOf(core, cursor)
+                    if (found < 0) {
+                        texts += raw
+                    } else {
+                        // skipped line text holding a space (a censored word before this one)
+                        // means the word before it ended there, space and all
+                        if (found > cursor && text.substring(cursor, found).any { it.isWhitespace() } &&
+                            texts.isNotEmpty() && !texts.last().endsWith(' ')
+                        ) texts[texts.lastIndex] = texts.last() + " "
+                        val after = found + core.length
+                        val space = text.substring(after).takeWhile { it.isWhitespace() }
+                        texts += core + space
+                        cursor = after + space.length
+                    }
+                }
                 val words = ws.mapIndexed { n, w ->
                     val at = w.optLong("start")
-                    LyricWord(at, maxOf(at, w.optLong("end", ws.getOrNull(n + 1)?.optLong("start") ?: lineEnd)), w.optString("text"))
+                    LyricWord(at, maxOf(at, w.optLong("end", ws.getOrNull(n + 1)?.optLong("start") ?: lineEnd)), texts[n])
                 }
-                LyricLine(minOf(l.optLong("start"), words.firstOrNull()?.startMs ?: Long.MAX_VALUE), l.optString("text").trim(), words)
+                LyricLine(minOf(l.optLong("start"), words.firstOrNull()?.startMs ?: Long.MAX_VALUE), text, words)
             }.sortedBy { it.atMs }
 
         /** The timed lines of a Unison entry, or null when it is empty or plain text. */
