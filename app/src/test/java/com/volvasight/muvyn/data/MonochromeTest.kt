@@ -68,6 +68,16 @@ class MonochromeTest {
         server.shutdown()
     }
 
+    @Test fun theNextCandidateIsTriedWhenTheFirstIsNotFlac() = runBlocking {
+        val server = MockWebServer().apply {
+            enqueue(MockResponse().setBody(answer(track("8", "Creep", 238640), track("9", "Creep", 238640))))
+            enqueue(file(body = "<htm")); enqueue(file()); start()
+        }
+        val found = source(server).find(creep)!!
+        assertTrue(found.url, found.url.endsWith("/track/9"))
+        server.shutdown()
+    }
+
     @Test fun aFileThatIsNotFlacIsNoMatch() = runBlocking {
         val server = MockWebServer().apply { enqueue(MockResponse().setBody(answer(track("9", "Creep", 238640)))); enqueue(file(body = "<htm")); start() }
         assertNull(source(server).find(creep))

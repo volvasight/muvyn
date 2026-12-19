@@ -67,6 +67,7 @@ class AppContainer(private val context: Context) {
         NewPipeSource(), com.volvasight.muvyn.data.source.JioSaavnSource(client)::find, { settings.jioSaavn.value },
         { addOns.inOrder() },
         losslessReady = { if (settings.monochrome.value) playbackSession.get() },
+        headStartMs = { if (settings.losslessHeadStart.value) 2_000L else 0L },
         // InnerTube, for artist pages only (one browse call); search and playback stay on NewPipe as before,
         // and an artist the browse can't answer falls back to the NewPipe page
         artistBrowse = com.volvasight.muvyn.data.source.youtube.YouTubeSource(
@@ -77,12 +78,12 @@ class AppContainer(private val context: Context) {
     private val apiUserAgent = "MUVYN/${BuildConfig.VERSION_NAME} (https://github.com/volvasight/muvyn)"
     val musicBrainz = com.volvasight.muvyn.data.muvynwrapped.MusicBrainz(client, userAgent = apiUserAgent)
     val resolver = StreamResolver(source)
-    /** Swaps a song's stored copy for a better one found after it started, between plays and not on mobile data. */
+    /** Swaps a song's stored copy for a better one found after it started, between plays; on mobile data only when the Lossless page allows it. */
     @get:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     val upgrader by lazy {
         com.volvasight.muvyn.player.QualityUpgrader(
             songCache, choosing, resolver, context.getSharedPreferences("better_copy", Context.MODE_PRIVATE),
-            onUnmetered = { !connectivity.isActiveNetworkMetered }, isSaved = { db.songs().get(it)?.filePath != null },
+            mayUseData = { !connectivity.isActiveNetworkMetered || settings.upgradeOnMobileData.value }, isSaved = { db.songs().get(it)?.filePath != null },
             http = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(client).setUserAgent(com.volvasight.muvyn.data.source.OkHttpDownloader.USER_AGENT),
             client = client,
             dir = java.io.File(context.cacheDir, "upgrades"),

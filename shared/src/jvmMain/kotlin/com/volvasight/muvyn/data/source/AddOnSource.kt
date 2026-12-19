@@ -83,34 +83,33 @@ class AddOnSource(
         try {
             val search = base.newBuilder().addPathSegment("search").addQueryParameter("q", "$title ${song.artist.removeSuffix(" - Topic")}").build()
             val tracks = json(search)?.optJSONArray("tracks") ?: return answered(miss(song, "the search answer isn't JSON"))
-            val hit = List(tracks.length()) { tracks.optJSONObject(it) }.filterNotNull().firstOrNull { t ->
+            val hits = List(tracks.length()) { tracks.optJSONObject(it) }.filterNotNull().filter { t ->
                 val artist = t.optJSONArray("artists")?.let { a -> List(a.length()) { a.optString(it) } } ?: listOf(t.optString("artist"))
                 t.optString("id").isNotEmpty() && isSameRecording(song, t.optString("title"), artist, t.optString("album"), t.optDouble("duration", 0.0).toLong())
-            } ?: return answered(miss(song, "no match among ${tracks.length()} results"))
-            val stream = json(base.newBuilder().addPathSegment("stream").addPathSegment(hit.optString("id")).addQueryParameter("quality", "LOSSLESS").build())
-                ?: return answered(miss(song, "the stream answer isn't JSON"))
-            if (stream.optBoolean("encrypted")) return answered(miss(song, "the stream is encrypted"))
-            val url = stream.optString("url").takeIf { it.isNotEmpty() }?.let { base.resolve(it) } ?: return answered(miss(song, "no stream link"))
-            // the link is the add-on's word, not the listener's: https anywhere public, plain http only back to a
-            // home-network add-on itself, and a public add-on never into the home network
-            if (!addOnUrlAllowed(base, url)) return answered(miss(song, "the stream link points somewhere an add-on may not"))
-            // the first bytes say whether it really is FLAC; the range's total gives the bitrate for the label.
-            // An HLS playlist, a lossy file or a server that ignores Range is no match; a DASH playlist is read below
-            val total = if (stream.optString("format") == "dash" || stream.optString("manifest") == "dash") DASH
-            else client.newCall(request(url).header("Range", "bytes=0-3").build()).read { r ->
-                if (r.code >= 500) throw IOException("HTTP ${r.code}")
-                val head = r.body!!.source().let { if (it.request(4)) it.readUtf8(4) else "" }
-                when {
-                    r.isSuccessful && (head == "<?xm" || head == "<MPD") -> DASH
-                    r.code != 206 || head != "fLaC" -> -1L
-                    else -> r.header("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: 0L
+            }
+            if (hits.isEmpty()) return answered(miss(song, "no match among ${tracks.length()} results"))
+            // every sure match is tried in turn, at the highest quality first: the first may be a preview,
+            // encrypted or not FLAC while the next candidate, or a lower quality of it, is the full copy
+            var reason = "no usable copy"
+            var failure: IOException? = null
+            for (hit in hits.take(MAX_CANDIDATES)) {
+                for (quality in addOnQualityOrder(addOn.qualities)) {
+                    try {
+                        val (found, why) = attempt(base, hit, quality)
+                        if (found != null) return answered(found.also { seen[song.id] = Seen(now(), it) })
+                        reason = why
+                    } catch (e: InterruptedIOException) {
+                        throw e
+                    } catch (e: IOException) {
+                        failure = e
+                        reason = "the stream failed (${e.javaClass.simpleName})"
+                        log("${addOn.key}: candidate ${hit.optString("id")} at $quality failed (${e.javaClass.simpleName}), trying the next")
+                    }
                 }
             }
-            if (total == DASH) return answered(dash(song, url))
-            if (total < 0) return answered(miss(song, "the copy isn't FLAC"))
-            val sec = hit.optDouble("duration", 0.0)
-            val kbps = if (total > 0 && sec > 0) (total * 8 / (sec * 1000)).toInt() else 0
-            return answered(ResolvedStream(url.toString(), "audio/flac", kbps, now() + LINK_LIFE_MS, addOn = addOn.key).also { seen[song.id] = Seen(now(), it) })
+            // every try failing outright is this add-on failing, not a sure no-match to remember
+            failure?.let { if (reason.startsWith("the stream failed")) throw it }
+            return answered(miss(song, reason))
         } catch (e: InterruptedIOException) {
             // slow is not broken: some add-ons take 15 s a call and answer the next time
             log("${addOn.key}: ${song.id} too slow (${e.javaClass.simpleName})")
@@ -123,16 +122,44 @@ class AddOnSource(
         }
     }
 
+    /** One candidate at one quality: the stream, or null and why not, so the next quality or candidate can be tried. */
+    private suspend fun attempt(base: HttpUrl, hit: JSONObject, quality: String): Pair<ResolvedStream?, String> {
+        val stream = json(base.newBuilder().addPathSegment("stream").addPathSegment(hit.optString("id")).addQueryParameter("quality", quality).build())
+            ?: return null to "the stream answer isn't JSON"
+        if (stream.optBoolean("encrypted")) return null to "the stream is encrypted"
+        val url = stream.optString("url").takeIf { it.isNotEmpty() }?.let { base.resolve(it) } ?: return null to "no stream link"
+        // the link is the add-on's word, not the listener's: https anywhere public, plain http only back to a
+        // home-network add-on itself, and a public add-on never into the home network
+        if (!addOnUrlAllowed(base, url)) return null to "the stream link points somewhere an add-on may not"
+        // the first bytes say whether it really is FLAC; the range's total gives the bitrate for the label.
+        // An HLS playlist, a lossy file or a server that ignores Range is no match; a DASH playlist is read below
+        val total = if (stream.optString("format") == "dash" || stream.optString("manifest") == "dash") DASH
+        else client.newCall(request(url).header("Range", "bytes=0-3").build()).read { r ->
+            if (r.code >= 500) throw IOException("HTTP ${r.code}")
+            val head = r.body!!.source().let { if (it.request(4)) it.readUtf8(4) else "" }
+            when {
+                r.isSuccessful && (head == "<?xm" || head == "<MPD") -> DASH
+                r.code != 206 || head != "fLaC" -> -1L
+                else -> r.header("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: 0L
+            }
+        }
+        if (total == DASH) return dash(url)
+        if (total < 0) return null to "the copy isn't FLAC"
+        val sec = hit.optDouble("duration", 0.0)
+        val kbps = if (total > 0 && sec > 0) (total * 8 / (sec * 1000)).toInt() else 0
+        return ResolvedStream(url.toString(), "audio/flac", kbps, now() + LINK_LIFE_MS, addOn = addOn.key) to ""
+    }
+
     /** The DASH playlist at [url], when its track is FLAC in parts this can play and save; the bitrate is the playlist's own. */
-    private suspend fun dash(song: Song, url: HttpUrl): ResolvedStream? {
+    private suspend fun dash(url: HttpUrl): Pair<ResolvedStream?, String> {
         val track = try {
             client.newCall(request(url).build()).read { r ->
                 if (r.code >= 500) throw IOException("HTTP ${r.code}")
                 if (r.isSuccessful) parseDash(r.body!!.stringCapped(HttpCaps.LIST_BYTES, "the add-on"), url.toString()) else null
             }
-        } catch (_: ResponseTooLarge) { null } ?: return miss(song, "a DASH playlist this can't read")
-        if (!track.isFlac) return miss(song, "the DASH copy is ${track.codecs.ifEmpty { "of no codec said" }}, not FLAC")
-        return ResolvedStream(url.toString(), DASH_MIME, (track.bandwidth / 1000).toInt(), now() + LINK_LIFE_MS, addOn = addOn.key).also { seen[song.id] = Seen(now(), it) }
+        } catch (_: ResponseTooLarge) { null } ?: return null to "a DASH playlist this can't read"
+        if (!track.isFlac) return null to "the DASH copy is ${track.codecs.ifEmpty { "of no codec said" }}, not FLAC"
+        return ResolvedStream(url.toString(), DASH_MIME, (track.bandwidth / 1000).toInt(), now() + LINK_LIFE_MS, addOn = addOn.key) to ""
     }
 
     /** Null for an answer that isn't a JSON object (an error page, a Wi-Fi login page); an error code is a failure. */
@@ -163,6 +190,8 @@ class AddOnSource(
         const val SKIP_MS = 3 * 60 * 1000L
         /** The Range probe's answer for a DASH playlist. */
         const val DASH = -2L
+        /** Sure matches tried before giving up: each is up to three quality calls, and the race's minute is shared. */
+        const val MAX_CANDIDATES = 4
     }
 }
 

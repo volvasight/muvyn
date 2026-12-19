@@ -20,6 +20,9 @@ import com.volvasight.muvyn.data.source.ResolvedStream
 import com.volvasight.muvyn.data.source.SaavnResult
 import com.volvasight.muvyn.data.source.Song
 import com.volvasight.muvyn.data.source.decryptMediaUrl
+import com.volvasight.muvyn.data.source.Lossless
+import com.volvasight.muvyn.data.source.cleanTitle
+import com.volvasight.muvyn.data.source.isSameRecording
 import com.volvasight.muvyn.data.source.isSameSong
 import com.volvasight.muvyn.data.source.parseSaavnResults
 import com.volvasight.muvyn.data.source.url320
@@ -126,6 +129,21 @@ class JioSaavnMatcherTest {
         assertFalse(same(hindi, result(title = "तम ह ह")))
         assertFalse(same(hindi.copy(title = "राम"), result(title = "रम")))
     }
+    @Test fun aPartWrittenThreeWaysIsTheSameRecording() {
+        // the Dream Theater case: YouTube writes "Pt. 2: Heretic", Tidal "Part II", both 998 s
+        val song = Song("yt", "In the Presence of Enemies, Pt. 2: Heretic", "Dream Theater", 998, null)
+        assertEquals("in the presence of enemies part 2", cleanTitle(song.title))
+        assertEquals(cleanTitle(song.title), cleanTitle("In the Presence of Enemies - Part II"))
+        assertTrue(isSameRecording(song, "In the Presence of Enemies - Part II", listOf("Dream Theater"), "Systematic Chaos", 998))
+        assertTrue(isSameRecording(song, "In the Presence of Enemies, Part 2", listOf("Dream Theater"), "", 996))
+        // another part, the plain song, another artist, another length: never the same recording
+        assertFalse(isSameRecording(song, "In the Presence of Enemies - Part I", listOf("Dream Theater"), "", 998))
+        assertFalse(isSameRecording(song, "In the Presence of Enemies", listOf("Dream Theater"), "", 998))
+        assertFalse(isSameRecording(song, "In the Presence of Enemies - Part II", listOf("Someone Else"), "", 998))
+        assertFalse(isSameRecording(song, "In the Presence of Enemies - Part II", listOf("Dream Theater"), "", 990))
+        // a live Part 2 keeps its version word and does not match the plain Part 2
+        assertFalse(isSameRecording(song, "In the Presence of Enemies Part 2 (Live)", listOf("Dream Theater"), "", 998))
+    }
     @Test fun threeSecondsApartIsTheLimit() {
         assertTrue(same(youtube, result(sec = 265)))
         assertTrue(same(youtube, result(sec = 259)))
@@ -174,10 +192,26 @@ class ChoosingSourceTest {
         assertEquals("https://x/1", ChoosingSource(yt, { awaitCancellation() }, { true }).resolve(song).url)
         assertTrue(System.currentTimeMillis() - started < 1_000)
     }
-    @Test fun aSlowAnswerIsWaitedForAboutFiveSecondsWhenLookedUpAhead() = runBlocking {
+    @Test fun aSlowAnswerIsWaitedForThePatientWaitWhenLookedUpAhead() = runBlocking {
         val started = System.currentTimeMillis()
-        assertEquals("https://x/1", ChoosingSource(yt, { awaitCancellation() }, { true }).resolve(song, false, true, null).url)
-        assertTrue(System.currentTimeMillis() - started in 4_900..7_000)
+        assertEquals("https://x/1", ChoosingSource(yt, { awaitCancellation() }, { true }, patientWaitMs = 400).resolve(song, false, true, null).url)
+        assertTrue(System.currentTimeMillis() - started in 350..2_000)
+    }
+    @Test fun aTapGivesLosslessAHeadStartBeforeYoutube() = runBlocking {
+        val flac = ResolvedStream("https://x/flac", "audio/flac", 1000, Long.MAX_VALUE, fromHifi = true)
+        val source = ChoosingSource(yt, { null }, { false }, lossless = { listOf(Lossless("hifi") { delay(300); flac }) }, headStartMs = { 2_000 })
+        assertEquals(flac, source.resolve(song))
+    }
+    @Test fun noLosslessCopyDoesNotHoldUpATapForTheWholeHeadStart() = runBlocking {
+        val started = System.currentTimeMillis()
+        val source = ChoosingSource(yt, { null }, { false }, lossless = { listOf(Lossless("hifi") { delay(100); null }) }, headStartMs = { 5_000 })
+        assertEquals("https://x/1", source.resolve(song).url)
+        assertTrue(System.currentTimeMillis() - started < 2_000)
+    }
+    @Test fun headStartOffIsFirstAnswerWins() = runBlocking {
+        val flac = ResolvedStream("https://x/flac", "audio/flac", 1000, Long.MAX_VALUE, fromHifi = true)
+        val source = ChoosingSource(yt, { null }, { false }, lossless = { listOf(Lossless("hifi") { delay(300); flac }) }, headStartMs = { 0 })
+        assertEquals("https://x/1", source.resolve(song).url)
     }
     @Test fun switchOffLowAndPhoneFilesNeverAsk() = runBlocking {
         val asked = mutableListOf<String>()

@@ -24,7 +24,8 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * A song that started from YouTube because it was the quickest answer is stored there as YouTube's copy. Once it has
  * been heard for 30 seconds, this looks for the lossless or JioSaavn copy, and when one exists, swaps the stored copy
- * for it between plays (never under a song being heard) and only on a connection that doesn't count data.
+ * for it between plays (never under a song being heard), and only while [mayUseData] allows: a connection that
+ * doesn't count data, or mobile data when the listener turned that on in Settings > Lossless.
  * One download at a time.
  */
 @UnstableApi
@@ -34,7 +35,8 @@ class QualityUpgrader(
     private val resolver: StreamResolver,
     /** Songs known to have a better copy than the one stored: id to the origin ([ChoosingSource] asks that one first when the song plays). */
     private val better: android.content.SharedPreferences,
-    private val onUnmetered: () -> Boolean,
+    /** The connection may carry an upgrade download now: unmetered, or mobile data the listener allowed. */
+    private val mayUseData: () -> Boolean,
     private val isSaved: suspend (String) -> Boolean,
     private val http: DataSource.Factory? = null,
     /** For a DASH copy, whose parts are joined into one FLAC file ([saveDash]). */
@@ -75,7 +77,7 @@ class QualityUpgrader(
         // a DASH copy plays around the song cache: it is downloaded whole and put in it, like a better copy, so the next play is from the phone
         if (storedOrigin(song.id) == null) resolver.known(song.id)?.takeIf { it.isDash }?.let { offer(song, it) }
         // the look itself is part of the upgrade: on a connection that counts data it waits for a free one
-        if (onUnmetered() && shouldLook(had, source.bestRank(), offers[song.id]?.second?.origin, tried[song.id], now())) {
+        if (mayUseData() && shouldLook(had, source.bestRank(), offers[song.id]?.second?.origin, tried[song.id], now())) {
             tried[song.id] = now()
             val found = source.findBetter(song, had)
             // nothing came back (a slow or refusing server counts too): ask again in 5 minutes, not 30
@@ -96,12 +98,12 @@ class QualityUpgrader(
         return source.findBetter(song, stored)?.takeIf { qualityRank(it.origin) > qualityRank(stored) }
     }
 
-    /** A song has been heard for 30 seconds and a better copy is known: download it whole in the background, on a connection that doesn't count data. */
+    /** A song has been heard for 30 seconds and a better copy is known: download it whole in the background, while the connection may carry it. */
     fun download(song: Song) {
         val (_, offered) = offers[song.id] ?: return
         val http = http ?: return
         val dir = dir ?: return
-        if (!onUnmetered()) return say("not downloading ${song.id}: the connection counts data")
+        if (!mayUseData()) return say("not downloading ${song.id}: the connection counts data")
         if (ready.containsKey(song.id) || !downloading.add(song.id)) return
         say("downloading ${offered.origin} copy of ${song.id}")
         scope.launch {
@@ -111,7 +113,7 @@ class QualityUpgrader(
                     var reresolved = false
                     // at most two rounds: the offered link, and one fresh link when that one had run out
                     while (true) {
-                        if (!onUnmetered()) return@withLock say("not downloading ${song.id}: the connection counts data")
+                        if (!mayUseData()) return@withLock say("not downloading ${song.id}: the connection counts data")
                         if (!linkFresh(stream.expiresAtMs, now())) {
                             if (reresolved) { rest(song); return@withLock }
                             reresolved = true
@@ -123,10 +125,10 @@ class QualityUpgrader(
                         val part = java.io.File(done.path + ".part")
                         part.delete()
                         val fetched = try {
-                            if (!stream.isDash) fetchResuming(http, stream.url, part, { bufferedAheadMs >= LOW_BUFFER_MS }, onUnmetered)
+                            if (!stream.isDash) fetchResuming(http, stream.url, part, { bufferedAheadMs >= LOW_BUFFER_MS }, mayUseData)
                             else client?.let {
                                 com.volvasight.muvyn.data.source.saveDash(it, stream.url, part, {
-                                    if (!onUnmetered()) throw MeteredException()
+                                    if (!mayUseData()) throw MeteredException()
                                     bufferedAheadMs >= LOW_BUFFER_MS
                                 })
                                 Fetch.DONE

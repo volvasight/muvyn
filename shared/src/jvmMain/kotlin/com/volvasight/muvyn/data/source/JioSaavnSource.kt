@@ -38,14 +38,17 @@ class JioSaavnSource(
     suspend fun find(song: Song): ResolvedStream? {
         val url = base.toHttpUrl().newBuilder().addPathSegment("api.php")
             .addQueryParameter("__call", "search.getResults").addQueryParameter("_format", "json").addQueryParameter("_marker", "0")
-            .addQueryParameter("api_version", "4").addQueryParameter("ctx", "web6dot0").addQueryParameter("n", "5").addQueryParameter("p", "1")
+            .addQueryParameter("api_version", "4").addQueryParameter("ctx", "web6dot0").addQueryParameter("n", "10").addQueryParameter("p", "1")
             .addQueryParameter("q", "${searchTitle(song)} ${song.artist.removeSuffix(" - Topic")}").build()
         val body = client.newCall(request(url.toString()).build()).read { r -> if (r.isSuccessful) r.body!!.stringCapped(HttpCaps.JSON_BYTES, "JioSaavn") else throw IOException("HTTP ${r.code}") }
-        val hit = parseSaavnResults(body).firstOrNull { isSameSong(song, it) } ?: return null
-        val link = url320(decryptMediaUrl(hit.encryptedUrl)) ?: return null
-        // the 320 file's name is worked out, not given: without this a missing one fails the song on every play
-        val exists = client.newCall(request(link).header("Range", "bytes=0-0").build()).read { it.code == 200 || it.code == 206 }
-        return if (exists) ResolvedStream(link, "audio/mp4", 320, now() + LINK_LIFE_MS, fromSaavn = true) else null
+        // every sure match is tried in turn: the first one's 320 file may be missing while the next one's is there
+        for (hit in parseSaavnResults(body).filter { isSameSong(song, it) }) {
+            val link = url320(decryptMediaUrl(hit.encryptedUrl)) ?: continue
+            // the 320 file's name is worked out, not given: without this a missing one fails the song on every play
+            val exists = client.newCall(request(link).header("Range", "bytes=0-0").build()).read { it.code == 200 || it.code == 206 }
+            if (exists) return ResolvedStream(link, "audio/mp4", 320, now() + LINK_LIFE_MS, fromSaavn = true)
+        }
+        return null
     }
 
     private fun request(url: String) = Request.Builder().url(url).header("User-Agent", OkHttpDownloader.USER_AGENT)
@@ -142,7 +145,7 @@ private val ARTIST_JOINS = Regex(",|&|/|;|\\s(feat\\.?|ft\\.?|featuring|x|vs\\.?
 private fun plain(s: String) = NOT_WORD.replace(ACCENTS.replace(Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD), ""), " ").trim()
 
 fun cleanTitle(title: String): String = plain(
-    GROUP.replace(title) { m ->
+    GROUP.replace(partNormalised(title)) { m ->
         val group = plain(m.value)
         when {
             !VERSION.containsMatchIn(group) -> if (EXTRA.containsMatchIn(group)) "" else m.value
@@ -164,3 +167,23 @@ fun searchTitle(song: Song): String = cleanTitle(withoutArtist(song.title, artis
 /** Without spaces, so the channel ArijitSinghVEVO is Arijit Singh. */
 fun artistNames(artist: String): Set<String> =
     artist.removeSuffix(" - Topic").removeSuffix("VEVO").split(ARTIST_JOINS).map { plain(it).replace(" ", "") }.filter { it.isNotEmpty() }.toSet()
+
+/** "Pt.", "Part" and a roman number after them, as one marker: the part of a song written three ways. */
+private val PART = Regex("\\b(?:pt|part)\\.?\\s*[-.:]?\\s*(\\d+|xii|xi|x|viii|vii|vi|iv|ix|v|iii|ii|i)\\b", RegexOption.IGNORE_CASE)
+private val ROMAN = mapOf("i" to 1, "ii" to 2, "iii" to 3, "iv" to 4, "v" to 5, "vi" to 6, "vii" to 7, "viii" to 8, "ix" to 9, "x" to 10, "xi" to 11, "xii" to 12)
+
+/**
+ * The title with its part written one way and the part's own subtitle gone: "In the Presence of Enemies, Pt. 2:
+ * Heretic" and "In the Presence of Enemies - Part II" both become "In the Presence of Enemies Part 2", so the
+ * same recording matches however each side wrote it. What follows the part stays only when it marks another
+ * version (a live Part 2 is not the plain Part 2), and a title with no part never gains one, so Part 1, Part 2
+ * and the plain song still never match each other. The artist and length checks in [isSameRecording] are untouched.
+ */
+private fun partNormalised(title: String): String {
+    val m = PART.find(title) ?: return title
+    val n = m.groupValues[1].lowercase().let { it.toIntOrNull() ?: ROMAN[it] } ?: return title
+    val rest = title.substring(m.range.last + 1)
+    val kept = if (VERSION.containsMatchIn(plain(rest))) rest else ""
+    // the dash or comma that introduced the part goes too, or the group rule below would take the part with it
+    return title.substring(0, m.range.first).trimEnd().trimEnd('-', '–', '—', ',', ':', '|').trimEnd() + " Part $n" + kept
+}

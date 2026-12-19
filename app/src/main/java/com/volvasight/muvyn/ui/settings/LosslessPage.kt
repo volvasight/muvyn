@@ -82,6 +82,8 @@ fun LosslessSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp)
     val list by s.addOns.collectAsStateWithLifecycle()
     val hifi by s.hifi.collectAsStateWithLifecycle()
     val monochrome by s.monochrome.collectAsStateWithLifecycle()
+    val headStart by s.losslessHeadStart.collectAsStateWithLifecycle()
+    val upgradeOnMobile by s.upgradeOnMobileData.collectAsStateWithLifecycle()
     // "tries again in N min" counts down while the page is open
     val now by produceState(System.currentTimeMillis()) { while (true) { delay(20_000); value = System.currentTimeMillis() } }
     var options by remember { mutableStateOf<String?>(null) }
@@ -172,6 +174,10 @@ fun LosslessSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp)
         }
         Text("HiFi servers and add-ons get the song's title, artist and length, nothing else.", Modifier.padding(start = 22.dp, end = 22.dp, top = 12.dp),
             style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        Group("When lossless wins") {
+            SwitchItem("Wait a moment for lossless", "A tapped song gives lossless about 2 seconds before YouTube starts it, so the first play is FLAC more often. Songs may start a little slower.", headStart, vm::setLosslessHeadStart)
+            SwitchItem("Upgrade on mobile data", "A better copy found after a song started is downloaded on mobile data too, not only on Wi-Fi. FLAC is 5–10× the data.", upgradeOnMobile, vm::setUpgradeOnMobileData)
+        }
     }
 
     options?.let { origin ->

@@ -24,7 +24,8 @@ fun qualityRank(origin: String?): Int = when {
  * (an add-on [ADDON_WAIT_MS]).
  * The lossless ones ([lossless]: Monochrome and the add-ons that may be asked now, in the listener's order) race as an
  * [OrderedRace]: the highest in the list with a copy wins.
- * A song being played now starts from whichever answers first (usually YouTube); if a better copy arrives later,
+ * A song being played now starts from whichever answers first, YouTube held for a short head start so lossless
+ * can win the first play; if a better copy arrives later,
  * [onBetter] hears of it so the stored copy can be upgraded between plays. A song looked up ahead of time
  * ([patient]) waits for the best answer instead, because nobody is waiting for it yet.
  * [prefer]: the origin of bytes already kept for the song, which it carries on from so one song never mixes two sources.
@@ -42,6 +43,10 @@ class ChoosingSource(
     private val losslessReady: suspend () -> Unit = {},
     /** InnerTube, asked for artist pages and Home's browse shelves only; null keeps every page on [youtube]. Search and playback never go here. */
     private val artistBrowse: MusicSource? = null,
+    /** How long a tapped song lets lossless answer before YouTube may start it; 0 is first-answer-wins as before. */
+    private val headStartMs: () -> Long = { HEAD_START_MS },
+    /** How long a lookup ahead waits for the best answer; the background limit, because nobody is waiting yet. */
+    private val patientWaitMs: Long = BACKGROUND_WAIT_MS,
 ) : MusicSource by youtube {
     override val waitsForBest: Boolean get() = lossless().isNotEmpty() || enabled()
 
@@ -84,18 +89,28 @@ class ChoosingSource(
         if (patient) {
             // the save waits for Monochrome's check as before; the add-ons were asked already and don't wait for it
             if (ll.any { it.origin == MONOCHROME }) withTimeoutOrNull(CHECK_WAIT_MS) { losslessReady() }
-            val chosen = r.ll?.let { withTimeoutOrNull(WAIT_MS) { it.winner.await() } ?: it.bestSoFar() }
-                ?: r.jio?.let { withTimeoutOrNull(WAIT_MS) { it.await() } }
+            val chosen = r.ll?.let { withTimeoutOrNull(patientWaitMs) { it.winner.await() } ?: it.bestSoFar() }
+                ?: r.jio?.let { withTimeoutOrNull(patientWaitMs) { it.await() } }
                 ?: r.yt.await().getOrThrow()
-            // a lookup ahead settles after 5 s, and that link is what plays: a better answer coming later must still be heard of
+            // a lookup ahead settles when its wait runs out, and that link is what plays: a better answer coming later must still be heard of
             offerLater(song, r, chosen)
             return chosen
         }
         val first = CompletableDeferred<ResolvedStream>()
         r.ll?.let { scope.launch { it.first.await()?.let(first::complete) } }
         r.jio?.let { scope.launch { it.await()?.let(first::complete) } }
+        // lossless gets a head start on a tap: YouTube's answer is held for it, unless every better source
+        // has already answered with nothing, so a song with no lossless copy is not held up for the whole wait
+        val headStart = headStartMs().takeIf { it > 0 && r.ll != null } ?: 0L
+        val tappedAt = System.currentTimeMillis()
         scope.launch {
-            r.yt.await().onSuccess(first::complete).onFailure { e -> if (r.ll?.first?.await() == null && r.jio?.await() == null) first.completeExceptionally(e) }
+            r.yt.await().onSuccess { yt ->
+                if (headStart > 0 && !first.isCompleted) {
+                    val betterSettled = scope.async { r.ll?.first?.await(); r.jio?.await() }
+                    withTimeoutOrNull((tappedAt + headStart - System.currentTimeMillis()).coerceAtLeast(0)) { betterSettled.await() }
+                }
+                first.complete(yt)
+            }.onFailure { e -> if (r.ll?.first?.await() == null && r.jio?.await() == null) first.completeExceptionally(e) }
         }
         val chosen = first.await()
         offerLater(song, r, chosen)
@@ -147,9 +162,9 @@ class ChoosingSource(
         ll.firstOrNull { it.origin == prefer }?.let { l ->
             // a tap plays from ExoPlayer's loading thread: only a save waits for the check
             if (patient && l.origin == MONOCHROME) withTimeoutOrNull(CHECK_WAIT_MS) { losslessReady() }
-            ask(l.find, song)?.let { return it }
+            ask(l.find, song, if (patient) waitOf(l) else WAIT_MS)?.let { return it }
         }
-        if (prefer != "youtube" && jioOn) ask(saavn, song)?.let { return it }
+        if (prefer != "youtube" && jioOn) ask(saavn, song, if (patient) BACKGROUND_WAIT_MS else WAIT_MS)?.let { return it }
         return youtube.resolve(song, false)
     }
 
@@ -161,6 +176,6 @@ class ChoosingSource(
 
     private companion object {
         const val MONOCHROME = "monochrome"
-        const val WAIT_MS = 5_000L; const val BACKGROUND_WAIT_MS = 25_000L; const val ADDON_WAIT_MS = 60_000L; const val CHECK_WAIT_MS = 90_000L
+        const val WAIT_MS = 5_000L; const val HEAD_START_MS = 2_000L; const val BACKGROUND_WAIT_MS = 25_000L; const val ADDON_WAIT_MS = 60_000L; const val CHECK_WAIT_MS = 90_000L
     }
 }

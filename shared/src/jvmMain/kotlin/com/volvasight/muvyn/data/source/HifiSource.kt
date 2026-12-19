@@ -133,15 +133,28 @@ class HifiSource(
         val root = base.toHttpUrl()
         val search = root.newBuilder().addPathSegment("search").addPathSegment("")
             .addQueryParameter("s", "${searchTitle(song)} ${song.artist.removeSuffix(" - Topic")}")
-            .addQueryParameter("limit", "8").build()
+            .addQueryParameter("limit", "16").build()
         val body = json(client, search) ?: throw IOException("the search answer isn't JSON")
         val results = parseHifiResults(body)
-        val hit = results.firstOrNull { it.playable && isSameRecording(song, it.title, it.artists, it.album, it.durationSec) }
-            ?: return Outcome.NoMatch.also {
-                log("$base: no match for ${song.id} \"${song.title}\" ${song.durationSec}s among ${results.joinToString { "\"${it.title}\" ${it.durationSec}s" }}")
+        val hits = results.filter { it.playable && isSameRecording(song, it.title, it.artists, it.album, it.durationSec) }
+        if (hits.isEmpty()) return Outcome.NoMatch.also {
+            log("$base: no match for ${song.id} \"${song.title}\" ${song.durationSec}s among ${results.joinToString { "\"${it.title}\" ${it.durationSec}s" }}")
+        }
+        // every sure match is tried in turn: the first may be a preview or a broken file while the next is the full copy
+        var failure: Exception? = null
+        for (hit in hits) {
+            try {
+                stream(client, root, hit, song)?.let { return Outcome.Found(it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = e
+                log("${root.host}: candidate ${hit.id} failed (${e.javaClass.simpleName}), trying the next")
             }
-        val stream = stream(client, root, hit, song) ?: return Outcome.NoMatch
-        return Outcome.Found(stream)
+        }
+        // every candidate failed outright is this instance failing, not a sure no-match to remember
+        failure?.let { throw it }
+        return Outcome.NoMatch
     }
 
     /**

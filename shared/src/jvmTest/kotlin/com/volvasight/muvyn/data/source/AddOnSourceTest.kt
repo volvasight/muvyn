@@ -21,8 +21,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 class AddOnSourceTest {
     private val song = Song("yt1", "Midnight Ferry", "The Low Tides", 200, null)
     private var search: () -> MockResponse = { MockResponse().setBody("""{"tracks":[{"id":"t1","title":"Midnight Ferry","artist":"The Low Tides","duration":201}]}""") }
-    private var stream: () -> MockResponse = { MockResponse().setBody("""{"url":"${server.url("/file/t1")}","codec":"flac"}""") }
-    private var file: () -> MockResponse = { MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 0-3/40000000").setBody(Buffer().writeUtf8("fLaC")) }
+    private var stream: (RecordedRequest) -> MockResponse = { MockResponse().setBody("""{"url":"${server.url("/file/t1")}","codec":"flac"}""") }
+    private var file: (RecordedRequest) -> MockResponse = { MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 0-3/40000000").setBody(Buffer().writeUtf8("fLaC")) }
     private val asked = CopyOnWriteArrayList<RecordedRequest>()
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
@@ -31,8 +31,8 @@ class AddOnSourceTest {
                 val p = request.path.orEmpty()
                 return when {
                     p.startsWith("/search") -> search()
-                    p.startsWith("/stream/") -> stream()
-                    p.startsWith("/file/") -> file()
+                    p.startsWith("/stream/") -> stream(request)
+                    p.startsWith("/file/") -> file(request)
                     p.startsWith("/m.mpd") -> MockResponse().setBody(playlist)
                     else -> MockResponse().setResponseCode(404)
                 }
@@ -54,8 +54,44 @@ class AddOnSourceTest {
         assertEquals("audio/flac", found.mimeType)
         assertEquals(1592, found.bitrateKbps)
         assertEquals(AddOnStatus.Working, source.status.value)
-        assertEquals("LOSSLESS", asked.first { it.path!!.startsWith("/stream/t1") }.requestUrl!!.queryParameter("quality"))
+        assertEquals("HI_RES_LOSSLESS", asked.first { it.path!!.startsWith("/stream/t1") }.requestUrl!!.queryParameter("quality"))
         assertEquals("bytes=0-3", asked.first { it.path!!.startsWith("/file/") }.getHeader("Range"))
+    }
+
+    @Test fun highestQualityFirstWithFallback() = runBlocking {
+        stream = { r ->
+            when (r.requestUrl!!.queryParameter("quality")) {
+                "HI_RES_LOSSLESS" -> MockResponse().setBody("{\"url\":\"${server.url("/file/t1")}\",\"encrypted\":true}")
+                "max" -> MockResponse().setResponseCode(404)
+                else -> MockResponse().setBody("{\"url\":\"${server.url("/file/t1")}\",\"codec\":\"flac\"}")
+            }
+        }
+        assertNotNull(source.find(song))
+        assertEquals(listOf("HI_RES_LOSSLESS", "max", "LOSSLESS"),
+            asked.filter { it.path!!.startsWith("/stream/") }.map { it.requestUrl!!.queryParameter("quality") })
+    }
+
+    @Test fun manifestQualitiesAreAskedHighestFirstAsWritten() = runBlocking {
+        val named = AddOnSource(OkHttpClient(), hifi.copy(qualities = listOf("FLAC", "Lossless", "Hi-Res")), { clock })
+        stream = { r ->
+            if (r.requestUrl!!.queryParameter("quality") == "Hi-Res") MockResponse().setBody("{\"url\":\"${server.url("/file/t1")}\"}")
+            else MockResponse().setBody("{\"url\":\"${server.url("/file/t1")}\",\"encrypted\":true}")
+        }
+        assertNotNull(named.find(song))
+        assertEquals(listOf("Hi-Res"), asked.filter { it.path!!.startsWith("/stream/") }.map { it.requestUrl!!.queryParameter("quality") })
+        assertEquals(listOf("Hi-Res", "Lossless", "FLAC"), addOnQualityOrder(listOf("FLAC", "Lossless", "Hi-Res")))
+        assertEquals(listOf("max", "lossless"), addOnQualityOrder(listOf("lossless", "max")))
+    }
+
+    @Test fun theNextCandidateIsTriedWhenTheFirstIsNotFlac() = runBlocking {
+        search = { MockResponse().setBody("{\"tracks\":[{\"id\":\"t1\",\"title\":\"Midnight Ferry\",\"artist\":\"The Low Tides\",\"duration\":201},{\"id\":\"t2\",\"title\":\"Midnight Ferry\",\"artist\":\"The Low Tides\",\"duration\":200}]}") }
+        stream = { r -> MockResponse().setBody("{\"url\":\"${server.url("/file/" + r.path!!.substringAfter("/stream/").substringBefore("?"))}\"}") }
+        file = { r ->
+            if (r.path!!.startsWith("/file/t1")) MockResponse().setResponseCode(206).setBody(Buffer().writeUtf8("ID3\u0003...."))
+            else MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 0-3/40000000").setBody(Buffer().writeUtf8("fLaC"))
+        }
+        val found = source.find(song)!!
+        assertTrue(found.url.endsWith("/file/t2"))
     }
 
     private var playlist = ""

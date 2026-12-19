@@ -121,6 +121,31 @@ class HifiTest {
         a.shutdown(); b.shutdown()
     }
 
+    @Test fun theNextCandidateIsTriedWhenTheFirstIsAPreview() = runBlocking {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path.startsWith("/search/") -> MockResponse().setBody(
+                        "{\"data\":{\"items\":[" +
+                            "{\"id\":8,\"title\":\"Creep\",\"duration\":238,\"audioQuality\":\"HI_RES_LOSSLESS\",\"artists\":[{\"name\":\"Radiohead\"}],\"album\":{\"title\":\"Pablo Honey\"}}," +
+                            "{\"id\":9,\"title\":\"Creep\",\"duration\":238,\"audioQuality\":\"HI_RES_LOSSLESS\",\"artists\":[{\"name\":\"Radiohead\"}],\"album\":{\"title\":\"Pablo Honey\"}}]}}",
+                    )
+                    path.startsWith("/track/") -> MockResponse().setBody(
+                        trackAnswer(server, if (request.requestUrl!!.queryParameter("id") == "8") "PREVIEW" else "FULL"),
+                    )
+                    path.startsWith("/file.flac") -> MockResponse().setResponseCode(206)
+                        .setHeader("Content-Range", "bytes 0-3/29390678").setBody(Buffer().writeUtf8("fLaC...."))
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        assertEquals(24, source(server).find(creep)!!.bitDepth)
+        server.shutdown()
+    }
+
     @Test fun aPreviewIsNeverTaken() = runBlocking {
         val server = instance(presentation = "PREVIEW")
         assertNull(source(server).find(creep))

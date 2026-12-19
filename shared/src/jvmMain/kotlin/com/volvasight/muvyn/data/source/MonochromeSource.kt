@@ -64,7 +64,7 @@ class MonochromeSource(
         try {
             var pass = session?.get()
             val search = base.toHttpUrl().newBuilder().addPathSegments("search/tracks")
-                .addQueryParameter("q", "${searchTitle(song)} ${song.artist.removeSuffix(" - Topic")}").addQueryParameter("limit", "8").build()
+                .addQueryParameter("q", "${searchTitle(song)} ${song.artist.removeSuffix(" - Topic")}").addQueryParameter("limit", "16").build()
             suspend fun searchWith(p: String?) = searchOnce(search.withPass(p)) ?: searchOnce(search.withPass(p), last = true)!!
             val body = try { searchWith(pass) } catch (_: Refused) {
                 // the pass was refused: renewed once and asked once more; a second refusal is a plain miss, no pause
@@ -75,36 +75,51 @@ class MonochromeSource(
                     ?: return null.also { log("${song.id}: the search was refused, asked again next time") }
             }
             val results = parseMonochromeResults(body)
-            val hit = results.firstOrNull { it.playable && isSameRecording(song, it.title, it.artists, "", it.durationMs / 1000) }
-                ?: return null.also {
-                    seen[song.id] = Seen(now(), null)
-                    log("no match for ${song.id} \"${song.title}\" ${song.durationSec}s among ${results.joinToString { "\"${it.title}\" ${it.durationMs / 1000}s" }}")
+            val hits = results.filter { it.playable && isSameRecording(song, it.title, it.artists, "", it.durationMs / 1000) }
+            if (hits.isEmpty()) return null.also {
+                seen[song.id] = Seen(now(), null)
+                log("no match for ${song.id} \"${song.title}\" ${song.durationSec}s among ${results.joinToString { "\"${it.title}\" ${it.durationMs / 1000}s" }}")
+            }
+            // every sure match is tried in turn: the first may not be FLAC, or its file may be gone, while the next is the copy
+            var lastCode = 0
+            var anyNotFlac = false
+            var unanswered = false
+            for (hit in hits) {
+                val track = base.toHttpUrl().newBuilder().addPathSegments("track").addPathSegment(hit.id).build()
+                // the first bytes say whether it really is FLAC; the range's total says how big, which gives the bitrate for the label.
+                // -1: not FLAC. null: the server said no this time (busy, an error), so it is asked again next time
+                var code = 0
+                suspend fun check(p: String?) = client.newCall(request(track.withPass(p)).header("Range", "bytes=0-3").build()).read { r ->
+                    code = r.code
+                    if (code != 206 && code != 200) return@read null
+                    if (r.body!!.source().readUtf8(4) == "fLaC") r.header("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: 0L else -1L
                 }
-            val track = base.toHttpUrl().newBuilder().addPathSegments("track").addPathSegment(hit.id).build()
-            // the first bytes say whether it really is FLAC; the range's total says how big, which gives the bitrate for the label.
-            // -1: not FLAC, kept as no match. null: the server said no this time (busy, an error), so it is asked again next time
-            var code = 0
-            suspend fun check(p: String?) = client.newCall(request(track.withPass(p)).header("Range", "bytes=0-3").build()).read { r ->
-                code = r.code
-                if (code != 206 && code != 200) return@read null
-                if (r.body!!.source().readUtf8(4) == "fLaC") r.header("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: 0L else -1L
+                var checked = check(pass)
+                var fresh = false
+                if (code == 401 && pass != null) {
+                    // the pass was refused: renewed once, and the check asked once more with the new one
+                    renewed(pass)?.let { pass = it; fresh = true; checked = check(it) }
+                }
+                lastCode = code
+                if (checked == null) {
+                    // asked too often, or the pass refused: the next candidate would only be refused too
+                    if (code == 429 || (code == 401 && !fresh)) {
+                        downUntil = now() + if (code == 429) RATE_LIMITED_MS else refusedMs()
+                        return null.also { log("${song.id}: the file check got answer $code, asked again next time") }
+                    }
+                    unanswered = true
+                    log("${song.id}: candidate ${hit.id} check got answer $code, trying the next")
+                    continue
+                }
+                if (checked < 0) { anyNotFlac = true; log("${song.id}: candidate ${hit.id} isn't FLAC, trying the next"); continue }
+                val kbps = if (checked > 0 && hit.durationMs > 0) (checked * 8 / hit.durationMs).toInt() else 0
+                // the link dies with its pass, so neither this cache nor StreamResolver's keeps it longer
+                val expires = if (pass != null && session != null) minOf(now() + LINK_LIFE_MS, session.expiresAtMs()) else now() + LINK_LIFE_MS
+                return ResolvedStream(track.withPass(pass), "audio/flac", kbps, expires, fromMonochrome = true).also { seen[song.id] = Seen(now(), it, pass) }
             }
-            var checked = check(pass)
-            var fresh = false
-            if (code == 401 && pass != null) {
-                // the pass was refused: renewed once, and the check asked once more with the new one
-                renewed(pass)?.let { pass = it; fresh = true; checked = check(it) }
-            }
-            val total = checked ?: return null.also {
-                if (code == 429) downUntil = now() + RATE_LIMITED_MS
-                if (code == 401 && !fresh) downUntil = now() + refusedMs()
-                log("${song.id}: the file check got answer $code, asked again next time")
-            }
-            if (total < 0) return null.also { seen[song.id] = Seen(now(), null); log("${song.id}: the found copy isn't FLAC") }
-            val kbps = if (total > 0 && hit.durationMs > 0) (total * 8 / hit.durationMs).toInt() else 0
-            // the link dies with its pass, so neither this cache nor StreamResolver's keeps it longer
-            val expires = if (pass != null && session != null) minOf(now() + LINK_LIFE_MS, session.expiresAtMs()) else now() + LINK_LIFE_MS
-            return ResolvedStream(track.withPass(pass), "audio/flac", kbps, expires, fromMonochrome = true).also { seen[song.id] = Seen(now(), it, pass) }
+            // surely no FLAC copy only when every candidate answered and none was FLAC; a refusal is asked again next time
+            if (anyNotFlac && !unanswered) seen[song.id] = Seen(now(), null)
+            return null.also { log("${song.id}: no FLAC copy among ${hits.size} candidates, last answer $lastCode") }
         } catch (e: IOException) {
             // asked too often (429): a short pause. Any other failure: the server is left alone for a few minutes
             downUntil = now() + if (e.message?.contains("429") == true) RATE_LIMITED_MS else DOWN_MS

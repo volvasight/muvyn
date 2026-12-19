@@ -63,6 +63,8 @@ class SettingsViewModel(
     fun setJioSaavn(on: Boolean) { settings.setJioSaavn(on); forgetLinks() }
     fun setMonochrome(on: Boolean) { settings.setMonochrome(on); forgetLinks() }
     fun setHifi(on: Boolean) { settings.setHifi(on); forgetLinks() }
+    fun setLosslessHeadStart(on: Boolean) { settings.setLosslessHeadStart(on); forgetLinks() }
+    fun setUpgradeOnMobileData(on: Boolean) { settings.setUpgradeOnMobileData(on) }
     // any change to the lossless list counts from the next song looked up, so links found before are dropped
     fun addAddOn(a: com.volvasight.muvyn.data.source.AddOn) { settings.addAddOn(a); forgetLinks() }
     fun removeAddOn(key: String) { settings.removeAddOn(key); forgetLinks() }

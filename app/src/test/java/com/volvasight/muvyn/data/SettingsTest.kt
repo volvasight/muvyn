@@ -223,13 +223,15 @@ class SettingsTest {
         val fresh = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("lossless-fresh", 0)
         Settings(fresh).apply {
             assertTrue(hifi.value); assertTrue(monochrome.value); assertTrue(losslessOn())
+            assertTrue(losslessHeadStart.value); assertTrue(upgradeOnMobileData.value)
             assertEquals(listOf("hifi", "monochrome"), losslessOrder.value)
         }
         // someone who turned it off keeps it off; nobody is forced back on
         val chosen = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("lossless-chosen", 0)
-        Settings(chosen).apply { setHifi(false); setMonochrome(false) }
+        Settings(chosen).apply { setHifi(false); setMonochrome(false); setLosslessHeadStart(false); setUpgradeOnMobileData(false) }
         Settings(chosen).apply {
             assertFalse(hifi.value); assertFalse(monochrome.value); assertFalse(losslessOn())
+            assertFalse(losslessHeadStart.value); assertFalse(upgradeOnMobileData.value)
         }
         // an order kept from before HiFi existed keeps its places, with HiFi at the end
         val old = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("lossless-old-order", 0)

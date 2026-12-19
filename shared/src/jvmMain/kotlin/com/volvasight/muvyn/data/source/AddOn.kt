@@ -17,7 +17,11 @@ import java.util.concurrent.TimeUnit
  * A server the listener added by its link, asked for a lossless copy of the song alongside Monochrome.
  * [key] is short and filename-safe: it ends the origin, and the desktop keeps copies with the origin as the extension.
  */
-data class AddOn(val key: String, val base: String, val name: String, val version: String = "", val on: Boolean = true, val wifiOnly: Boolean = false) {
+data class AddOn(
+    val key: String, val base: String, val name: String, val version: String = "", val on: Boolean = true, val wifiOnly: Boolean = false,
+    /** The quality names its manifest offers, as written there; empty when it says none. Asked highest first, see [addOnQualityOrder]. */
+    val qualities: List<String> = emptyList(),
+) {
     val origin get() = "addon-$key"
 }
 
@@ -54,7 +58,10 @@ val AddOn.host: String
 fun AddOn.validated(): AddOn? {
     if (!KEY.matches(key)) return null
     val checkedBase = addOnBase(base) ?: return null
-    return copy(base = checkedBase, name = name.trim().take(200).ifEmpty { key }, version = version.trim().take(50))
+    return copy(
+        base = checkedBase, name = name.trim().take(200).ifEmpty { key }, version = version.trim().take(50),
+        qualities = qualities.map { it.trim().take(40) }.filter { it.isNotEmpty() }.distinct().take(8),
+    )
 }
 
 private val KEY = Regex("[a-z0-9]([a-z0-9-]{0,22}[a-z0-9])?")
@@ -102,5 +109,27 @@ suspend fun readAddOn(client: OkHttpClient, link: String, taken: Set<String>): A
     // resources come as plain names or as objects with a name, depending on who wrote the add-on
     val names = List(res.length()) { i -> res.optJSONObject(i)?.optString("name") ?: res.optString(i) }.toSet()
     if ("search" !in names || "stream" !in names) throw AddOnRefused(AddOnProblem.MISSING)
-    return AddOn(addOnKey(id, taken), base, m.optString("name").ifEmpty { id }, m.optString("version"))
+    val qualities = m.optJSONArray("qualities")?.let { q -> List(q.length()) { q.optString(it) } }.orEmpty()
+    return AddOn(addOnKey(id, taken), base, m.optString("name").ifEmpty { id }, m.optString("version"), qualities = qualities).validated()
+        ?: throw AddOnRefused(AddOnProblem.NOT_AN_ADD_ON)
+}
+
+/**
+ * The qualities to ask an add-on for, highest first. When its manifest names them, only those are asked, in
+ * hi-res, max, lossless, FLAC order however the manifest listed them; when it names none, the usual hi-res
+ * names are tried before plain lossless. At most three: each is another call, and the race's minute is shared.
+ */
+fun addOnQualityOrder(qualities: List<String>): List<String> {
+    if (qualities.isEmpty()) return listOf("HI_RES_LOSSLESS", "max", "LOSSLESS")
+    fun rank(q: String): Int {
+        val n = q.lowercase().replace(Regex("[^a-z]"), "")
+        return when {
+            "hires" in n -> 4
+            n == "max" || "maximum" in n -> 3
+            "lossless" in n -> 2
+            "flac" in n -> 1
+            else -> 0
+        }
+    }
+    return qualities.sortedByDescending(::rank).take(3)
 }

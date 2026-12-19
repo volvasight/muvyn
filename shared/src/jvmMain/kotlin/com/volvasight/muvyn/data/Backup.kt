@@ -42,7 +42,7 @@ val SETTING_TYPES: Map<String, String> = plainSettingTypes().let { plain ->
 }
 
 private fun plainSettingTypes(): Map<String, String> =
-    listOf(Settings.JIOSAAVN, Settings.HIFI, Settings.MONOCHROME, Settings.DATA_SAVER, Settings.SAVE_LOW, Settings.KEEP_SCREEN_ON, Settings.SAME_LOUDNESS, Settings.SKIP_SILENCE, Settings.SMART_TRIM, Settings.EQ_ON, Settings.MONO, Settings.SPATIAL_ON, Settings.PURE_BLACK, Settings.SOUND_PER_DEVICE, Settings.LYRICS_TRANSLATE, Settings.TUNE_LIMITER, Settings.HIDE_NON_MUSIC).associateWith { "boolean" } +
+    listOf(Settings.JIOSAAVN, Settings.HIFI, Settings.MONOCHROME, Settings.LOSSLESS_HEAD_START, Settings.UPGRADE_ON_MOBILE_DATA, Settings.DATA_SAVER, Settings.SAVE_LOW, Settings.KEEP_SCREEN_ON, Settings.SAME_LOUDNESS, Settings.SKIP_SILENCE, Settings.SMART_TRIM, Settings.EQ_ON, Settings.MONO, Settings.SPATIAL_ON, Settings.PURE_BLACK, Settings.SOUND_PER_DEVICE, Settings.LYRICS_TRANSLATE, Settings.TUNE_LIMITER, Settings.HIDE_NON_MUSIC).associateWith { "boolean" } +
         listOf(Settings.PITCH, Settings.FADE, Settings.TRANSITION, Settings.SILENCE_DB, Settings.SILENCE_CUT, Settings.ACCENT_COLOR, Settings.SPATIAL_HZ, Settings.SPATIAL_DB, Settings.SPATIAL_AMOUNT,
             Settings.TUNE_BALANCE, Settings.TUNE_WIDTH, Settings.TUNE_GAIN, Settings.TUNE_HIGH_PASS, Settings.TUNE_LOW_PASS, Settings.TUNE_NIGHT, Settings.CACHE_MB, Settings.RECAP_YEAR).associateWith { "int" } +
         (Settings.SPEED to "float") +
@@ -113,7 +113,8 @@ private fun parseAddOns(json: String): List<AddOn>? = runCatching {
     List(a.length()) { a.optJSONObject(it) }.mapNotNull { o ->
         o?.let {
             runCatching {
-                AddOn(it.getString("key"), it.getString("base"), it.getString("name"), it.optString("version"), it.optBoolean("on", true), it.optBoolean("wifiOnly")).validated()
+                AddOn(it.getString("key"), it.getString("base"), it.getString("name"), it.optString("version"), it.optBoolean("on", true), it.optBoolean("wifiOnly"),
+                    it.optJSONArray("qualities")?.let { q -> List(q.length()) { i -> q.optString(i) } }.orEmpty()).validated()
             }.getOrNull()
         }
     }.distinctBy { it.key }
@@ -121,6 +122,7 @@ private fun parseAddOns(json: String): List<AddOn>? = runCatching {
 
 private fun encodeAddOns(list: List<AddOn>): String = org.json.JSONArray(list.map { a ->
     org.json.JSONObject().put("key", a.key).put("base", a.base).put("name", a.name).put("version", a.version).put("on", a.on).put("wifiOnly", a.wifiOnly)
+        .put("qualities", org.json.JSONArray(a.qualities))
 }).toString()
 
 /** The add-ons restoring this backup would add: the ones that pass the add-by-hand rules, switched off. */

@@ -299,6 +299,16 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
     val monochrome: StateFlow<Boolean> = _monochrome
     fun setMonochrome(on: Boolean) { _monochrome.value = on; prefs.edit().putBoolean(MONOCHROME, on).apply() }
 
+    private val _losslessHeadStart = MutableStateFlow(prefs.getBoolean(LOSSLESS_HEAD_START, true))
+    /** A tapped song gives lossless about two seconds before YouTube may start it, so the first play is FLAC more often. On until turned off. */
+    val losslessHeadStart: StateFlow<Boolean> = _losslessHeadStart
+    fun setLosslessHeadStart(on: Boolean) { _losslessHeadStart.value = on; prefs.edit().putBoolean(LOSSLESS_HEAD_START, on).apply() }
+
+    private val _upgradeOnMobileData = MutableStateFlow(prefs.getBoolean(UPGRADE_ON_MOBILE_DATA, true))
+    /** A better copy found after a song started may be downloaded on mobile data too, not only on Wi-Fi. On until turned off; the Lossless page says so plainly. */
+    val upgradeOnMobileData: StateFlow<Boolean> = _upgradeOnMobileData
+    fun setUpgradeOnMobileData(on: Boolean) { _upgradeOnMobileData.value = on; prefs.edit().putBoolean(UPGRADE_ON_MOBILE_DATA, on).apply() }
+
     private val _jioSaavn = MutableStateFlow(prefs.getBoolean(JIOSAAVN, false))
     /** Songs play from JioSaavn at 320 kbps when it surely has the same one. Off until chosen. */
     val jioSaavn: StateFlow<Boolean> = _jioSaavn
@@ -333,6 +343,7 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
         _addOnNames.value = _addOnNames.value + list.associate { it.key to it.name }
         val json = org.json.JSONArray(list.map { a ->
             org.json.JSONObject().put("key", a.key).put("base", a.base).put("name", a.name).put("version", a.version).put("on", a.on).put("wifiOnly", a.wifiOnly)
+                .put("qualities", org.json.JSONArray(a.qualities))
         })
         prefs.edit().putString(ADD_ONS, json.toString()).putString(ADD_ON_NAMES, org.json.JSONObject(_addOnNames.value).toString()).apply()
         saveOrder(_losslessOrder.value)
@@ -353,7 +364,8 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
         List(a.length()) { a.optJSONObject(it) }.mapNotNull { o ->
             o?.let {
                 runCatching {
-                    AddOn(it.getString("key"), it.getString("base"), it.getString("name"), it.optString("version"), it.optBoolean("on", true), it.optBoolean("wifiOnly")).validated()
+                    AddOn(it.getString("key"), it.getString("base"), it.getString("name"), it.optString("version"), it.optBoolean("on", true), it.optBoolean("wifiOnly"),
+                        it.optJSONArray("qualities")?.let { q -> List(q.length()) { i -> q.optString(i) } }.orEmpty()).validated()
                 }.getOrNull()
             }
         }.distinctBy { it.key }
@@ -473,6 +485,8 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
     companion object {
         const val CACHE_MB = "cache_mb"
         const val JIOSAAVN = "jiosaavn"
+        const val LOSSLESS_HEAD_START = "lossless_head_start"
+        const val UPGRADE_ON_MOBILE_DATA = "upgrade_on_mobile_data"
         const val MONOCHROME = "monochrome"
         /** The built-in HiFi source; also its origin in the lossless order and the song cache. */
         const val HIFI = "hifi"
