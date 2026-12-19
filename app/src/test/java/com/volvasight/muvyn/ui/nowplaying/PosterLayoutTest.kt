@@ -27,17 +27,55 @@ class PosterLayoutTest {
     @get:Rule val compose = createComposeRule()
     private val playing = PlayerUiState(current = testSong, isPlaying = true, durationMs = 200_000, queue = listOf(testSong))
 
-    @Test fun posterHeroIs61PercentButNeverPushesControlsOffOrOverTheTitle() {
-        // 61% of the screen when the controls and the title row both leave room for it
-        assertEquals(891f * .61f, posterHeroDp(891f, 300f, 600f), .01f)
-        // a taller body leaves only what is left of the screen for the hero
-        assertEquals(291f, posterHeroDp(891f, 300f + 300f, 600f), .01f)
-        assertEquals(0f, posterHeroDp(500f, 600f, 600f), .01f)
-        // a tall phone (412x960): 61% would be 585.6, running the hero's curved edge over the
-        // title row at the shared block top (about 535) — the hero gives way at the title, its
-        // curve ending clear above the words
-        assertEquals(535f, posterHeroDp(960f, 390f + 16f, 535f), .01f)
-        assertTrue(posterHeroDp(960f, 406f, 535f) - 26.4f < 535f - 20f)
+    @Test fun posterHeroIs52PercentButNeverStarvesTheBody() {
+        // 52% of the screen when the body below leaves room for it
+        assertEquals(891f * .52f, posterHeroDp(891f, POSTER_BODY_MIN_DP, 891f), .01f)
+        // a short screen: the hero gives way so the button column and words keep their room
+        assertEquals(380f, posterHeroDp(800f, POSTER_BODY_MIN_DP, 800f), .01f)
+        assertEquals(0f, posterHeroDp(400f, POSTER_BODY_MIN_DP, 400f), .01f)
+    }
+
+    @Test fun theCurveSweepsDownFromTheLeftAndFlattensRight() {
+        // Kyra's reversed curve: high on the left, falling, nearly flat at the right edge
+        val w = 411f; val h = 463f
+        assertTrue(posterEdgeY(0f, w, h) < posterEdgeY(w / 2, w, h))
+        assertTrue(posterEdgeY(w / 2, w, h) < posterEdgeY(w, w, h))
+        assertEquals(h - .282f * w, posterEdgeY(0f, w, h), .01f)
+        assertTrue(h - posterEdgeY(w, w, h) < 4f)
+        // the fall eases: the first quarter drops more than the last quarter
+        val first = posterEdgeY(w / 4, w, h) - posterEdgeY(0f, w, h)
+        val last = posterEdgeY(w, w, h) - posterEdgeY(3 * w / 4, w, h)
+        assertTrue(first > last * 3)
+    }
+
+    @Test fun theCurvedSeekbarMapsTouchesToTheSong() {
+        assertEquals(0f, posterSeekFraction(0f, 411f), .001f)
+        assertEquals(1f, posterSeekFraction(411f, 411f), .001f)
+        assertEquals(.5f, posterSeekFraction(411f / 2, 411f), .001f)
+        assertEquals(411f / 2, posterSeekX(.5f, 411f), .01f)
+        assertEquals(.25f, posterSeekFraction(posterSeekX(.25f, 411f), 411f), .001f)
+    }
+
+    @Test fun posterWordsLightWordByWord() {
+        val timed = com.volvasight.muvyn.data.LyricLine(
+            1_000, "hold the light",
+            listOf(
+                com.volvasight.muvyn.data.LyricWord(1_000, 1_400, "hold "),
+                com.volvasight.muvyn.data.LyricWord(1_400, 1_700, "the "),
+                com.volvasight.muvyn.data.LyricWord(1_700, 2_400, "light"),
+            ),
+        )
+        assertEquals(
+            listOf("hold" to true, "the" to true, "light" to false),
+            posterWords(timed, 3_000, 1_500),
+        )
+        // no word timings: the words light in turn across the line's span
+        val plain = com.volvasight.muvyn.data.LyricLine(1_000, "hold the light tonight")
+        assertEquals(
+            listOf("hold" to true, "the" to true, "light" to false, "tonight" to false),
+            posterWords(plain, 5_000, 3_000),
+        )
+        assertEquals(listOf("♪" to true), posterWords(com.volvasight.muvyn.data.LyricLine(0, ""), null, 0))
     }
 
     @Test fun noLayoutButtonAndTheArtworkItselfCyclesCoverVinylPoster() {
@@ -106,40 +144,49 @@ class PosterLayoutTest {
         assertEquals(NowPlayingArt.Vinyl, artState.value)
         compose.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, height * .25f)) }
         assertEquals(NowPlayingArt.Poster, artState.value)
-        // the lyric preview keeps its own tap: it opens lyrics, it does not cycle the layout
-        compose.onNodeWithTag("lyrics peek").performClick()
+        // the poster's words keep their own tap: they open lyrics, they do not cycle the layout
+        compose.onNodeWithContentDescription("Show all lyrics").performClick()
         assertEquals(NowPlayingMode.Lyrics, mode)
         assertEquals(NowPlayingArt.Poster, artState.value)
     }
 
-    @Test fun coverAndPosterShareTheBlockTop() {
-        // switching layouts must not move the block: the title row (its ⋯ as the marker) lands
-        // at the same place in Poster as in Cover — the vinyl's place, lower than either used
-        // to sit — and the poster's lyric preview shows under the title without overlapping
-        // it, the tools row still on screen
-        val artState = androidx.compose.runtime.mutableStateOf(NowPlayingArt.Cover)
+    @Test fun posterButtonsRunDownTheLeftAndTheWordsSitBesideThem() {
+        // Kyra's rombak: transport down the left, title and big words right of the column,
+        // download and the output small in the hero's corner, no peek row any more
         compose.setContent {
             MusicTheme {
                 NowPlayingContent(
-                    playing, SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
-                    art = artState.value, onArt = { artState.value = it },
+                    playing.copy(isPlaying = false), SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                    lyrics = LyricsUi.Ready(
+                        com.volvasight.muvyn.data.Lyrics.Timed(
+                            listOf(com.volvasight.muvyn.data.LyricLine(0, "hold the light tonight")),
+                        ),
+                    ),
+                    position = { 1_000L },
+                    art = NowPlayingArt.Poster,
                 )
             }
         }
-        val coverMore = compose.onNodeWithContentDescription("More options").fetchSemanticsNode().boundsInRoot
-        compose.runOnIdle { artState.value = NowPlayingArt.Poster }
-        compose.waitForIdle()
-        val posterMore = compose.onNodeWithContentDescription("More options").fetchSemanticsNode().boundsInRoot
-        // the numbers ride in the message and on stderr: if this ever fails again, CI says by how much
-        System.err.println("block place cover more=$coverMore poster more=$posterMore")
-        assertEquals("more-options top cover=${coverMore.top} poster=${posterMore.top}", coverMore.top, posterMore.top, 2f)
-        // no lyrics in this song, so the peek is the quiet "Lyrics" row — it carries no
-        // "Show all lyrics" content description (that is the sung line's), only its test tag
-        val peek = compose.onNodeWithTag("lyrics peek").assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
-        System.err.println("poster peek=$peek more=$posterMore")
-        assertTrue("peek top=${peek.top} more bottom=${posterMore.bottom}", peek.top >= posterMore.bottom)
-        compose.onNodeWithContentDescription("Queue").assertIsDisplayed()
+        fun bounds(description: String) =
+            compose.onNodeWithContentDescription(description).fetchSemanticsNode().boundsInRoot
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        System.err.println("poster play=${bounds("Play")} title=${compose.onNodeWithText("Title").fetchSemanticsNode().boundsInRoot} root=$root")
+        // the column hugs the left edge, play above next above queue, all below the hero
+        assertTrue(bounds("Play").center.x < root.width * .25f)
+        assertTrue(bounds("Previous song").bottom <= bounds("Play").top + 2f)
+        assertTrue(bounds("Play").bottom <= bounds("Next song").top + 2f)
+        assertTrue(bounds("Next song").bottom <= bounds("Queue").top + 2f)
+        assertTrue(bounds("Shuffle").top > root.height * .45f)
+        // title right of the column; the words themselves are on the page, no peek row
+        assertTrue(compose.onNodeWithText("Title").fetchSemanticsNode().boundsInRoot.left > bounds("Play").right)
+        compose.onNodeWithText("hold the light tonight").assertIsDisplayed()
+        compose.onNodeWithTag("lyrics peek").assertDoesNotExist()
+        // corner: download, more and the output over the hero's top right
+        assertTrue(bounds("Save on this phone").top < root.height * .2f)
+        assertTrue(bounds("Save on this phone").center.x > root.width * .6f)
+        assertTrue(bounds("Audio output: Phone speaker").center.x > bounds("More options").center.x)
+        // the curved seekbar is there to drag
+        compose.onNodeWithContentDescription("Song position").assertIsDisplayed()
     }
 
     @Test fun posterShowsNoLayoutButtonAndNoVideoPill() {

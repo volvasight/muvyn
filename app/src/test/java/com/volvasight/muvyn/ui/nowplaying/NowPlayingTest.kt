@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -89,6 +90,26 @@ class NowPlayingTest {
         showWithModes()
         compose.onNodeWithContentDescription("Audio output: Phone speaker").assertIsDisplayed()
     }
+    // a phone-sized screen, as above, so the transport row is on it
+    @Config(qualifiers = "w411dp-h891dp")
+    @Test fun longPressingPreviousAndNextSeeksTenSecondsInsteadOfSkipping() {
+        val seeks = mutableListOf<Long>()
+        var skips = 0
+        compose.setContent {
+            MusicTheme {
+                NowPlayingContent(
+                    playing, SaveUi.Unsaved, {}, {}, { skips++ }, { skips++ }, { seeks += it }, {}, {}, {}, {},
+                    position = { 60_000L },
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Next song").performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("Previous song").performTouchInput { longClick() }
+        assertEquals(listOf(70_000L, 50_000L), seeks)
+        assertEquals(0, skips)
+    }
+
     @Test fun showsTitleAndArtist() { show(SaveUi.Unsaved); compose.onNodeWithText("Title").assertIsDisplayed(); compose.onNodeWithText("Artist").assertIsDisplayed() }
 }
 

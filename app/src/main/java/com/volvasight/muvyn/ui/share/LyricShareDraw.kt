@@ -367,19 +367,22 @@ private fun drawCoverFill(c: Canvas, dst: RectF, cover: Bitmap?, tint: Color?, a
 }
 
 /**
- * The poster's hero in the share, after the player's: the artwork full width from the top, its lower
- * edge curved (left side ending higher, right sweeping up), shaded at the top for the watermark and
- * at the bottom into the page. In a video it pushes in slowly by [heroZoom].
+ * The poster's hero in the share, after the player's: the artwork full width from the top, its
+ * lower edge sweeping down from the left and flattening to the right, the accent seekbar riding
+ * just under that edge, shaded at the top for the watermark and at the bottom into the page.
+ * In a video it pushes in slowly by [heroZoom].
  */
 internal fun drawSharePoster(c: Canvas, place: LyricShareLayout, cover: Bitmap?, tint: Color?, accent: Color, heroZoom: Float) {
     val hero = place.hero
     val w = hero.width
-    val edge = hero.bottom - .045f * w
+    // the same exponential edge as the player's poster (see posterEdgeY), in frame units
+    fun edgeY(x: Float) = hero.bottom - .282f * w * kotlin.math.exp(-(x / w).coerceIn(0f, 1f) / .278f)
     c.save()
     c.clipPath(Path().apply {
         moveTo(0f, 0f)
-        lineTo(0f, edge)
-        quadTo(w / 2, edge, w, edge - .087f * w)
+        lineTo(0f, edgeY(0f))
+        var x = 0f
+        while (x < w) { x = minOf(w, x + w / 48f); lineTo(x, edgeY(x)) }
         lineTo(w, 0f)
         close()
     })
@@ -391,6 +394,25 @@ internal fun drawSharePoster(c: Canvas, place: LyricShareLayout, cover: Bitmap?,
         shader = LinearGradient(0f, hero.bottom - .28f * hero.height, 0f, hero.bottom, Color.Transparent.toArgb(), Color.Black.copy(alpha = .45f).toArgb(), Shader.TileMode.CLAMP)
     })
     c.restore()
+    // the curved seekbar under the edge, played part in the accent, as on the player
+    val lift = .026f * w
+    fun seekPath(from: Float, to: Float) = Path().apply {
+        var f = from
+        val x0 = .033f * w + f * .934f * w
+        moveTo(x0, edgeY(x0) + lift)
+        while (f < to) {
+            f = minOf(to, f + 1f / 48f)
+            val x = .033f * w + f * .934f * w
+            lineTo(x, edgeY(x) + lift)
+        }
+    }
+    val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = .009f * w; strokeCap = Paint.Cap.ROUND
+    }
+    c.drawPath(seekPath(0f, 1f), Paint(bar).apply { color = Color.White.copy(alpha = .35f).toArgb() })
+    c.drawPath(seekPath(0f, .62f), Paint(bar).apply { color = accent.toArgb() })
+    val thumbX = .033f * w + .62f * .934f * w
+    c.drawCircle(thumbX, edgeY(thumbX) + lift, .017f * w, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent.toArgb() })
 }
 
 /** The plain cover in the share: square, rounded, soft shadow, pushing in slowly by [heroZoom] in a video. */

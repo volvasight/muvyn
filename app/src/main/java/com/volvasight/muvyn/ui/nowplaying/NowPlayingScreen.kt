@@ -8,9 +8,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +34,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentSize
@@ -61,6 +67,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -75,7 +84,10 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -252,7 +264,12 @@ fun NowPlayingContent(
         }
     }) {
         androidx.compose.animation.Crossfade(mode, animationSpec = tween(220), label = "now playing mode") { m ->
-            if (m == NowPlayingMode.Cover) BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (m == NowPlayingMode.Cover && art == com.volvasight.muvyn.data.NowPlayingArt.Poster && !live) PosterView(
+                state, save, note, lyrics, sung, output, onClose, onToggle, onNext, onPrev, onShuffle, onRepeat,
+                position, onSeek, onSave, onMore, onNote, onOpenArtist, onMode, onOutput, onRetryLyrics,
+                onTrim, onQuality, lyricsTranslate, sleep, sleepLeft, onSleep, speedLabel, onSpeed, onArt,
+            )
+            else if (m == NowPlayingMode.Cover) BoxWithConstraints(Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
                 var body by remember { mutableStateOf(0.dp) }
                 // the cover fills what the controls leave, at most 40 dp taller than wide (its sides cut); more room goes under the bottom row
@@ -312,7 +329,7 @@ fun NowPlayingContent(
                     } else {
                         LyricsPeek(lyrics, sung, { onMode(NowPlayingMode.Lyrics) }, onRetryLyrics, Modifier.padding(start = 12.dp, end = 12.dp, top = vinylGapDp(10f, 2f, bodyLayout).dp), big = poster)
                         ProgressBar(state, position, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(8f, 2f, bodyLayout).dp), onSeek, onTrim, onQuality)
-                        Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, Modifier.padding(top = vinylGapDp(16f, 4f, bodyLayout).dp))
+                        Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, position, onSeek, Modifier.padding(top = vinylGapDp(16f, 4f, bodyLayout).dp))
                     }
                     Tools(m, output, onMode, onOutput, Modifier.padding(top = vinylGapDp(16f, 4f, bodyLayout).dp), live)
                 }
@@ -343,6 +360,10 @@ private fun BigCover(
     side: androidx.compose.ui.unit.Dp, shown: androidx.compose.ui.unit.Dp,
     art: com.volvasight.muvyn.data.NowPlayingArt,
     onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit,
+    /** The poster's curved seekbar under the hero's edge; null in the other layouts. */
+    posterSeek: (@Composable () -> Unit)? = null,
+    /** Small buttons in the hero's top-right corner (the poster's download, ⋯ and output). */
+    corner: (@Composable () -> Unit)? = null,
 ) {
     val song = state.current ?: return
     var pulled by remember { mutableStateOf(0f) }
@@ -374,6 +395,7 @@ private fun BigCover(
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         tracker.addPosition(change.uptimeMillis, change.position)
                         if (change.changedToUp()) { released = !change.isConsumed; break }
+                        if (change.isConsumed && !dragging) break
                         if (!change.pressed) break
                         val dy = change.position.y - change.previousPosition.y
                         if (!dragging && kotlin.math.abs(change.position.y - down.position.y) > viewConfiguration.touchSlop) {
@@ -397,9 +419,10 @@ private fun BigCover(
             // nothing here: the record is already drawn full-screen behind this area (see above), over the
             // one background; the header and every control keep their places over it
         } else if (art == com.volvasight.muvyn.data.NowPlayingArt.Poster) {
-            // the poster hero, after Sonora: artwork filling the hero, its lower
-            // edge curved, over the page's one background; the big sung line sits under it in the body
-            Box(Modifier.fillMaxSize().posterCurve()) {
+            // the poster hero: artwork filling the hero, its lower edge sweeping down from the
+            // left and flattening to the right, over the page's one background; the curved
+            // seekbar rides just under that edge and the sung words sit below in the body
+            Box(Modifier.fillMaxSize().posterCurve(posterSeek != null)) {
                 Cover(
                     song.id, song.thumbnailUrl, song.localThumbPath, maxOf(side, shown),
                     Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true), radius = 0.dp, label = song.title,
@@ -410,6 +433,7 @@ private fun BigCover(
                     ),
                 )
             }
+            posterSeek?.invoke()
         } else {
             // no box around it: the cover itself turns clear by [shown], over the page's one background, so there is no edge to see
             Box(Modifier.fillMaxSize()) {
@@ -449,6 +473,9 @@ private fun BigCover(
                 }
             }
         }
+        if (corner != null) CompositionLocalProvider(LocalContentColor provides Color.White) {
+            Box(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 4.dp, end = 8.dp)) { corner() }
+        }
     }
 }
 
@@ -456,16 +483,22 @@ private fun BigCover(
  * The poster hero's curved lower edge, after Sonora: the left side ends higher, the right side sweeps
  * up further, and the page's background shows under the curve.
  */
-private fun Modifier.posterCurve() = drawWithContent {
-    val edge = size.height - 26.4.dp.toPx()
-    val curve = androidx.compose.ui.graphics.Path().apply {
-        lineTo(0f, edge)
-        quadraticTo(size.width / 2, edge, size.width, edge - 51.2.dp.toPx())
+private fun Modifier.posterCurve(seekStrip: Boolean) = drawWithContent {
+    // the strip under the edge is the seekbar's and the times'; the artwork ends above it
+    val heroH = size.height - if (seekStrip) POSTER_SEEKBAR_STRIP_DP.dp.toPx() else 0f
+    val curve = Path().apply {
+        moveTo(0f, 0f)
+        lineTo(0f, posterEdgeY(0f, size.width, heroH))
+        var x = 0f
+        while (x < size.width) { x = minOf(size.width, x + size.width / 48f); lineTo(x, posterEdgeY(x, size.width, heroH)) }
         lineTo(size.width, 0f)
         close()
     }
     with(drawContext.canvas) { save(); clipPath(curve); this@drawWithContent.drawContent(); restore() }
 }
+
+/** Room under the poster hero's curved edge for the seekbar and the times, in dp. */
+internal const val POSTER_SEEKBAR_STRIP_DP = 44f
 
 /** Fades what is drawn to clear on a smooth curve, fully gone at [end] (a share of its height) and below. */
 private fun Modifier.fadeOut(end: Float) = graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
@@ -597,10 +630,52 @@ private fun LiveBar(onAir: String?, modifier: Modifier) {
 /** Pause and play only: nothing to skip to, shuffle or repeat. */
 @Composable
 private fun LiveControls(state: PlayerUiState, onToggle: () -> Unit, modifier: Modifier) {
-    Box(modifier.fillMaxWidth(), Alignment.Center) {
-        Box(Modifier.size(72.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onToggle), Alignment.Center) {
-            com.volvasight.muvyn.ui.components.PlayGlyph(state, 52.dp, LocalContentColor.current)
+    Box(modifier.fillMaxWidth(), Alignment.Center) { PlayButton(state, onToggle) }
+}
+
+/**
+ * Play/pause in an accent circle (MUVYN lime by default, the picked accent otherwise), the same
+ * treatment as the artist page's play. The circle is 64 dp inside the button's existing 72 dp
+ * footprint and the glyph keeps its existing 52 dp canvas, so nothing on the row grows or moves.
+ * The glyph morphs between the play triangle and the pause bars instead of swapping icons.
+ */
+@Composable
+private fun PlayButton(state: PlayerUiState, onToggle: () -> Unit, footprint: androidx.compose.ui.unit.Dp = 72.dp, circle: androidx.compose.ui.unit.Dp = 64.dp, glyph: androidx.compose.ui.unit.Dp = 52.dp) {
+    val scheme = MaterialTheme.colorScheme
+    Box(Modifier.size(footprint).clip(CircleShape).clickable(role = Role.Button, onClick = onToggle), Alignment.Center) {
+        Box(Modifier.size(circle).clip(CircleShape).background(scheme.primary), Alignment.Center) {
+            if (state.loading) CircularProgressIndicator(
+                Modifier.size(glyph * .65f).semantics { contentDescription = "Loading" },
+                color = scheme.onPrimary, strokeWidth = 3.4.dp,
+            ) else MorphPlayGlyph(state.isPlaying, scheme.onPrimary, glyph)
         }
+    }
+}
+
+/** The play triangle (8,5)-(19,12)-(8,19) morphing into the pause bars (6..10 and 14..18, 5..19), in the icons' 24-unit box. */
+@Composable
+private fun MorphPlayGlyph(playing: Boolean, tint: Color, size: androidx.compose.ui.unit.Dp = 52.dp) {
+    val t by androidx.compose.animation.core.animateFloatAsState(
+        if (playing) 1f else 0f, tween(220), label = "play pause morph",
+    )
+    Canvas(Modifier.size(size).semantics { contentDescription = if (playing) "Pause" else "Play" }) {
+        val u = size.width / 24f
+        fun lerp(a: Float, b: Float) = a + (b - a) * t
+        // left shape: the triangle's left edge becomes the left bar; its point splits to the bar's right corners
+        val left = androidx.compose.ui.graphics.Path().apply {
+            moveTo(lerp(8f, 6f) * u, 5f * u)
+            lineTo(lerp(19f, 10f) * u, lerp(12f, 5f) * u)
+            lineTo(lerp(19f, 10f) * u, lerp(12f, 19f) * u)
+            lineTo(lerp(8f, 6f) * u, 19f * u)
+            close()
+        }
+        drawPath(left, tint)
+        // right bar grows out of the triangle's point as the morph runs
+        if (t > 0f) drawRect(
+            tint,
+            topLeft = Offset(lerp(19f, 14f) * u, lerp(12f, 5f) * u),
+            size = androidx.compose.ui.geometry.Size(lerp(0f, 4f) * u, lerp(0f, 14f) * u),
+        )
     }
 }
 
@@ -769,7 +844,7 @@ private fun ModeView(
                 }
                 ProgressBar(state, position, Modifier.padding(horizontal = 12.dp), onSeek, onTrim, onQuality)
                 if (mode == NowPlayingMode.Queue) {
-                    Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, Modifier.padding(top = 6.dp))
+                    Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, position, onSeek, Modifier.padding(top = 6.dp))
                     Tools(mode, output, onMode, onOutput, Modifier.padding(top = 12.dp))
                 }
             }
@@ -854,9 +929,11 @@ internal fun ProgressBar(state: PlayerUiState, position: () -> Long, modifier: M
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Controls(
-    state: PlayerUiState, onToggle: () -> Unit, onNext: () -> Unit, onPrev: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, modifier: Modifier,
+    state: PlayerUiState, onToggle: () -> Unit, onNext: () -> Unit, onPrev: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit,
+    position: () -> Long, onSeek: (Long) -> Unit, modifier: Modifier,
 ) {
     // a short line saying what the press just did; gone after a moment
     var hint by remember { mutableStateOf<String?>(null) }
@@ -881,11 +958,25 @@ private fun Controls(
             say(when { !state.shuffle -> "Shuffle on"; !state.smart -> "Smart shuffle on"; else -> "Shuffle off" })
             onShuffle()
         }
-        IconButton(onPrev, Modifier.size(64.dp)) { Icon(Icons.Prev, "Previous song", Modifier.size(40.dp)) }
-        Box(Modifier.size(72.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onToggle), Alignment.Center) {
-            com.volvasight.muvyn.ui.components.PlayGlyph(state, 52.dp, LocalContentColor.current)
-        }
-        IconButton(onNext, Modifier.size(64.dp)) { Icon(Icons.Next, "Next song", Modifier.size(40.dp)) }
+        // previous/next keep their existing 64 dp button and 40 dp icon; a long press seeks 10 s
+        // instead of skipping, and the hint pill above the row says which way it went
+        Box(
+            Modifier.size(64.dp).clip(CircleShape).combinedClickable(
+                role = Role.Button, onClick = onPrev, onLongClickLabel = "Back 10 seconds",
+                onLongClick = { say("-10s"); onSeek((position() - 10_000).coerceAtLeast(0)) },
+            ), Alignment.Center,
+        ) { Icon(Icons.Prev, "Previous song", Modifier.size(40.dp)) }
+        PlayButton(state, onToggle)
+        Box(
+            Modifier.size(64.dp).clip(CircleShape).combinedClickable(
+                role = Role.Button, onClick = onNext, onLongClickLabel = "Forward 10 seconds",
+                onLongClick = {
+                    say("+10s")
+                    val end = state.durationMs
+                    onSeek(if (end > 0) (position() + 10_000).coerceAtMost(end) else position() + 10_000)
+                },
+            ), Alignment.Center,
+        ) { Icon(Icons.Next, "Next song", Modifier.size(40.dp)) }
         ToggleIcon(
             if (state.repeatMode == RepeatMode.ONE) Icons.RepeatOne else Icons.Repeat,
             when (state.repeatMode) { RepeatMode.ALL -> "Repeat all"; RepeatMode.ONE -> "Repeat this song"; else -> "Repeat off" },
@@ -1032,4 +1123,292 @@ internal fun coverGradientColors(cover: android.graphics.Bitmap?): CoverGradient
     else
         darkened(firstHue, (sat[first] / area[first] * .85f).coerceIn(.34f, .58f), .29f)
     return CoverGradient(top, mid, lerp(mid, Color(0xFF0A0A0D), .86f))
+}
+
+/**
+ * The poster layout, to Kyra's sketch: the hero's edge sweeps down from the left with the lime
+ * seekbar riding it, the buttons run down the left (shuffle, previous, play, next, repeat,
+ * lyrics, queue — none bigger than the transport row's), and beside them the title, artist,
+ * quality and the sung words large, word by word, with their translation small under them.
+ * Download, ⋯ and the output sit small in the hero's top-right corner. Cover and Vinyl keep
+ * the shared block; the poster is its own layout, so switching to it rearranges the page.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PosterView(
+    state: PlayerUiState, save: SaveUi, note: String?, lyrics: LyricsUi, sung: () -> Long, output: OutputInfo,
+    onClose: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit, onPrev: () -> Unit,
+    onShuffle: () -> Unit, onRepeat: () -> Unit, position: () -> Long, onSeek: (Long) -> Unit,
+    onSave: () -> Unit, onMore: () -> Unit, onNote: () -> Unit,
+    onOpenArtist: (com.volvasight.muvyn.data.source.Song) -> Unit,
+    onMode: (NowPlayingMode) -> Unit, onOutput: () -> Unit, onRetryLyrics: () -> Unit,
+    onTrim: () -> Unit, onQuality: () -> Unit, translate: Boolean,
+    sleep: SleepState, sleepLeft: () -> Long?, onSleep: () -> Unit, speedLabel: String?, onSpeed: () -> Unit,
+    onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit,
+) {
+    val song = state.current ?: return
+    var hint by remember { mutableStateOf<String?>(null) }
+    var hintTick by remember { mutableStateOf(0) }
+    LaunchedEffect(hintTick) { if (hint != null) { kotlinx.coroutines.delay(1_500); hint = null } }
+    fun say(text: String) { hint = text; hintTick++ }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val hero = posterHeroDp(maxHeight.value, POSTER_BODY_MIN_DP, maxHeight.value).dp
+        Column(Modifier.fillMaxSize()) {
+            BigCover(
+                state, onClose, sleep, sleepLeft, onSleep, speedLabel, onSpeed,
+                side = maxWidth, shown = hero + POSTER_SEEKBAR_STRIP_DP.dp,
+                art = com.volvasight.muvyn.data.NowPlayingArt.Poster, onArt = onArt,
+                posterSeek = { PosterSeekbar(state, position, onSeek, onTrim) },
+                corner = {
+                    Row(Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+                        if (!song.isLocal) SaveButton(save, onSave)
+                        RoundMore(onMore)
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Change output", onClick = onOutput)
+                                .semantics { contentDescription = "Audio output: ${output.name}" },
+                            Alignment.Center,
+                        ) {
+                            Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = .16f)), Alignment.Center) {
+                                Icon(outputIcon(output.look), null, Modifier.size(20.dp), tint = Color.White)
+                            }
+                        }
+                    }
+                },
+            )
+            Row(
+                Modifier.fillMaxWidth().weight(1f).windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(start = 4.dp, end = 16.dp, bottom = 16.dp),
+            ) {
+                // the buttons down the left, spread over the body's height; every one no
+                // bigger than its transport-row self, play's circle a step smaller still
+                Column(
+                    Modifier.width(72.dp).fillMaxHeight(),
+                    Arrangement.SpaceBetween, Alignment.CenterHorizontally,
+                ) {
+                    ToggleIcon(if (state.smart) Icons.SmartShuffle else Icons.Shuffle, if (state.smart) "Smart shuffle" else "Shuffle", state.shuffle) {
+                        say(when { !state.shuffle -> "Shuffle on"; !state.smart -> "Smart shuffle on"; else -> "Shuffle off" })
+                        onShuffle()
+                    }
+                    Box(
+                        Modifier.size(56.dp).clip(CircleShape).combinedClickable(
+                            role = Role.Button, onClick = onPrev, onLongClickLabel = "Back 10 seconds",
+                            onLongClick = { say("-10s"); onSeek((position() - 10_000).coerceAtLeast(0)) },
+                        ), Alignment.Center,
+                    ) { Icon(Icons.Prev, "Previous song", Modifier.size(36.dp)) }
+                    PlayButton(state, onToggle, footprint = 64.dp, circle = 56.dp, glyph = 44.dp)
+                    Box(
+                        Modifier.size(56.dp).clip(CircleShape).combinedClickable(
+                            role = Role.Button, onClick = onNext, onLongClickLabel = "Forward 10 seconds",
+                            onLongClick = {
+                                say("+10s")
+                                val end = state.durationMs
+                                onSeek(if (end > 0) (position() + 10_000).coerceAtMost(end) else position() + 10_000)
+                            },
+                        ), Alignment.Center,
+                    ) { Icon(Icons.Next, "Next song", Modifier.size(36.dp)) }
+                    ToggleIcon(
+                        if (state.repeatMode == RepeatMode.ONE) Icons.RepeatOne else Icons.Repeat,
+                        when (state.repeatMode) { RepeatMode.ALL -> "Repeat all"; RepeatMode.ONE -> "Repeat this song"; else -> "Repeat off" },
+                        state.repeatMode != RepeatMode.OFF,
+                    ) {
+                        say(when (state.repeatMode) { RepeatMode.OFF -> "Repeat all songs"; RepeatMode.ALL -> "Repeat this song"; else -> "Repeat off" })
+                        onRepeat()
+                    }
+                    ModeButton(Icons.LyricsBubble, "Lyrics", false) { onMode(NowPlayingMode.Lyrics) }
+                    ModeButton(Icons.Queue, "Queue", false) { onMode(NowPlayingMode.Queue) }
+                }
+                Column(Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp, top = 6.dp)) {
+                    Text(
+                        song.title, Modifier.basicMarquee(),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                    )
+                    ArtistText(
+                        song,
+                        MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.3).sp),
+                        onOpenArtist,
+                    )
+                    if (note != null) Text(
+                        note, Modifier.padding(top = 4.dp).fillMaxWidth().clickable(onClickLabel = "Edit note", onClick = onNote)
+                            .semantics { contentDescription = "Your note: $note" },
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, lineHeight = 20.sp),
+                        color = Faint, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    state.quality?.let {
+                        QualityPill(
+                            it,
+                            Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp))
+                                .clickable(onClickLabel = "Show audio path", onClick = onQuality).padding(horizontal = 4.dp, vertical = 4.dp),
+                        )
+                    }
+                    PosterWords(
+                        lyrics, sung, translate, onRetryLyrics,
+                        Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp),
+                    ) { onMode(NowPlayingMode.Lyrics) }
+                }
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            hint != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
+            enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
+        ) {
+            Text(
+                hint.orEmpty(), Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .6f)).padding(horizontal = 14.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelLarge, color = Color.White,
+            )
+        }
+    }
+}
+
+/**
+ * The seekbar riding the hero's curved edge: a lime line following the curve with a thumb on
+ * it, dragged or tapped to seek, the times small at the right under the curve's flat end.
+ * It claims its own touches, so seeking never cycles the layout or pulls the player closed.
+ */
+@Composable
+private fun PosterSeekbar(state: PlayerUiState, position: () -> Long, onSeek: (Long) -> Unit, onTrim: () -> Unit) {
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val duration = state.durationMs.takeIf { it > 0 } ?: ((state.current?.durationSec ?: 0) * 1000)
+    val fraction = drag ?: if (duration > 0) (position().toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val accent = MaterialTheme.colorScheme.primary
+    val onAccent = MaterialTheme.colorScheme.onPrimary
+    val track = LocalContentColor.current.copy(alpha = .35f)
+    Box(Modifier.fillMaxSize()) {
+        Canvas(
+            Modifier.fillMaxSize()
+                .pointerInput(duration) {
+                    detectTapGestures { at -> if (duration > 0) onSeek((posterSeekFraction(at.x, size.width.toFloat()) * duration).toLong()) }
+                }
+                .pointerInput(duration) {
+                    detectDragGestures(
+                        onDragStart = { at -> drag = posterSeekFraction(at.x, size.width.toFloat()) },
+                        onDragEnd = { drag?.let { onSeek((it * duration).toLong()) }; drag = null },
+                        onDragCancel = { drag = null },
+                    ) { change, _ -> change.consume(); drag = posterSeekFraction(change.position.x, size.width.toFloat()) }
+                }
+                .semantics {
+                    contentDescription = "Song position"
+                    progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                    setProgress { target ->
+                        if (duration > 0) { onSeek((target.coerceIn(0f, 1f) * duration).toLong()); true } else false
+                    }
+                },
+        ) {
+            val heroH = size.height - POSTER_SEEKBAR_STRIP_DP.dp.toPx()
+            val lift = 10.dp.toPx()
+            fun point(f: Float): Offset {
+                val x = posterSeekX(f, size.width)
+                return Offset(x, posterEdgeY(x, size.width, heroH) + lift)
+            }
+            val whole = Path().apply {
+                var f = 0f
+                moveTo(point(0f).x, point(0f).y)
+                while (f < 1f) { f = minOf(1f, f + 1f / 48f); val p = point(f); lineTo(p.x, p.y) }
+            }
+            drawPath(whole, track, style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round))
+            if (fraction > 0f) {
+                val played = Path().apply {
+                    var f = 0f
+                    moveTo(point(0f).x, point(0f).y)
+                    while (f < fraction) { f = minOf(fraction, f + 1f / 48f); val p = point(f); lineTo(p.x, p.y) }
+                }
+                drawPath(played, accent, style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round))
+            }
+            val thumb = point(fraction)
+            drawCircle(accent, 7.dp.toPx(), thumb)
+            drawCircle(onAccent, 3.dp.toPx(), thumb)
+        }
+        val played = (fraction * duration).toLong()
+        Row(
+            Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 2.dp)
+                .let { m -> if (state.trim != null) m.clip(CircleShape).clickable(onClickLabel = "Change trim", onClick = onTrim) else m },
+            Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+        ) {
+            if (state.trim != null) Icon(Icons.Cut, "Trimmed", Modifier.size(12.dp), tint = Faint)
+            Text(
+                "${formatTime(played)}  /  -${formatTime(duration - played)}",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, fontFeatureSettings = "tnum"),
+                color = Faint,
+            )
+        }
+    }
+}
+
+/**
+ * The sung words, big and flowing: the words already sung in full ink, the ones still to come
+ * grey, wrapping as they need — not one line at a time. Word timings when the source knows
+ * them, the line's span shared over its words when it doesn't. The line's translation sits
+ * small in the accent colour under the words. Tapping opens the full lyrics; no lyrics yet
+ * says so quietly in the same place, so the page never jumps.
+ */
+@Composable
+private fun PosterWords(
+    lyrics: LyricsUi, sung: () -> Long, translate: Boolean, onRetry: () -> Unit, modifier: Modifier, onShowAll: () -> Unit,
+) {
+    val ready = (lyrics as? LyricsUi.Ready)?.lyrics
+    val timed = (ready as? com.volvasight.muvyn.data.Lyrics.Timed)?.lines
+    // the line being sung and how far through its words: changes only when a word lights,
+    // so the position ticks stop here instead of recomposing the page
+    val now by remember(timed, sung) {
+        derivedStateOf {
+            val lines = timed ?: return@derivedStateOf null
+            if (lines.isEmpty()) return@derivedStateOf null
+            val i = lines.indexOfLast { it.atMs <= sung() }.coerceAtLeast(0)
+            i to posterWords(lines[i], lines.getOrNull(i + 1)?.atMs, sung())
+        }
+    }
+    // the translation of every line, asked once when the poster shows timed lyrics and the
+    // listener keeps translation on — the same asking the lyrics page does, no sooner
+    val lineTexts = remember(timed) { timed?.map { it.text } }
+    val translationState = remember(lineTexts, translate) { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(lineTexts, translate) {
+        translationState.value = if (translate && lineTexts != null) com.volvasight.muvyn.data.LyricsTranslate.translate(lineTexts) else null
+    }
+    val translation = now?.let { (i, _) -> translationState.value?.getOrNull(i) }?.takeIf { it.isNotBlank() }
+    val ink = LocalContentColor.current
+    val grey = ink.copy(alpha = .42f)
+    Box(
+        modifier.clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClickLabel = "Show all lyrics", onClick = onShowAll)
+            .semantics { contentDescription = "Show all lyrics" },
+    ) {
+        Column {
+            when {
+                now != null -> {
+                    val words = now!!.second
+                    Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            words.forEachIndexed { i, (word, isSung) ->
+                                if (i > 0) append(" ")
+                                withStyle(androidx.compose.ui.text.SpanStyle(color = if (isSung) ink else grey)) { append(word) }
+                            }
+                        },
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontSize = 38.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp,
+                        ),
+                        maxLines = 5, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (translation != null) Text(
+                        translation, Modifier.padding(top = 12.dp),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
+                        color = MaterialTheme.colorScheme.primary, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ready is com.volvasight.muvyn.data.Lyrics.Plain -> Text(
+                    ready.lines.firstOrNull { it.isNotBlank() }.orEmpty(),
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 38.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp,
+                    ),
+                    color = ink, maxLines = 5, overflow = TextOverflow.Ellipsis,
+                )
+                lyrics == LyricsUi.Loading -> Text("Looking for lyrics…", style = MaterialTheme.typography.titleMedium, color = Faint)
+                lyrics == LyricsUi.Failed -> Text(
+                    "Couldn't load lyrics · Try again",
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Try again", onClick = onRetry),
+                    style = MaterialTheme.typography.titleMedium, color = Faint,
+                )
+                else -> Text("Lyrics", style = MaterialTheme.typography.titleMedium, color = Faint)
+            }
+        }
+    }
 }
