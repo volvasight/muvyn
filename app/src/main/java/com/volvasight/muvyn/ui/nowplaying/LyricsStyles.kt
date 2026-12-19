@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -205,7 +206,11 @@ internal fun StyledLyrics(
                 }
             }
         }
-        LyricsStyle.Impact -> Column(modifier.fillMaxSize()) {
+        LyricsStyle.Impact -> Column(
+            modifier.fillMaxSize(),
+            // Poster keeps its top-anchored block; the full lyrics page centres Impact vertically
+            verticalArrangement = if (compact) Arrangement.Top else Arrangement.Center,
+        ) {
             // condensed, slanted, mixed sizes; the word being sung boxed in the accent.
             // No word times, no box: the whole line lights together, honestly.
             val fractions = current.words.map { it.second }
@@ -248,19 +253,26 @@ internal fun StyledLyrics(
         }
         else -> Column(modifier.fillMaxSize()) {
             // Night Glass: the sung line large and glowing over the cover's colours, the lines
-            // around it blurred and dimming the further off they are
+            // around it blurred and dimming the further off they are. Kept a step smaller than
+            // the other styles so the lines before and after stay on screen with it.
+            val aroundStyle = big.copy(
+                fontSize = if (compact) 30.sp else 34.sp,
+                lineHeight = if (compact) 38.sp else 42.sp,
+            )
             current.before.forEachIndexed { n, text ->
                 Text(text, tap(current.index - current.before.size + n).nightBlur(current.before.size - n),
-                    style = big, color = ink.copy(alpha = .4f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    style = aroundStyle, color = ink.copy(alpha = .4f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(14.dp))
             }
-            Box(
-                tap(current.index).fillMaxWidth().drawBehind {
+            Row(
+                tap(current.index).fillMaxWidth().height(IntrinsicSize.Min).drawBehind {
                     drawRect(Brush.radialGradient(listOf(accent.copy(alpha = .22f), Color.Transparent),
                         Offset(size.width * .3f, size.height / 2), size.maxDimension * .7f))
                 }.padding(start = 14.dp),
             ) {
-                Box(Modifier.align(Alignment.CenterStart).width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(accent))
+                // intrinsic row height: the accent bar follows the sung line instead of
+                // stretching this panel over the lines that follow it
+                Box(Modifier.width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(accent))
                 Text(
                     androidx.compose.ui.text.buildAnnotatedString {
                         current.words.forEachIndexed { i, (word, light) ->
@@ -268,7 +280,7 @@ internal fun StyledLyrics(
                             withStyle(androidx.compose.ui.text.SpanStyle(color = lerp(ink.copy(alpha = .45f), ink, light))) { append(word) }
                         }
                     },
-                    Modifier.padding(start = 12.dp), style = big.copy(fontSize = if (compact) 38.sp else 42.sp),
+                    Modifier.weight(1f).padding(start = 12.dp), style = big.copy(fontSize = if (compact) 36.sp else 38.sp, lineHeight = if (compact) 44.sp else 46.sp),
                     maxLines = 5, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -279,8 +291,8 @@ internal fun StyledLyrics(
             )
             current.after.forEachIndexed { n, text ->
                 Text(text, tap(current.index + 1 + n).padding(top = 14.dp, start = 26.dp).nightBlur(n + 1),
-                    style = big, color = ink.copy(alpha = listOf(.42f, .3f, .2f, .13f)[n]),
-                    maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    style = aroundStyle, color = ink.copy(alpha = listOf(.42f, .3f, .2f, .13f)[n]),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
