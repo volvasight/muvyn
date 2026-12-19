@@ -295,7 +295,7 @@ fun NowPlayingContent(
                 // screen at full height and the shared sideways pane the right — words at
                 // the top, every button in two rows at the bottom (see LandscapePane)
                 val landscape = maxWidth > maxHeight
-                val pane = if (landscape) minOf(460.dp, maxWidth * .50f) else maxWidth
+                val pane = if (landscape) maxWidth * .46f else maxWidth
                 val artWidth = maxWidth - pane
                 // the cover fills what the controls leave, at most 40 dp taller than wide (its sides cut); more room goes under the bottom row
                 val room = (maxHeight - body - 16.dp).coerceAtLeast(0.dp)
@@ -663,9 +663,10 @@ private fun TitleRow(song: com.volvasight.muvyn.data.source.Song, save: SaveUi, 
 
 /** The song menu's ⋯ in a soft 40 dp circle, with a 48 dp touch area. */
 @Composable
-private fun RoundMore(onMore: () -> Unit, size: androidx.compose.ui.unit.Dp = 48.dp) {
+private fun RoundMore(onMore: () -> Unit, size: androidx.compose.ui.unit.Dp = 48.dp, plain: Boolean = false) {
     Box(Modifier.size(size).clip(CircleShape).clickable(role = Role.Button, onClick = onMore).semantics { contentDescription = "More options" }, Alignment.Center) {
-        Box(Modifier.size(size - 8.dp).clip(CircleShape).background(Dim), Alignment.Center) { Icon(Icons.Dots, null, Modifier.size(size / 2)) }
+        // sideways Kyra wants it plain like the lyrics/queue/speaker glyphs, no circle behind it
+        Box(Modifier.size(size - 8.dp).clip(CircleShape).let { if (plain) it else it.background(Dim) }, Alignment.Center) { Icon(Icons.Dots, null, Modifier.size(size / 2)) }
     }
 }
 
@@ -978,7 +979,7 @@ internal fun KeepScreenOn(on: Boolean) {
 
 /** A soft circle like the ⋯ beside it: download when not saved, a filling ring while saving, a check once saved, red when it failed. No accent: a user's accent can clash with the cover. */
 @Composable
-private fun SaveButton(save: SaveUi, onSave: () -> Unit, size: androidx.compose.ui.unit.Dp = 48.dp) {
+private fun SaveButton(save: SaveUi, onSave: () -> Unit, size: androidx.compose.ui.unit.Dp = 48.dp, plain: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     val label = saveLabel(save)
     Box(
@@ -987,12 +988,12 @@ private fun SaveButton(save: SaveUi, onSave: () -> Unit, size: androidx.compose.
         Alignment.Center,
     ) {
         when (save) {
-            SaveUi.Unsaved -> Box(Modifier.size(size - 8.dp).clip(CircleShape).background(Dim), Alignment.Center) { Icon(Icons.Download, null, Modifier.size(size * .46f)) }
-            is SaveUi.Saving -> Box(Modifier.size(size - 8.dp).clip(CircleShape).background(Dim), Alignment.Center) {
+            SaveUi.Unsaved -> Box(Modifier.size(size - 8.dp).clip(CircleShape).let { if (plain) it else it.background(Dim) }, Alignment.Center) { Icon(Icons.Download, null, Modifier.size(size * .46f)) }
+            is SaveUi.Saving -> Box(Modifier.size(size - 8.dp).clip(CircleShape).let { if (plain) it else it.background(Dim) }, Alignment.Center) {
                 CircularProgressIndicator(progress = { save.progress }, modifier = Modifier.size(size * .62f), strokeWidth = 2.5.dp, color = LocalContentColor.current)
             }
-            SaveUi.Saved -> Box(Modifier.size(size - 8.dp).clip(CircleShape).background(Dim), Alignment.Center) { Icon(Icons.Check, null, Modifier.size(size * .46f)) }
-            SaveUi.Failed -> Box(Modifier.size(size - 8.dp).clip(CircleShape).background(scheme.error.copy(alpha = .18f)), Alignment.Center) { Icon(Icons.Download, null, Modifier.size(size * .46f), tint = scheme.error) }
+            SaveUi.Saved -> Box(Modifier.size(size - 8.dp).clip(CircleShape).let { if (plain) it else it.background(Dim) }, Alignment.Center) { Icon(Icons.Check, null, Modifier.size(size * .46f)) }
+            SaveUi.Failed -> Box(Modifier.size(size - 8.dp).clip(CircleShape).let { if (plain) it else it.background(scheme.error.copy(alpha = .18f)) }, Alignment.Center) { Icon(Icons.Download, null, Modifier.size(size * .46f), tint = scheme.error) }
         }
     }
 }
@@ -1000,7 +1001,7 @@ private fun SaveButton(save: SaveUi, onSave: () -> Unit, size: androidx.compose.
 /** A thick bar with no knob, still dragged to seek. Under it: time played, the quality label (opens the audio path) and time left. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ProgressBar(state: PlayerUiState, position: () -> Long, modifier: Modifier, onSeek: (Long) -> Unit, onTrim: (() -> Unit)? = null, onQuality: (() -> Unit)? = null) {
+internal fun ProgressBar(state: PlayerUiState, position: () -> Long, modifier: Modifier, onSeek: (Long) -> Unit, onTrim: (() -> Unit)? = null, onQuality: (() -> Unit)? = null, showQuality: Boolean = true) {
     var drag by remember { mutableStateOf<Float?>(null) }
     val duration = state.durationMs.takeIf { it > 0 } ?: ((state.current?.durationSec ?: 0) * 1000)
     val fraction = drag ?: if (duration > 0) (position().toFloat() / duration).coerceIn(0f, 1f) else 0f
@@ -1024,7 +1025,7 @@ internal fun ProgressBar(state: PlayerUiState, position: () -> Long, modifier: M
         val played = (fraction * duration).toLong()
         Box(Modifier.fillMaxWidth().height(32.dp)) {
             Text(formatTime(played), Modifier.align(Alignment.CenterStart), style = small, color = Faint)
-            state.quality?.let {
+            if (showQuality) state.quality?.let {
                 QualityPill(it, Modifier.align(Alignment.Center).fillMaxHeight().clip(RoundedCornerShape(8.dp))
                     .let { m -> if (onQuality != null) m.clickable(onClickLabel = "Show audio path", onClick = onQuality) else m }.padding(horizontal = 8.dp))
             }
@@ -1242,11 +1243,14 @@ internal fun coverGradientColors(cover: android.graphics.Bitmap?): CoverGradient
 }
 
 /**
- * The sideways right pane, one shape for Cover, Vinyl and Poster to Kyra's preview v2:
- * title and artist at the top, the sung words under them, the seekbar under the words
- * (the poster rides its curved edge instead, so no second bar there), and every button
- * in two rows at the bottom — transport, then lyrics, queue, translate, style, download,
- * ⋯ and the output — a step smaller than upright. Nothing sits over the artwork.
+ * The sideways right pane, one shape for Cover, Vinyl and Poster to Kyra's preview v4:
+ * it starts at 54% of the width in every layout (Cover and Vinyl sat too far left), title
+ * with the plain quality badge at its right and artist at the top, a wide gap, then the
+ * sung words centre-aligned, the seekbar under the words (the poster rides its curved
+ * edge instead, so no second bar there), and every button in two rows at the bottom —
+ * transport, then lyrics, queue, translate, style, download, ⋯ and the output, the last
+ * four plain with no background behind them — a step smaller than upright. Nothing sits
+ * over the artwork.
  */
 @Composable
 private fun LandscapePane(
@@ -1267,11 +1271,22 @@ private fun LandscapePane(
         modifier.windowInsetsPadding(WindowInsets.navigationBars)
             .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 12.dp),
     ) {
-        Text(
-            song.title, Modifier.basicMarquee(),
-            style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Bold),
-            maxLines = 1,
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                song.title, Modifier.weight(1f).basicMarquee(),
+                style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Bold),
+                maxLines = 1,
+            )
+            // the quality badge plain at the top right in every sideways layout, clear of
+            // the artist and the words; the seekbar below carries only its times
+            if (!live) state.quality?.let {
+                QualityPill(
+                    it,
+                    Modifier.padding(start = 12.dp).clip(RoundedCornerShape(8.dp))
+                        .clickable(onClickLabel = "Show audio path", onClick = onQuality).padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+            }
+        }
         ArtistText(
             song,
             MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.3).sp),
@@ -1283,21 +1298,12 @@ private fun LandscapePane(
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, lineHeight = 20.sp),
             color = Faint, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        // without the horizontal seekbar (the poster) the quality badge sits under the
-        // artist, as in the preview; with it, the badge rides between the times as always
-        if (!seekbar) state.quality?.let {
-            QualityPill(
-                it,
-                Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp))
-                    .clickable(onClickLabel = "Show audio path", onClick = onQuality).padding(horizontal = 4.dp, vertical = 4.dp),
-            )
-        }
         if (sleep != SleepState.Off || speedLabel != null) Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(8.dp)) {
             if (speedLabel != null) InfoPill(Icons.Speed, speedLabel, "Change speed, pitch and style", onSpeed)
             if (sleep != SleepState.Off) SleepPill(sleep, sleepLeft, onSleep)
         }
         // the words, in the room the title and the buttons leave them
-        Box(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp)) {
+        Box(Modifier.weight(1f).fillMaxWidth().padding(top = 22.dp)) {
             val readyLyrics = (lyrics as? LyricsUi.Ready)?.lyrics
             when {
                 live -> LiveBar(state.onAir, Modifier.fillMaxWidth())
@@ -1306,14 +1312,15 @@ private fun LandscapePane(
                     Modifier.fillMaxSize()
                         .clickable(role = Role.Button, onClickLabel = "Show all lyrics") { onMode(NowPlayingMode.Lyrics) }
                         .semantics { contentDescription = "Show all lyrics" },
+                    centered = true,
                 )
                 else -> PosterWords(
                     lyrics, sung, state.isPlaying, speed, translate, onRetryLyrics,
-                    Modifier.fillMaxSize(), fontSize = 27f,
+                    Modifier.fillMaxSize(), fontSize = 27f, centered = true,
                 ) { onMode(NowPlayingMode.Lyrics) }
             }
         }
-        if (seekbar && !live) ProgressBar(state, position, Modifier.fillMaxWidth(), onSeek, onTrim, onQuality)
+        if (seekbar && !live) ProgressBar(state, position, Modifier.fillMaxWidth(), onSeek, onTrim, onQuality, showQuality = false)
         if (live) Box(Modifier.fillMaxWidth().padding(top = 4.dp), Alignment.Center) {
             PlayButton(state, onToggle, footprint = 60.dp, circle = 54.dp, glyph = 44.dp)
         } else Controls(
@@ -1329,10 +1336,10 @@ private fun LandscapePane(
             } else {
                 ModeButton(Icons.LyricsBubble, "Lyrics", false, onClick = { onMode(NowPlayingMode.Lyrics) }, size = 44.dp)
                 ModeButton(Icons.Queue, "Queue", false, onClick = { onMode(NowPlayingMode.Queue) }, size = 44.dp)
-                TranslateButton(translate, onTranslate, size = 44.dp)
-                LyricsStyleButton(lyricsStyle, onLyricsStyle)
-                if (!song.isLocal) SaveButton(save, onSave, size = 44.dp)
-                RoundMore(onMore, size = 44.dp)
+                TranslateButton(translate, onTranslate, size = 44.dp, plain = true)
+                LyricsStyleButton(lyricsStyle, onLyricsStyle, plain = true)
+                if (!song.isLocal) SaveButton(save, onSave, size = 44.dp, plain = true)
+                RoundMore(onMore, size = 44.dp, plain = true)
             }
             Box(
                 Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Change output", onClick = onOutput)
@@ -1501,7 +1508,7 @@ private fun PosterView(
                 onTrim, onQuality, translate, onTranslate, lyricsStyle, onLyricsStyle, speed,
                 sleep, sleepLeft, onSleep, speedLabel, onSpeed, starred = false, onStar = {},
                 seekbar = false,
-                modifier = Modifier.width(pageWidth * .50f).align(Alignment.CenterEnd).fillMaxHeight(),
+                modifier = Modifier.width(pageWidth * .46f).align(Alignment.CenterEnd).fillMaxHeight(),
             )
         } else Column(Modifier.fillMaxSize()) {
             heroArt(pageWidth, hero + POSTER_SEEKBAR_STRIP_DP.dp)
@@ -1528,7 +1535,7 @@ private fun PosterView(
 private fun PosterSeekbar(state: PlayerUiState, position: () -> Long, onSeek: (Long) -> Unit, onTrim: () -> Unit) {
     // sideways the hero box is wider than tall and the bar rides the upright curve instead
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth > maxHeight) PosterSeekbarVertical(state, position, onSeek, onTrim, maxWidth)
+        if (maxWidth > maxHeight) PosterSeekbarVertical(state, position, onSeek, onTrim)
         else PosterSeekbarCurved(state, position, onSeek, onTrim)
     }
 }
@@ -1539,7 +1546,7 @@ private fun PosterSeekbar(state: PlayerUiState, position: () -> Long, onSeek: (L
  * own, so taps elsewhere on the hero still cycle the layout.
  */
 @Composable
-private fun PosterSeekbarVertical(state: PlayerUiState, position: () -> Long, onSeek: (Long) -> Unit, onTrim: () -> Unit, heroWidth: androidx.compose.ui.unit.Dp) {
+private fun PosterSeekbarVertical(state: PlayerUiState, position: () -> Long, onSeek: (Long) -> Unit, onTrim: () -> Unit) {
     var drag by remember { mutableStateOf<Float?>(null) }
     val duration = state.durationMs.takeIf { it > 0 } ?: ((state.current?.durationSec ?: 0) * 1000)
     val fraction = drag ?: if (duration > 0) (position().toFloat() / duration).coerceIn(0f, 1f) else 0f
@@ -1615,7 +1622,7 @@ private fun PosterSeekbarVertical(state: PlayerUiState, position: () -> Long, on
         }
         val played = (fraction * duration).toLong()
         Row(
-            Modifier.align(Alignment.BottomStart).padding(start = heroWidth * .624f + 30.dp, bottom = 10.dp)
+            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 10.dp)
                 .let { m -> if (state.trim != null) m.clip(CircleShape).clickable(onClickLabel = "Change trim", onClick = onTrim) else m },
             Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
         ) {
@@ -1736,7 +1743,7 @@ private fun PosterWords(
     lyrics: LyricsUi, sung: () -> Long, playing: Boolean, speed: Float, translate: Boolean,
     onRetry: () -> Unit, modifier: Modifier,
     /** The sung words' size: the poster's 38 upright, smaller in the sideways pane. */
-    fontSize: Float = 38f, onShowAll: () -> Unit,
+    fontSize: Float = 38f, centered: Boolean = false, onShowAll: () -> Unit,
 ) {
     val ready = (lyrics as? LyricsUi.Ready)?.lyrics
     val timed = (ready as? com.volvasight.muvyn.data.Lyrics.Timed)?.lines
@@ -1773,7 +1780,7 @@ private fun PosterWords(
             .clickable(role = Role.Button, onClickLabel = "Show all lyrics", onClick = onShowAll)
             .semantics { contentDescription = "Show all lyrics" },
     ) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
             when {
                 now != null -> {
                     val (_, words, upcoming) = now!!
@@ -1785,11 +1792,14 @@ private fun PosterWords(
                             }
                         },
                         style = big, maxLines = 5, overflow = TextOverflow.Ellipsis,
+                        textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null,
+                        modifier = if (centered) Modifier.fillMaxWidth() else Modifier,
                     )
                     if (translation != null) Text(
                         translation, Modifier.padding(top = 12.dp),
                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
                         color = MaterialTheme.colorScheme.primary, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null,
                     )
                     // the lines still to come, dimmer the further off they are, filling the
                     // area under the sung line instead of leaving it empty
@@ -1798,17 +1808,19 @@ private fun PosterWords(
                             text, Modifier.padding(top = if (n == 0 && translation == null) 14.dp else 10.dp),
                             style = big, color = ink.copy(alpha = listOf(.38f, .27f, .18f, .12f)[n]),
                             maxLines = 3, overflow = TextOverflow.Ellipsis,
+                            textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null,
                         )
                     }
                 }
                 ready is com.volvasight.muvyn.data.Lyrics.Plain -> {
                     val plain = ready.lines.map { it.trim() }.filter { it.isNotEmpty() }
-                    plain.firstOrNull()?.let { Text(it, style = big, color = ink, maxLines = 5, overflow = TextOverflow.Ellipsis) }
+                    plain.firstOrNull()?.let { Text(it, style = big, color = ink, maxLines = 5, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null) }
                     plain.drop(1).take(4).forEachIndexed { n, text ->
                         Text(
                             text, Modifier.padding(top = 10.dp), style = big,
                             color = ink.copy(alpha = listOf(.38f, .27f, .18f, .12f)[n]),
                             maxLines = 3, overflow = TextOverflow.Ellipsis,
+                            textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null,
                         )
                     }
                 }

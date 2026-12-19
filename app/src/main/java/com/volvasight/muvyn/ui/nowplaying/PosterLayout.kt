@@ -48,13 +48,15 @@ internal fun posterSeekX(fraction: Float, width: Float): Float {
 }
 
 /**
- * Sideways the hero stands on the left and its edge is Kyra's blue scribble turned upright:
- * out at the top, bulging a little through the middle, sweeping in toward the bottom, with
- * the seekbar riding just right of it. The edge's x at [y] down a screen [width] wide and
- * [height] tall, all in the same unit, from the approved preview's proportions.
+ * Sideways the hero stands on the left and its edge is one symmetric, proportioned arc —
+ * Kyra: the old sweep-in at the foot was lopsided. Both ends sit at 45.1% of the screen
+ * width and the middle bulges to 49.6%, a parabola standing in for the approved preview's
+ * cubic Bezier (same ends, same crown), with the seekbar riding just right of it and the
+ * words' panel starting at 54%. The edge's x at [y] down a screen [width] wide and
+ * [height] tall, all in the same unit.
  */
 internal fun posterEdgeX(y: Float, width: Float, height: Float): Float {
-    if (height <= 0f) return width * .476f
+    if (height <= 0f) return width * .451f
     val t = (y / height).coerceIn(0f, 1f)
-    return width * (.476f - .139f * Math.pow(t.toDouble(), 1.6).toFloat() + .036f * kotlin.math.sin(Math.PI.toFloat() * t))
+    return width * (.451f + .18f * t * (1f - t))
 }

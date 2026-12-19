@@ -104,9 +104,9 @@ fun vinylGeometry(width: Float, height: Float): VinylGeometry {
     // near 22% of the width (the mirror of the old left-hand deck). Sideways the disc sits
     // in its pane, centre a little left of the pane's middle, clear of the words beside it
     val center = VinylPoint((if (wide) .46f else .83f) * w, deck / 2)
-    // the short arm's pivot, up in the left corner (13% down the deck upright; sideways
-    // nearer the corner still, so the arm stays short and touches only the record's left)
-    val pivot = VinylPoint((if (wide) .085f else .15f) * w, (if (wide) .09f else .13f) * deck)
+    // the short arm's pivot, up in the left corner upright (13% down the deck); sideways
+    // it moves in to 20% of the pane so the base and needle clear the screen's edge
+    val pivot = VinylPoint((if (wide) .20f else .15f) * w, (if (wide) .12f else .13f) * deck)
     val radius = diameter / 2
     return VinylGeometry(
         deckHeight = deck,
@@ -117,9 +117,11 @@ fun vinylGeometry(width: Float, height: Float): VinylGeometry {
         pivot = pivot,
         // just long enough to reach the grooves from the corner: upright the pivot-to-centre
         // distance less .855 of the radius, so the needle's innermost groove sits at .855R
-        // however the deck is proportioned — about 24% of the deck. Sideways less .72R: a
-        // short arm down the record's left side, the needle on the left grooves only
-        armLength = (hypot(center.x - pivot.x, center.y - pivot.y) - (if (wide) .72f else .855f) * radius).coerceAtLeast(1f),
+        // however the deck is proportioned — about 24% of the deck. Sideways the pivot sits
+        // well inside the screen (Kyra: the needle was at the very edge) and the arm is a
+        // short 26% of the height, landing the needle naturally on the left grooves
+        armLength = if (wide) .26f * h
+            else (hypot(center.x - pivot.x, center.y - pivot.y) - .855f * radius).coerceAtLeast(1f),
         armRest = if (wide) VINYL_ARM_REST_WIDE else VINYL_ARM_REST,
         armPlay = if (wide) VINYL_ARM_PLAY_WIDE else VINYL_ARM_PLAY,
         armWalk = if (wide) VINYL_ARM_WALK_WIDE else VINYL_ARM_WALK,
@@ -142,14 +144,15 @@ const val VINYL_ARM_PLAY = 75f
 const val VINYL_ARM_WALK = 15f
 
 /**
- * Sideways the arm hangs almost straight down the record's left side: -2 at rest on the
- * outer left groove, 4 settled to play, swinging 9 further across the song (the walk is
- * negative because here swinging right is what carries the needle inward) — never long,
- * never reaching across the top.
+ * Sideways the short arm hangs down the record's left side from a pivot well inside the
+ * screen: -16 at rest on the outer left groove, -10 settled to play (about .79R, as in
+ * the approved preview), swinging 5 further across the song (the walk is negative because
+ * here swinging right is what carries the needle inward) — never at the screen's edge,
+ * never long, never reaching across the top.
  */
-const val VINYL_ARM_REST_WIDE = -2f
-const val VINYL_ARM_PLAY_WIDE = 4f
-const val VINYL_ARM_WALK_WIDE = -9f
+const val VINYL_ARM_REST_WIDE = -16f
+const val VINYL_ARM_PLAY_WIDE = -10f
+const val VINYL_ARM_WALK_WIDE = -5f
 
 /** The arm's swing while playing at [progress], needle down: settled, then easing back as the needle walks in. */
 fun vinylArmAngle(progress: Float, geometry: VinylGeometry): Float =

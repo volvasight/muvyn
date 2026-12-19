@@ -67,11 +67,11 @@ import com.volvasight.muvyn.ui.Icons
  * Settings, so both places always agree.
  */
 @Composable
-internal fun LyricsStyleButton(style: LyricsStyle, onStyle: (LyricsStyle) -> Unit, modifier: Modifier = Modifier) {
+internal fun LyricsStyleButton(style: LyricsStyle, onStyle: (LyricsStyle) -> Unit, modifier: Modifier = Modifier, plain: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         Row(
-            Modifier.clip(CircleShape).background(Dim).clickable(role = Role.Button, onClickLabel = "Change lyrics style") { open = true }
+            Modifier.clip(CircleShape).let { if (plain) it else it.background(Dim) }.clickable(role = Role.Button, onClickLabel = "Change lyrics style") { open = true }
                 .semantics { contentDescription = "Lyrics style: ${style.label}" }
                 .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
@@ -123,12 +123,13 @@ private data class StyledNow(
 internal fun StyledLyrics(
     style: LyricsStyle, lyrics: Lyrics, sung: () -> Long, playing: Boolean, speed: Float,
     translate: Boolean, compact: Boolean, modifier: Modifier = Modifier,
+    centered: Boolean = false,
     onTapLine: ((LyricLine) -> Unit)? = null,
 ) {
     // a short room (the phone turned sideways) shows fewer, smaller lines around the sung
     // one, centred, instead of the portrait stack running off the top and bottom
     BoxWithConstraints(modifier) {
-        StyledBody(style, lyrics, sung, playing, speed, translate, compact, short = maxWidth > maxHeight || (!compact && maxHeight < 520.dp),
+        StyledBody(style, lyrics, sung, playing, speed, translate, compact, centered, short = maxWidth > maxHeight || (!compact && maxHeight < 520.dp),
             modifier = Modifier.fillMaxSize(), onTapLine = onTapLine)
     }
 }
@@ -137,7 +138,7 @@ internal fun StyledLyrics(
 @Composable
 private fun StyledBody(
     style: LyricsStyle, lyrics: Lyrics, sung: () -> Long, playing: Boolean, speed: Float,
-    translate: Boolean, compact: Boolean, short: Boolean, modifier: Modifier = Modifier,
+    translate: Boolean, compact: Boolean, centered: Boolean, short: Boolean, modifier: Modifier = Modifier,
     onTapLine: ((LyricLine) -> Unit)? = null,
 ) {
     val timed = (lyrics as? Lyrics.Timed)?.lines
@@ -176,9 +177,9 @@ private fun StyledBody(
     if (timed == null || now == null) {
         // plain lyrics have no sung line to style; they read as themselves, dimming down the page
         val plain = (lyrics as? Lyrics.Plain)?.lines?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-        Column(modifier.fillMaxSize()) {
+        Column(modifier.fillMaxSize(), horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
             plain.take(6).forEachIndexed { n, text ->
-                Text(text, Modifier.padding(top = if (n == 0) 0.dp else 10.dp), style = big,
+                Text(text, Modifier.padding(top = if (n == 0) 0.dp else 10.dp), style = big, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null,
                     color = ink.copy(alpha = if (n == 0) 1f else listOf(.5f, .38f, .27f, .18f, .12f)[n - 1]),
                     maxLines = 4, overflow = TextOverflow.Ellipsis)
             }
@@ -210,10 +211,10 @@ private fun StyledBody(
                 drawCircle(accent, 6.dp.toPx(), Offset(x, y))
                 drawCircle(Color.White, 2.5.dp.toPx(), Offset(x, y))
             }
-            Column(Modifier.weight(1f).fillMaxHeight().padding(start = 6.dp), verticalArrangement = if (short) Arrangement.Center else Arrangement.Top) {
+            Column(Modifier.weight(1f).fillMaxHeight().padding(start = 6.dp), verticalArrangement = if (short) Arrangement.Center else Arrangement.Top, horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
                 current.before.forEachIndexed { n, text ->
-                    Text(text, tap(current.index - current.before.size + n), style = big, color = ink.copy(alpha = .35f),
-                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(text, tap(current.index - current.before.size + n).let { if (centered) it.fillMaxWidth() else it }, style = big, color = ink.copy(alpha = .35f),
+                        maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
                     Spacer(Modifier.height(12.dp))
                 }
                 Text(
@@ -233,21 +234,22 @@ private fun StyledBody(
                             ) { append(if (i == active) " $word " else word) }
                         }
                     },
-                    tap(current.index), style = big, maxLines = 5, overflow = TextOverflow.Ellipsis,
+                    tap(current.index).let { if (centered) it.fillMaxWidth() else it }, style = big, maxLines = 5, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null,
                 )
                 if (translation != null) Text(
                     translation, Modifier.padding(top = 10.dp),
                     style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp, fontStyle = FontStyle.Italic),
-                    color = accent, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    color = accent, maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null,
                 )
                 current.after.forEachIndexed { n, text ->
-                    Text(text, tap(current.index + 1 + n).padding(top = 12.dp), style = big,
-                        color = ink.copy(alpha = listOf(.38f, .27f, .18f, .12f)[n]), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(text, tap(current.index + 1 + n).padding(top = 12.dp).let { if (centered) it.fillMaxWidth() else it }, style = big,
+                        color = ink.copy(alpha = listOf(.38f, .27f, .18f, .12f)[n]), maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
                 }
             }
         }
         LyricsStyle.Impact -> Column(
             modifier.fillMaxSize(),
+            horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
             // Poster keeps its top-anchored block; the full lyrics page centres Impact vertically
             verticalArrangement = if (compact) Arrangement.Top else Arrangement.Center,
         ) {
@@ -255,13 +257,13 @@ private fun StyledBody(
             // No word times, no box: the whole line lights together, honestly.
             val active = activeWordIndex(current.words.map { it.second })
             current.before.lastOrNull()?.let {
-                Text(it.uppercase(), tap(current.index - 1), style = impactStyle(20.sp), color = ink.copy(alpha = .35f),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(it.uppercase(), tap(current.index - 1).let { if (centered) it.fillMaxWidth() else it }, style = impactStyle(20.sp), color = ink.copy(alpha = .35f),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
                 Spacer(Modifier.height(14.dp))
             }
             FlowRow(
                 tap(current.index).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, if (centered) Alignment.CenterHorizontally else Alignment.Start), verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 current.words.forEachIndexed { i, (word, light) ->
                     val size = if ((i + word.length) % 3 == 0) 40.sp else 30.sp
@@ -281,14 +283,14 @@ private fun StyledBody(
             if (translation != null) Text(
                 translation, Modifier.padding(top = if (short) 16.dp else 40.dp),
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp, fontStyle = FontStyle.Italic),
-                color = accent, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                color = accent, maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null,
             )
             current.after.take(if (short) 1 else 2).forEachIndexed { n, text ->
-                Text(text.uppercase(), tap(current.index + 1 + n).padding(top = 16.dp), style = impactStyle(22.sp),
-                    color = ink.copy(alpha = listOf(.38f, .22f)[n]), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(text.uppercase(), tap(current.index + 1 + n).padding(top = 16.dp).let { if (centered) it.fillMaxWidth() else it }, style = impactStyle(22.sp),
+                    color = ink.copy(alpha = listOf(.38f, .22f)[n]), maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
             }
         }
-        else -> Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+        else -> Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
             // Night Glass, to Kyra's sketch: the glass panel sits in the middle of the page
             // with the sung line sharp inside it, and the lines above and below are blurred
             // hard and dimmed almost away — one line in focus, not every line on show.
@@ -298,9 +300,9 @@ private fun StyledBody(
             )
             current.before.takeLast(2).forEachIndexed { n, text ->
                 val steps = current.before.takeLast(2).size - n
-                Text(text, tap(current.index - steps).padding(start = 26.dp).nightBlur(steps),
+                Text(text, tap(current.index - steps).padding(start = if (centered) 0.dp else 26.dp).nightBlur(steps).let { if (centered) it.fillMaxWidth() else it },
                     style = aroundStyle, color = ink.copy(alpha = if (steps == 1) .22f else .12f),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
                 Spacer(Modifier.height(16.dp))
             }
             Row(
@@ -315,7 +317,7 @@ private fun StyledBody(
             ) {
                 // intrinsic row height: the accent bar follows the sung line inside the glass
                 Box(Modifier.width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(accent))
-                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Column(Modifier.weight(1f).padding(start = 14.dp), horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
                     Text(
                         androidx.compose.ui.text.buildAnnotatedString {
                             current.words.forEachIndexed { i, (word, light) ->
@@ -327,7 +329,8 @@ private fun StyledBody(
                             fontSize = if (short) 34.sp else if (compact) 36.sp else 38.sp,
                             lineHeight = if (short) 42.sp else if (compact) 44.sp else 46.sp,
                         ),
-                        maxLines = 5, overflow = TextOverflow.Ellipsis,
+                        maxLines = 5, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null,
+                        modifier = if (centered) Modifier.fillMaxWidth() else Modifier,
                     )
                     if (translation != null) Text(
                         translation, Modifier.padding(top = 10.dp),
@@ -337,9 +340,9 @@ private fun StyledBody(
                 }
             }
             current.after.take(2).forEachIndexed { n, text ->
-                Text(text, tap(current.index + 1 + n).padding(top = 16.dp, start = 26.dp).nightBlur(n + 1),
+                Text(text, tap(current.index + 1 + n).padding(top = 16.dp, start = if (centered) 0.dp else 26.dp).nightBlur(n + 1).let { if (centered) it.fillMaxWidth() else it },
                     style = aroundStyle, color = ink.copy(alpha = listOf(.22f, .12f)[n]),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
             }
         }
     }

@@ -59,15 +59,19 @@ class PosterLayoutTest {
         assertEquals(.25f, posterSeekFraction(posterSeekX(.25f, 411f), 411f), .001f)
     }
 
-    @Test fun theSidewaysCurveStandsUprightAndSweepsInAtTheBottom() {
-        // Kyra's blue scribble: out at the top, bulging through the middle, in at the foot
+    @Test fun theSidewaysCurveIsOneSymmetricProportionedArc() {
+        // Kyra: the old sweep-in at the foot was lopsided. One symmetric arc now, both
+        // ends at 45.1% of the width, the crown bulging to 49.6% in the middle, the
+        // seekbar riding 17 dp right of it and the words' panel starting at 54%
         val w = 891f; val h = 411f
-        assertEquals(.476f * w, posterEdgeX(0f, w, h), .5f)
-        assertEquals(.337f * w, posterEdgeX(h, w, h), .5f)
-        assertTrue(posterEdgeX(h / 2, w, h) > posterEdgeX(h, w, h) + w * .1f)
-        assertTrue(posterEdgeX(0f, w, h) > posterEdgeX(h / 2, w, h))
-        // the hero box (54% of the screen) contains the whole curve and its seekbar
-        assertTrue(posterEdgeX(0f, w, h) < w * .54f)
+        assertEquals(.451f * w, posterEdgeX(0f, w, h), .5f)
+        assertEquals(.451f * w, posterEdgeX(h, w, h), .5f)
+        assertEquals(.496f * w, posterEdgeX(h / 2, w, h), .5f)
+        assertEquals(posterEdgeX(h / 4, w, h), posterEdgeX(3 * h / 4, w, h), .5f)
+        assertTrue(posterEdgeX(h / 2, w, h) > posterEdgeX(0f, w, h))
+        // the hero box (54% of the screen) contains the whole curve and its seekbar,
+        // and neither reaches into the panel
+        assertTrue(posterEdgeX(h / 2, w, h) + 17f < w * .54f)
     }
 
     @Test fun posterLightsExactlyLikeTheLyricsPage() {
@@ -204,6 +208,11 @@ class PosterLayoutTest {
         }
         compose.onNodeWithText("Now playing").assertDoesNotExist()
         compose.onNodeWithText("Playing from", substring = true).assertDoesNotExist()
+        // the right panel starts at 54% of the width, the same place as the Poster's,
+        // with a generous left margin — Cover and Vinyl used to sit too far left
+        val title = compose.onNodeWithText("Title").fetchSemanticsNode().boundsInRoot
+        System.err.println("landscape title=$title root=$root")
+        assertTrue("title left ${title.left} before the 54% panel", title.left >= root.width * .54f)
         // the seekbar under the words, above the buttons
         val seek = compose.onNodeWithContentDescription("Song position").fetchSemanticsNode().boundsInRoot
         assertTrue(seek.bottom <= compose.onNodeWithContentDescription("Play").fetchSemanticsNode().boundsInRoot.top + 2f)
