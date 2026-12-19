@@ -542,7 +542,7 @@ class LyricsSource(
          * ("Lyrics by …", "Composed by: …") the aggregator leaves in are dropped.
          */
         fun lyricsPlusLines(entries: JSONArray, type: String): List<LyricLine> {
-            val credit = Regex("""^(lyrics|composed|written|produced|arranged|music|words).*[:：]""", RegexOption.IGNORE_CASE)
+            val credit = Regex("""^(lyrics|composed|written|produced|arranged|music|words)\b.*[:：]""", RegexOption.IGNORE_CASE)
             val out = ArrayList<LyricLine>()
             var words = ArrayList<LyricWord>()
             fun flush() {

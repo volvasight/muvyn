@@ -74,7 +74,9 @@ internal fun LyricsStyleButton(style: LyricsStyle, onStyle: (LyricsStyle) -> Uni
                 .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
         ) {
-            Text("Style: ${style.label}", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+            // just the style's name: with translate/share/more beside it, a longer pill
+            // squeezes the small cover row's title to nothing on the lyrics page
+            Text(style.label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
             Icon(Icons.Down, null, Modifier.size(16.dp), tint = Faint)
         }
         DropdownMenu(open, { open = false }) {

@@ -141,7 +141,9 @@ class MuvynWrappedScreenTest {
     }
 
     @Test fun nothingIsDecidedBeforeTheDataArrives() {
-        val rows = MutableSharedFlow<List<ListenRow>>()
+        // replay = 1: the emit below must not be lost (or block) if the view model has not
+        // subscribed yet under load; before the emit there is still no data at all
+        val rows = MutableSharedFlow<List<ListenRow>>(replay = 1)
         val vm = MuvynWrappedViewModel(rows, flowOf(emptyList()), { today })
         rule.setContent { MusicTheme { MuvynWrappedScreen(vm, {}, 0.dp) } }
         rule.waitForIdle()
