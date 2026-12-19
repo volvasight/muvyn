@@ -37,28 +37,35 @@ class VinylTest {
         assertEquals(15f, geo.armWalk, .001f)
     }
 
-    @Test fun turnedSidewaysTheDeckTakesTheLeftPaneMirroredRight() {
-        val wide = vinylGeometry(891f, 411f)
+    @Test fun turnedSidewaysTheDiscStandsNearlyFullHeightWithAShortLeftArm() {
+        // the left pane the deck is given sideways on Kyra's phone, 445x411: the disc
+        // nearly full height and nearer than before, the arm short down its left side
+        val wide = vinylGeometry(445f, 411f)
         assertEquals(411f, wide.deckHeight, .01f)
-        // Sonora caps the disc at .997 of the deck height, which binds before 1.02 pane widths here
-        assertEquals(.997f * 411f, wide.radius * 2, .5f)
-        assertEquals(.755f * .52f * 891f, wide.center.x, .01f)
-        assertEquals(.14f * .52f * 891f, wide.pivot.x, .01f)
-        assertEquals(.13f * wide.deckHeight, wide.pivot.y, .01f)
-        // the same much shorter arm across the top, about 36% of the shorter sideways deck
-        assertEquals(.36f * wide.deckHeight, wide.armLength, 1f)
-        assertTrue(wide.armLength < .547f * wide.deckHeight * .7f)
-        assertEquals(80f, wide.armRest, .001f)
-        assertEquals(72f, wide.armPlay, .001f)
-        assertEquals(11f, wide.armWalk, .001f)
-        // the needle rides the upper groove, clear of the label, at rest and both ends of a song
-        val restNeedle = vinylNeedle(wide.armRest, wide)
-        assertTrue(hypot(restNeedle.x - wide.center.x, restNeedle.y - wide.center.y) in wide.radius * .90f..wide.radius * .95f)
+        assertEquals(.94f * 411f, wide.radius * 2, .5f)
+        assertEquals(.46f * 445f, wide.center.x, .01f)
+        assertEquals(411f / 2, wide.center.y, .01f)
+        // clear of the pane's right edge, where the words begin
+        assertTrue(wide.center.x + wide.radius < 445f)
+        assertEquals(.085f * 445f, wide.pivot.x, .01f)
+        assertEquals(.09f * 411f, wide.pivot.y, .01f)
+        // a short arm, under a quarter of the height — Kyra: not long, touching the left only
+        assertTrue(wide.armLength < 411f * .25f)
+        assertEquals(-2f, wide.armRest, .001f)
+        assertEquals(4f, wide.armPlay, .001f)
+        assertEquals(-9f, wide.armWalk, .001f)
+        // the needle rides the left grooves, outer at rest and walking in, never across
+        // the top, never near the label
+        val rest = vinylNeedle(wide.armRest, wide)
+        assertTrue(hypot(rest.x - wide.center.x, rest.y - wide.center.y) in wide.radius * .93f..wide.radius * .97f)
+        var lastGroove = Float.MAX_VALUE
         for (p in listOf(0f, .5f, 1f)) {
             val groove = vinylGrooveRadius(p, wide)
-            assertTrue(groove in wide.radius * .84f..wide.radius * .89f)
+            assertTrue(groove in wide.radius * .82f..wide.radius * .93f)
+            assertTrue(groove < lastGroove); lastGroove = groove
             val needle = vinylNeedle(vinylArmAngle(p, wide), wide)
-            assertTrue(needle.x < wide.center.x && needle.y < wide.center.y)
+            assertTrue(needle.x < 445f * .2f && needle.x < wide.center.x)
+            assertTrue(groove > wide.labelRadius * 1.4f)
         }
     }
 

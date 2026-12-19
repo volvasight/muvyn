@@ -59,6 +59,17 @@ class PosterLayoutTest {
         assertEquals(.25f, posterSeekFraction(posterSeekX(.25f, 411f), 411f), .001f)
     }
 
+    @Test fun theSidewaysCurveStandsUprightAndSweepsInAtTheBottom() {
+        // Kyra's blue scribble: out at the top, bulging through the middle, in at the foot
+        val w = 891f; val h = 411f
+        assertEquals(.476f * w, posterEdgeX(0f, w, h), .5f)
+        assertEquals(.337f * w, posterEdgeX(h, w, h), .5f)
+        assertTrue(posterEdgeX(h / 2, w, h) > posterEdgeX(h, w, h) + w * .1f)
+        assertTrue(posterEdgeX(0f, w, h) > posterEdgeX(h / 2, w, h))
+        // the hero box (54% of the screen) contains the whole curve and its seekbar
+        assertTrue(posterEdgeX(0f, w, h) < w * .54f)
+    }
+
     @Test fun posterLightsExactlyLikeTheLyricsPage() {
         // Kyra: Poster lagged the panel. One engine now: at the same sung position (player
         // position + trim + her "0.5 s earlier" shift) the Poster's line and lit words are the
@@ -182,12 +193,44 @@ class PosterLayoutTest {
             }
         }
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        for (label in listOf("Play", "Lyrics", "Queue")) {
+        // every button in the right pane's bottom rows — download and ⋯ included,
+        // none left over the artwork — and no grabber or "Playing from" header
+        for (label in listOf("Play", "Lyrics", "Queue", "Save on this phone", "More options", "Audio output: Phone speaker", "Translate lyrics")) {
             val b = compose.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot
             System.err.println("landscape $label=$b root=$root")
             assertTrue("$label bottom ${b.bottom} past ${root.bottom}", b.bottom <= root.bottom + 1f)
             assertTrue("$label in the right pane", b.center.x > root.center.x)
+            assertTrue("$label in the bottom rows", b.top > root.height * .55f)
         }
+        compose.onNodeWithText("Now playing").assertDoesNotExist()
+        compose.onNodeWithText("Playing from", substring = true).assertDoesNotExist()
+        // the seekbar under the words, above the buttons
+        val seek = compose.onNodeWithContentDescription("Song position").fetchSemanticsNode().boundsInRoot
+        assertTrue(seek.bottom <= compose.onNodeWithContentDescription("Play").fetchSemanticsNode().boundsInRoot.top + 2f)
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp") fun landscapeVinylKeepsEveryButtonInTheBottomRows() {
+        compose.setContent {
+            MusicTheme {
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier.size(891.dp, 411.dp)
+                ) {
+                    NowPlayingContent(
+                        playing.copy(isPlaying = false), SaveUi.Unsaved, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                        art = NowPlayingArt.Vinyl,
+                    )
+                }
+            }
+        }
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        for (label in listOf("Play", "Lyrics", "Queue", "Save on this phone", "More options")) {
+            val b = compose.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot
+            System.err.println("landscape vinyl $label=$b root=$root")
+            assertTrue("$label bottom ${b.bottom} past ${root.bottom}", b.bottom <= root.bottom + 1f)
+            assertTrue("$label in the right pane", b.center.x > root.center.x)
+            assertTrue("$label in the bottom rows", b.top > root.height * .55f)
+        }
+        compose.onNodeWithText("Now playing").assertDoesNotExist()
     }
 
     // the window itself turned sideways: under the class's portrait window the 891 dp box
@@ -208,11 +251,17 @@ class PosterLayoutTest {
         }
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
         compose.onNodeWithContentDescription("Title cover art").assertIsDisplayed()
-        for (label in listOf("Play", "Lyrics", "Queue")) {
+        // the same bottom rows as the other layouts; download and ⋯ no longer sit in
+        // the hero's corner, and the curved seekbar rides the hero's upright edge
+        for (label in listOf("Play", "Lyrics", "Queue", "Save on this phone", "More options", "Audio output: Phone speaker")) {
             val b = compose.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot
             System.err.println("landscape poster $label=$b root=$root")
             assertTrue("$label bottom ${b.bottom} past ${root.bottom}", b.bottom <= root.bottom + 1f)
+            assertTrue("$label in the right pane", b.center.x > root.center.x)
+            assertTrue("$label in the bottom rows", b.top > root.height * .55f)
         }
+        compose.onNodeWithText("Now playing").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Song position").assertIsDisplayed()
     }
 
     @Test fun noLayoutButtonAndTheArtworkItselfCyclesCoverVinylPoster() {

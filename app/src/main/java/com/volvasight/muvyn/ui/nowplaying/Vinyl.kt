@@ -94,17 +94,19 @@ data class VinylGeometry(
 fun vinylGeometry(width: Float, height: Float): VinylGeometry {
     val w = width.coerceAtLeast(1f)
     val h = height.coerceAtLeast(1f)
-    // turned sideways the deck takes the left pane, a little over half the width, full height;
-    // upright it is the band across the top, as tall as the width wants, at most 63% of the screen
+    // turned sideways [width] is the left pane the deck is given, full height; upright it is
+    // the band across the top, as tall as the width wants, at most 63% of the screen
     val wide = w > h
-    val pane = if (wide) .52f * w else w
     val deck = if (wide) h else minOf(1.28f * w, .63f * h)
-    val diameter = minOf(.997f * deck, (if (wide) 1.02f else 1.22f) * pane)
-    // centre at 83% across the pane and half the deck down: right side off screen, left rim
-    // near 22% of the width upright (the mirror of the old left-hand deck)
-    val center = VinylPoint((if (wide) .755f else .83f) * pane, deck / 2)
-    // the short arm's pivot, up in the left corner (13% down the deck)
-    val pivot = VinylPoint((if (wide) .14f else .15f) * pane, .13f * deck)
+    // sideways the record stands nearly full height in its pane, a little nearer than before
+    val diameter = if (wide) minOf(.94f * h, .92f * w) else minOf(.997f * deck, 1.22f * w)
+    // centre at 83% across and half the deck down upright: right side off screen, left rim
+    // near 22% of the width (the mirror of the old left-hand deck). Sideways the disc sits
+    // in its pane, centre a little left of the pane's middle, clear of the words beside it
+    val center = VinylPoint((if (wide) .46f else .83f) * w, deck / 2)
+    // the short arm's pivot, up in the left corner (13% down the deck upright; sideways
+    // nearer the corner still, so the arm stays short and touches only the record's left)
+    val pivot = VinylPoint((if (wide) .085f else .15f) * w, (if (wide) .09f else .13f) * deck)
     val radius = diameter / 2
     return VinylGeometry(
         deckHeight = deck,
@@ -113,11 +115,11 @@ fun vinylGeometry(width: Float, height: Float): VinylGeometry {
         // the cover label is 54% of the disc across
         labelRadius = .27f * diameter,
         pivot = pivot,
-        // just long enough to reach the upper grooves from the corner: the pivot-to-centre
+        // just long enough to reach the grooves from the corner: upright the pivot-to-centre
         // distance less .855 of the radius, so the needle's innermost groove sits at .855R
-        // however the deck is proportioned — about 24% of the deck upright, 36% sideways,
-        // where the arm before it was 56% / 55% and reached the record's middle-left
-        armLength = (hypot(center.x - pivot.x, center.y - pivot.y) - .855f * radius).coerceAtLeast(1f),
+        // however the deck is proportioned — about 24% of the deck. Sideways less .72R: a
+        // short arm down the record's left side, the needle on the left grooves only
+        armLength = (hypot(center.x - pivot.x, center.y - pivot.y) - (if (wide) .72f else .855f) * radius).coerceAtLeast(1f),
         armRest = if (wide) VINYL_ARM_REST_WIDE else VINYL_ARM_REST,
         armPlay = if (wide) VINYL_ARM_PLAY_WIDE else VINYL_ARM_PLAY,
         armWalk = if (wide) VINYL_ARM_WALK_WIDE else VINYL_ARM_WALK,
@@ -139,10 +141,15 @@ const val VINYL_ARM_REST = 82f
 const val VINYL_ARM_PLAY = 75f
 const val VINYL_ARM_WALK = 15f
 
-/** Sideways the same short arm across the top: 80 at rest, 72 to play, easing 11 back across the song. */
-const val VINYL_ARM_REST_WIDE = 80f
-const val VINYL_ARM_PLAY_WIDE = 72f
-const val VINYL_ARM_WALK_WIDE = 11f
+/**
+ * Sideways the arm hangs almost straight down the record's left side: -2 at rest on the
+ * outer left groove, 4 settled to play, swinging 9 further across the song (the walk is
+ * negative because here swinging right is what carries the needle inward) — never long,
+ * never reaching across the top.
+ */
+const val VINYL_ARM_REST_WIDE = -2f
+const val VINYL_ARM_PLAY_WIDE = 4f
+const val VINYL_ARM_WALK_WIDE = -9f
 
 /** The arm's swing while playing at [progress], needle down: settled, then easing back as the needle walks in. */
 fun vinylArmAngle(progress: Float, geometry: VinylGeometry): Float =
@@ -517,6 +524,9 @@ fun VinylArt(
             drawCircle(Color(0xFF050506), g.radius * .014f, c)
             drawCircle(Color.White.copy(alpha = .35f), g.radius * .014f, c, style = Stroke(width = maxOf(.8f, w * .002f)))
 
+            // sideways the whole arm — base, tube, headshell — is drawn smaller: at the
+            // portrait scale its base and tip read huge against the sideways disc
+            val aw = w * if (size.width > size.height) .62f else 1f
             // the tonearm: polished metal tube on a cylinder base, casting its own shadow; the
             // needle walks in with the song while it is down, and the shadow grows as it lifts
             val swing = arm.value - armWalk * progress * (1f - lift.value)
@@ -531,38 +541,38 @@ fun VinylArt(
                 moveTo(pivot.x + shift.x, pivot.y + shift.y)
                 quadraticBezierTo(ctrl.x + shift.x, ctrl.y + shift.y, needle.x + shift.x, needle.y + shift.y)
             }
-            val shadowShift = Offset(w * .004f, w * (.006f + .010f * lift.value))
+            val shadowShift = Offset(aaw * .004f, aw * (.006f + .010f * lift.value))
             for (i in 3 downTo 1) {
                 drawPath(
                     armPath(shadowShift * i.toFloat()),
                     Color.Black.copy(alpha = .08f),
-                    style = Stroke(width = w * (.013f + .0025f * i), cap = StrokeCap.Round),
+                    style = Stroke(width = aw * (.013f + .0025f * i), cap = StrokeCap.Round),
                 )
             }
             // counterweight: a stub and a fat metal cylinder behind the base
-            val stub = pivot - dir * (w * .085f)
-            drawLine(Color.Black.copy(alpha = .35f), pivot + shadowShift, stub + shadowShift, strokeWidth = w * .030f, cap = StrokeCap.Round)
+            val stub = pivot - dir * (aaw * .085f)
+            drawLine(Color.Black.copy(alpha = .35f), pivot + shadowShift, stub + shadowShift, strokeWidth = aaw * .030f, cap = StrokeCap.Round)
             drawLine(
-                Brush.linearGradient(listOf(Color(0xFF8B929D), Color(0xFF3A3F47), Color(0xFF14161A)), start = pivot + perp * w * .02f, end = pivot - perp * w * .02f),
-                pivot, stub, strokeWidth = w * .026f, cap = StrokeCap.Round,
+                Brush.linearGradient(listOf(Color(0xFF8B929D), Color(0xFF3A3F47), Color(0xFF14161A)), start = pivot + perp * aaw * .02f, end = pivot - perp * aaw * .02f),
+                pivot, stub, strokeWidth = aaw * .026f, cap = StrokeCap.Round,
             )
             drawCircle(
-                Brush.radialGradient(listOf(Color(0xFF7D848F), Color(0xFF2B2F36), Color(0xFF101216)), center = stub - Offset(w * .012f, w * .012f), radius = w * .048f),
-                w * .030f, stub,
+                Brush.radialGradient(listOf(Color(0xFF7D848F), Color(0xFF2B2F36), Color(0xFF101216)), center = stub - Offset(aaw * .012f, aaw * .012f), radius = aaw * .048f),
+                aaw * .030f, stub,
             )
-            drawCircle(Color.White.copy(alpha = .22f), w * .030f, stub, style = Stroke(width = maxOf(1f, w * .003f)))
-            drawCircle(Color.Black.copy(alpha = .5f), w * .017f, stub, style = Stroke(width = maxOf(1f, w * .003f)))
+            drawCircle(Color.White.copy(alpha = .22f), aaw * .030f, stub, style = Stroke(width = maxOf(1f, aaw * .003f)))
+            drawCircle(Color.Black.copy(alpha = .5f), aaw * .017f, stub, style = Stroke(width = maxOf(1f, aaw * .003f)))
             // the tube: dark underside, mid metal, then a thin bright highlight line along its top
-            drawPath(armPath(Offset(0f, w * .004f)), Color(0xFF20232A), style = Stroke(width = w * .015f, cap = StrokeCap.Round))
+            drawPath(armPath(Offset(0f, aaw * .004f)), Color(0xFF20232A), style = Stroke(width = aaw * .015f, cap = StrokeCap.Round))
             drawPath(
                 armPath(Offset.Zero),
                 Brush.linearGradient(listOf(Color(0xFFD7DBE2), Color(0xFF9AA1AD), Color(0xFF6B727E)), start = pivot, end = needle),
-                style = Stroke(width = w * .0125f, cap = StrokeCap.Round),
+                style = Stroke(width = aaw * .0125f, cap = StrokeCap.Round),
             )
             drawPath(
-                armPath(perp * (w * .004f)),
+                armPath(perp * (aaw * .004f)),
                 Color.White.copy(alpha = .75f),
-                style = Stroke(width = maxOf(1f, w * .003f), cap = StrokeCap.Round),
+                style = Stroke(width = maxOf(1f, aaw * .003f), cap = StrokeCap.Round),
             )
             // headshell: black shell along the groove tangent, mirrored with the deck so its lime
             // stripe stays at the end away from the tube; gradient, finger lift and screws flip
@@ -571,51 +581,51 @@ fun VinylArt(
             rotate(degrees = tangent, pivot = needle) {
                 drawRoundRect(
                     Color.Black.copy(alpha = .40f),
-                    topLeft = needle + Offset(-w * .052f, -w * .023f), size = Size(w * .108f, w * .034f),
-                    cornerRadius = CornerRadius(w * .010f, w * .010f),
+                    topLeft = needle + Offset(-aaw * .052f, -aaw * .023f), size = Size(aaw * .108f, aaw * .034f),
+                    cornerRadius = CornerRadius(aaw * .010f, aaw * .010f),
                 )
                 drawRoundRect(
-                    Brush.linearGradient(listOf(Color(0xFF3C414B), Color(0xFF17191E), Color(0xFF0B0C0F)), start = needle + Offset(0f, w * .018f), end = needle + Offset(0f, -w * .018f)),
-                    topLeft = needle + Offset(-w * .056f, -w * .017f), size = Size(w * .108f, w * .034f),
-                    cornerRadius = CornerRadius(w * .010f, w * .010f),
+                    Brush.linearGradient(listOf(Color(0xFF3C414B), Color(0xFF17191E), Color(0xFF0B0C0F)), start = needle + Offset(0f, aaw * .018f), end = needle + Offset(0f, -aaw * .018f)),
+                    topLeft = needle + Offset(-aaw * .056f, -aaw * .017f), size = Size(aaw * .108f, aaw * .034f),
+                    cornerRadius = CornerRadius(aaw * .010f, aaw * .010f),
                 )
                 drawRoundRect(
                     Color.White.copy(alpha = .20f),
-                    topLeft = needle + Offset(-w * .056f, w * .008f), size = Size(w * .108f, w * .009f),
-                    cornerRadius = CornerRadius(w * .007f, w * .007f),
+                    topLeft = needle + Offset(-aaw * .056f, aaw * .008f), size = Size(aaw * .108f, aaw * .009f),
+                    cornerRadius = CornerRadius(aaw * .007f, aaw * .007f),
                 )
-                drawLine(Color(0xFF9AA1AD), needle + Offset(w * .026f, w * .017f), needle + Offset(w * .046f, w * .034f), strokeWidth = maxOf(1.5f, w * .004f), cap = StrokeCap.Round)
-                for (sx in listOf(-w * .036f, -w * .016f)) {
-                    drawCircle(Color(0xFF565D68), w * .0045f, needle + Offset(sx, 0f))
-                    drawCircle(Color.White.copy(alpha = .5f), w * .0018f, needle + Offset(sx - w * .0015f, w * .0015f))
+                drawLine(Color(0xFF9AA1AD), needle + Offset(aaw * .026f, aaw * .017f), needle + Offset(aaw * .046f, aaw * .034f), strokeWidth = maxOf(1.5f, aaw * .004f), cap = StrokeCap.Round)
+                for (sx in listOf(-aaw * .036f, -aaw * .016f)) {
+                    drawCircle(Color(0xFF565D68), aaw * .0045f, needle + Offset(sx, 0f))
+                    drawCircle(Color.White.copy(alpha = .5f), aaw * .0018f, needle + Offset(sx - aaw * .0015f, aaw * .0015f))
                 }
                 drawRoundRect(
                     Lime.copy(alpha = .9f),
-                    topLeft = needle + Offset(w * .032f, -w * .017f), size = Size(w * .010f, w * .034f),
-                    cornerRadius = CornerRadius(w * .004f, w * .004f),
+                    topLeft = needle + Offset(aaw * .032f, -aaw * .017f), size = Size(aaw * .010f, aaw * .034f),
+                    cornerRadius = CornerRadius(aaw * .004f, aaw * .004f),
                 )
             }
             // the stylus point itself, a bright tip in a dark collar
-            drawCircle(Color(0xFF101216), w * .008f, needle)
-            drawCircle(Color.White, w * .003f, needle)
+            drawCircle(Color(0xFF101216), aaw * .008f, needle)
+            drawCircle(Color.White, aaw * .003f, needle)
             // the base: a machined cylinder — plinth shadow, brushed top, inner bearing, lime index dot
-            drawCircle(Color.Black.copy(alpha = .45f), w * .052f, pivot + Offset(w * .005f, w * .010f))
+            drawCircle(Color.Black.copy(alpha = .45f), aaw * .052f, pivot + Offset(aaw * .005f, aaw * .010f))
             drawCircle(
-                Brush.radialGradient(listOf(Color(0xFF565D68), Color(0xFF23262C), Color(0xFF0C0D10)), center = pivot - Offset(w * .020f, w * .024f), radius = w * .09f),
-                w * .050f, pivot,
+                Brush.radialGradient(listOf(Color(0xFF565D68), Color(0xFF23262C), Color(0xFF0C0D10)), center = pivot - Offset(aaw * .020f, aaw * .024f), radius = aaw * .09f),
+                aaw * .050f, pivot,
             )
             drawArc(
                 Color.White.copy(alpha = .5f), startAngle = 150f, sweepAngle = 120f, useCenter = false,
-                topLeft = pivot - Offset(w * .050f, w * .050f), size = Size(w * .100f, w * .100f),
-                style = Stroke(width = maxOf(1f, w * .003f)),
+                topLeft = pivot - Offset(aaw * .050f, aaw * .050f), size = Size(aaw * .100f, aaw * .100f),
+                style = Stroke(width = maxOf(1f, aaw * .003f)),
             )
-            drawCircle(Color(0xFF17191E), w * .032f, pivot)
-            drawCircle(Color.White.copy(alpha = .14f), w * .032f, pivot, style = Stroke(width = maxOf(1f, w * .0025f)))
+            drawCircle(Color(0xFF17191E), aaw * .032f, pivot)
+            drawCircle(Color.White.copy(alpha = .14f), aaw * .032f, pivot, style = Stroke(width = maxOf(1f, aaw * .0025f)))
             drawCircle(
-                Brush.radialGradient(listOf(Color(0xFF8B929D), Color(0xFF2B2F36)), center = pivot - Offset(w * .007f, w * .007f), radius = w * .026f),
-                w * .014f, pivot,
+                Brush.radialGradient(listOf(Color(0xFF8B929D), Color(0xFF2B2F36)), center = pivot - Offset(aaw * .007f, aaw * .007f), radius = aaw * .026f),
+                aaw * .014f, pivot,
             )
-            drawCircle(Lime, w * .0055f, pivot + Offset(-w * .036f, -w * .036f))
+            drawCircle(Lime, aaw * .0055f, pivot + Offset(-aaw * .036f, -aaw * .036f))
         }
     }
 }

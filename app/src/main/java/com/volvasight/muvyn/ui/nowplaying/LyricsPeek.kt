@@ -50,15 +50,15 @@ internal fun peekLine(lyrics: Lyrics?, at: Long): String? = when (lyrics) {
  * Settings. It writes the same setting Settings shows — on by default — so the two never disagree.
  */
 @Composable
-internal fun TranslateButton(on: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+internal fun TranslateButton(on: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 48.dp) {
     Box(
-        modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).let { if (on) it.background(Dim) else it }
+        modifier.size(size).clip(RoundedCornerShape(14.dp)).let { if (on) it.background(Dim) else it }
             .clickable(role = Role.Button, onClick = { onToggle(!on) })
             .semantics { contentDescription = "Translate lyrics"; selected = on },
         Alignment.Center,
     ) {
         Icon(
-            Icons.Translate, null, Modifier.size(22.dp),
+            Icons.Translate, null, Modifier.size(if (size < 48.dp) 20.dp else 22.dp),
             tint = if (on) MaterialTheme.colorScheme.primary else Faint.copy(alpha = .55f),
         )
     }
