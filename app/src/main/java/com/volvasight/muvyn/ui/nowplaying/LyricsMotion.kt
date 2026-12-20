@@ -144,11 +144,11 @@ internal fun sungWords(lines: List<LyricLine>, atMs: Long): SungWords? {
     // Timed words carry their own text, so they light word by word even when they don't spell
     // the line exactly (a censored word, punctuation): wordOffsets only gates the Classic page,
     // which has to place the sweep on the line's text. Gating here too dropped such lines to
-    // whole-line light in the Poster and the styles — Railway read as per-line, not per-word.
+    // whole-line light in the Poster and the styles — the styles read as per-line, not per-word.
     if (line.words.isNotEmpty()) {
         // Syllables join back into whole words first: Apple/KuGou time "si" + "lence?" as two
         // spans with no space between, and lighting those as separate words (joined with a
-        // space the singer never sang) read as per-line mush in Railway, not word by word.
+        // space the singer never sang) read as per-line mush in the styles, not word by word.
         // A whole word lights over its first syllable's start to its last one's end.
         val words = ArrayList<Pair<String, Float>>()
         var text = StringBuilder(); var start = 0L; var end = 0L
@@ -167,4 +167,46 @@ internal fun sungWords(lines: List<LyricLine>, atMs: Long): SungWords? {
     }
     val lit = lineLight(atMs, line)
     return SungWords(i, line.text.trim().split(Regex("\\s+")).map { it to lit })
+}
+
+/**
+ * How far the sung line has run, 0..1, from its start to the next line's start. This is
+ * what drives the decorative styles (Pop/Kinetic/Drift/Wave/Glitch) on line-timed lyrics:
+ * Kyra's Voice of Baceprot video sat frozen because those styles only moved on word times
+ * the song did not have. It is line progress, never claimed as word sync — when real word
+ * times exist the styles read those instead. The last line gets a nominal four seconds.
+ */
+internal fun lineProgress(lines: List<LyricLine>, index: Int, pos: Long): Float {
+    val line = lines.getOrNull(index) ?: return 0f
+    val span = (lines.getOrNull(index + 1)?.atMs ?: (line.atMs + 4_000L)) - line.atMs
+    if (span <= 0L) return 1f
+    return ((pos - line.atMs).toFloat() / span).coerceIn(0f, 1f)
+}
+
+/** Decorative position inside a line-timed line, in words: 0 at its start, [count] at its end. */
+internal fun walkingWords(progress: Float, count: Int): Float =
+    if (count <= 0) 0f else progress.coerceIn(0f, 1f) * count
+
+/** A word's staggered entrance on a line-timed line: word [index] starts 90 ms after the one before. */
+internal fun entranceFraction(ageMs: Long, index: Int): Float =
+    smooth01((ageMs - index * 90L).toFloat() / 380f)
+
+/** Ease-out-back: rises past 1 a little, then settles — the bounce Pop and Kinetic land with. */
+internal fun bounce01(x: Float): Float {
+    val t = x.coerceIn(0f, 1f)
+    if (t <= 0f || t >= 1f) return t
+    val c = 1.70158f; val u = t - 1f
+    return 1f + (c + 1f) * u * u * u + c * u * u
+}
+
+/**
+ * Glitch's RGB split, 0..1: a burst as the walking word turns over, then a short pulse
+ * every 900 ms so a long line-timed line never sits still. [local] is the fraction
+ * through the walking word, [ageMs] the line's age.
+ */
+internal fun glitchSplit(local: Float, ageMs: Long): Float {
+    val turn = (1f - local.coerceIn(0f, 1f) * 2.6f).coerceIn(0f, 1f)
+    val pulseAt = ((ageMs % 900L) + 900L) % 900L
+    val pulse = if (pulseAt < 160L) 1f - pulseAt / 160f else 0f
+    return maxOf(turn, pulse * .8f)
 }

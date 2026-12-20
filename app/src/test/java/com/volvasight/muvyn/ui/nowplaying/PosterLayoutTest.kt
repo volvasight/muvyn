@@ -115,7 +115,7 @@ class PosterLayoutTest {
     }
 
     @Test fun railwayLightsWordByWordLikeImpact() {
-        // Kyra: Railway read per-line while Impact boxed the sung word. Both now take the
+        // Kyra: the styles read per-line while Impact boxed the sung word. Both now take the
         // active word from the same sungWords fractions, and timed words light per word even
         // when they don't spell the line (here the censored word), instead of the whole line.
         val lines = listOf(
@@ -146,7 +146,7 @@ class PosterLayoutTest {
         assertEquals(-1, activeWordIndex(listOf(1f, 1f, 1f, 1f), wordTimed = false))
         assertEquals(-1, activeWordIndex(listOf(0f, 0f, 0f), wordTimed = true))
         // syllable spans (Apple/KuGou: "si" + "lence?" with no space between) join back into
-        // the whole word before lighting, so Railway boxes "silence?", never "si lence?"
+        // the whole word before lighting, so the styles box "silence?", never "si lence?"
         val syllables = listOf(
             com.volvasight.muvyn.data.LyricLine(
                 1_000, "hear the silence?",
@@ -163,39 +163,57 @@ class PosterLayoutTest {
         assertEquals(2, activeWordIndex(joined.words.map { it.second }))
     }
 
-    @Test fun tenLyricsStylesKeepTheirNames() {
-        // Kyra asked for six more looks beside the first four; the picker lists all ten and
-        // a stored name from any of them must keep reading back as itself.
+    @Test fun eightLyricsStylesKeepTheirNames() {
+        // Kyra removed Railway and Subtitle after her v0.1.49 phone video; the picker lists
+        // the eight that remain and a stored name from any of them reads back as itself.
+        // A stored Railway/Subtitle name no longer resolves, so Settings falls back to Classic.
         assertEquals(
-            listOf("Classic", "Railway", "Impact", "Night Glass", "Pop", "Kinetic", "Drift", "Wave", "Glitch", "Subtitle"),
+            listOf("Classic", "Impact", "Night Glass", "Pop", "Kinetic", "Drift", "Wave", "Glitch"),
             com.volvasight.muvyn.data.LyricsStyle.entries.map { it.label },
         )
         com.volvasight.muvyn.data.LyricsStyle.entries.forEach {
             assertEquals(it, com.volvasight.muvyn.data.LyricsStyle.valueOf(it.name))
         }
+        assertEquals(
+            com.volvasight.muvyn.data.LyricsStyle.Classic,
+            runCatching { com.volvasight.muvyn.data.LyricsStyle.valueOf("Railway") }
+                .getOrDefault(com.volvasight.muvyn.data.LyricsStyle.Classic),
+        )
+        assertEquals(
+            com.volvasight.muvyn.data.LyricsStyle.Classic,
+            runCatching { com.volvasight.muvyn.data.LyricsStyle.valueOf("Subtitle") }
+                .getOrDefault(com.volvasight.muvyn.data.LyricsStyle.Classic),
+        )
     }
 
-    @Test fun railwayStationsCountContinuouslyAcrossLines() {
-        // Kyra: at a line's end Railway jumped back to the line's start. Stations are counted
-        // across the whole song now, so the next line's first word follows the last word.
+    @Test fun lineTimedStylesMoveOnLineProgress() {
+        // Kyra's v0.1.49 video: Pop/Kinetic/Drift/Wave/Glitch sat frozen on a line-timed
+        // song because they only moved on word times. Line progress now drives them.
         val lines = listOf(
-            com.volvasight.muvyn.data.LyricLine(1_000, "I'm jealous of the nights"),
-            com.volvasight.muvyn.data.LyricLine(
-                3_000, "that I can't sleep",
-                listOf(
-                    com.volvasight.muvyn.data.LyricWord(3_000, 3_300, "that "),
-                    com.volvasight.muvyn.data.LyricWord(3_300, 3_600, "I "),
-                    com.volvasight.muvyn.data.LyricWord(3_600, 3_900, "ca"),
-                    com.volvasight.muvyn.data.LyricWord(3_900, 4_200, "n't "),
-                    com.volvasight.muvyn.data.LyricWord(4_200, 4_800, "sleep"),
-                ),
-            ),
-            com.volvasight.muvyn.data.LyricLine(5_000, "you're happy without me"),
+            com.volvasight.muvyn.data.LyricLine(1_000, "many perceptions have become toxic"),
+            com.volvasight.muvyn.data.LyricLine(5_000, "next line here"),
         )
-        assertEquals(listOf("I'm", "jealous", "of", "the", "nights"), joinedWords(lines[0]))
-        assertEquals(listOf("that", "I", "can't", "sleep"), joinedWords(lines[1]))
-        var n = 0; val offsets = lines.map { val at = n; n += joinedWords(it).size; at }
-        assertEquals(listOf(0, 5, 9), offsets)
+        assertEquals(0f, lineProgress(lines, 0, 1_000), .001f)
+        assertEquals(.5f, lineProgress(lines, 0, 3_000), .001f)
+        assertEquals(1f, lineProgress(lines, 0, 5_000), .001f)
+        // the walking word crosses the whole line as progress runs
+        assertEquals(0f, walkingWords(0f, 5), .001f)
+        assertEquals(2.5f, walkingWords(.5f, 5), .001f)
+        assertEquals(5f, walkingWords(1f, 5), .001f)
+        // staggered entrances: later words start later, all land
+        assertEquals(0f, entranceFraction(0, 0), .001f)
+        assertTrue(entranceFraction(300, 0) > entranceFraction(300, 3))
+        assertEquals(1f, entranceFraction(3_000, 4), .001f)
+        assertTrue(bounce01(.7f) > 1f) // overshoots, so Pop/Kinetic visibly bounce
+        assertEquals(1f, bounce01(1f), .001f)
+        // Glitch bursts at a word turn-over and pulses again mid-line, never rests long
+        assertTrue(glitchSplit(0f, 0) > .9f)
+        assertEquals(0f, glitchSplit(.9f, 500), .001f)
+        assertTrue(glitchSplit(.9f, 950) > 0f)
+        // no style's driving value is constant across the line's span
+        val samples = listOf(0f, .25f, .5f, .75f, 1f)
+        assertTrue(samples.map { walkingWords(it, 5) }.toSet().size == samples.size)
+        assertTrue(samples.map { entranceFraction((it * 4_000).toLong(), 2) }.toSet().size > 2)
     }
 
     @Test fun nightGlassPutsTheSungLineInTheMiddle() {

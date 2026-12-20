@@ -921,7 +921,7 @@ private fun ModeView(
                 // their lines. A sheet that would not match says so instead, and only with no lyrics at all does
                 // the sheet stand on its own (keyed by song so a new one starts at its top)
                 if (unpaired && !live) ChordUnpairedView(sheet!!)
-                // a styled page (Railway/Impact/Night Glass) over the same engine; chords keep
+                // a styled page (Impact/Night Glass and the rest) over the same engine; chords keep
                 // riding the Classic page, exactly as locked, so the style waits while they are on
                 else if (ready != null && !live && lyricsStyle != com.volvasight.muvyn.data.LyricsStyle.Classic && !chordsOn) StyledLyrics(
                     lyricsStyle, ready, sung, state.isPlaying, speed, translate, compact = false,
