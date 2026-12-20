@@ -685,7 +685,7 @@ class LyricsSource(
             val raw = if (format.equals("ttml", true)) parseTtml(body) else parseCues(body)
             val out = ArrayList<LyricLine>()
             for (line in raw) {
-                val text = line.text.replace(Regex("""^\\[[^\\]]*\\]\\s*|^\\([^)]*\\)\\s*"""), "").trim()
+                val text = line.text.replace(Regex("""^\[[^\]]*\]\s*|^\([^)]*\)\s*"""), "").trim()
                 if (text.isEmpty() || text.startsWith("[") && text.endsWith("]")) continue
                 if (out.lastOrNull()?.text.equals(text, ignoreCase = true)) continue
                 out += LyricLine(line.atMs, text)
@@ -695,7 +695,7 @@ class LyricsSource(
 
         /** WebVTT/SRT cues: "00:01:02.345 --> 00:01:05.000" (SRT with commas) and the words under it. */
         fun parseCues(body: String): List<LyricLine> {
-            val cue = Regex("""(?:(\\d+):)?(\\d{1,2}):(\\d{2})[.,](\\d{1,3})\\s*-->""")
+            val cue = Regex("""(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})\s*-->""")
             val lines = body.lines()
             val out = ArrayList<LyricLine>()
             var i = 0

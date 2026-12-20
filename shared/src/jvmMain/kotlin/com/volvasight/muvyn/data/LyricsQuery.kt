@@ -89,7 +89,7 @@ fun coreArtist(artist: String): String? =
 
 private val SPACES = Regex("""\s+""")
 private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
-private val ARTIST_CORE = Regex("""\\s+\\b(music|records?|entertainment|official|vevo)\\s*$""", RegexOption.IGNORE_CASE)
+private val ARTIST_CORE = Regex("""\s+\b(music|records?|entertainment|official|vevo)\s*$""", RegexOption.IGNORE_CASE)
 private val ARTIST_LABEL = Regex("""\s*[-–|]?\s*\b(official(\s+(channel|artist))?|vevo)\s*$""", RegexOption.IGNORE_CASE)
 private val HASHTAGS = Regex("""\s#[\p{L}\p{N}_]+""")
 private val TRAILING_FEAT = Regex("""\s+(feat|ft|featuring)\.?\s+.*$""", RegexOption.IGNORE_CASE)
