@@ -213,7 +213,9 @@ class PosterLayoutTest {
         // no style's driving value is constant across the line's span
         val samples = listOf(0f, .25f, .5f, .75f, 1f)
         assertTrue(samples.map { walkingWords(it, 5) }.toSet().size == samples.size)
-        assertTrue(samples.map { entranceFraction((it * 4_000).toLong(), 2) }.toSet().size > 2)
+        // entrance runs 380 ms after its 90 ms stagger, so sample inside that window:
+        // 1 s steps would all read landed and prove nothing
+        assertTrue(samples.map { entranceFraction((it * 800).toLong(), 2) }.toSet().size > 2)
     }
 
     @Test fun nightGlassPutsTheSungLineInTheMiddle() {
