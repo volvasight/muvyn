@@ -210,6 +210,8 @@ fun LyricsSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
     val lyricsOff by vm.settings.lyricsOff.collectAsStateWithLifecycle()
     val translate by vm.settings.lyricsTranslate.collectAsStateWithLifecycle()
     val wordSync by vm.settings.lyricsWordSync.collectAsStateWithLifecycle()
+    val floating by vm.settings.floatingLyrics.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
     Page("Lyrics", onBack, bottomInset) {
         Group("Translation") {
             SwitchItem(
@@ -223,6 +225,25 @@ fun LyricsSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
                 "Prioritise word sync",
                 "Lyrics timed word by word win over line-by-line ones, so the sung word lights up. Sources keep being asked until one answers word by word.",
                 wordSync, vm.settings::setLyricsWordSync,
+            )
+        }
+        Group("Floating lyrics") {
+            SwitchItem(
+                "Floating lyrics pill",
+                "The line being sung floats over other apps. Android will ask for permission to draw over other apps; nothing is shown until you allow it. Tap the pill to return, drag it anywhere, ✕ hides it.",
+                floating, { on ->
+                    vm.settings.setFloatingLyrics(on)
+                    if (on && !com.volvasight.muvyn.player.FloatingLyrics.canDraw(context)) {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:" + context.packageName),
+                                )
+                            )
+                        }
+                    }
+                },
             )
         }
         Group("Sources") {

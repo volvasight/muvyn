@@ -43,6 +43,8 @@ sealed interface Lyrics {
         const val LASTWAVE = "Lastwave"
         const val LYRICS_PLUS = "LyricsPlus"
         const val YOUTUBE_MUSIC = "YouTube Music"
+        /** Lyrics written into the file itself; only for files on this phone, never asked online. */
+        const val EMBEDDED = "Embedded"
         /**
          * Every source, best first, asked in tiers (see [LyricsSource.fromSources]): the top tier first, the next only
          * when no tier so far has timed lyrics, so a song is not broadcast to every site at once. Within what was asked,
@@ -56,6 +58,19 @@ sealed interface Lyrics {
 /** How a source's lyrics are timed, for grouping them in the Lyrics source sheet. */
 enum class LyricsKind { WORD, LINE, PLAIN }
 
+/**
+ * Lyrics text carried inside a music file: timed when it is LRC ("[01:23.45] words", as many
+ * taggers write into USLT/LYRICS), else plain lines. Null when there is nothing worth showing.
+ */
+fun embeddedLyrics(text: String): Lyrics? {
+    val clean = text.replace("\u0000", "").trim()
+    if (clean.isEmpty()) return null
+    val timed = LyricsSource.parseLrc(clean)
+    if (timed.isNotEmpty()) return Lyrics.Timed(timed, Lyrics.EMBEDDED)
+    val lines = clean.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(500).toList()
+    return lines.takeIf { it.isNotEmpty() }?.let { Lyrics.Plain(it) }
+}
+
 fun Lyrics.kind(): LyricsKind = when {
     this is Lyrics.Timed && lines.any { it.words.isNotEmpty() } -> LyricsKind.WORD
     this is Lyrics.Timed -> LyricsKind.LINE
@@ -68,8 +83,8 @@ fun Lyrics.kind(): LyricsKind = when {
  * LRCLIB (lrclib.net, timed by line) only if none of them has timed lyrics. A word-timed answer beats a line-timed
  * one, then the earlier in [Lyrics.SOURCES] wins.
  * All free, no account; a site that is asked gets the song's title, artist and length. [off] names the sources the
- * listener turned off. A file on this phone ("local:" id) is never asked about online: there is no embedded-lyrics
- * path yet, so it simply has no lyrics here.
+ * listener turned off. A file on this phone ("local:" id) is never asked about online: only the lyrics
+ * embedded in the file itself are read, on the phone.
  * Null means no source has lyrics for the song; an exception means LRCLIB couldn't be asked (offline, busy).
  */
 class LyricsSource(
@@ -81,6 +96,8 @@ class LyricsSource(
     private val off: () -> Set<String> = { emptySet() },
     /** Prioritise word sync: tiers keep being asked until a word-timed answer wins over a line-timed one. */
     private val wordSync: () -> Boolean = { true },
+    /** Lyrics embedded in a local file, read on the phone; null when the file carries none. */
+    private val embedded: suspend (Song) -> Lyrics? = { null },
 ) {
     // ponytail: kept for this run of the app only; a disk copy would make lyrics work offline.
     // Found lyrics are kept; a miss (null) only for [MISS_TTL_MS], so reopening lyrics or replaying
@@ -149,7 +166,7 @@ class LyricsSource(
      * Lyrics source sheet and a source the listener picked.
      */
     suspend fun from(song: Song, source: String): Lyrics? {
-        if (song.isLocal) return null // a file on this phone is not broadcast to lyrics sites
+        if (song.isLocal) return if (source == Lyrics.EMBEDDED) embedded(song) else null // a file on this phone is not broadcast to lyrics sites
         val key = song.id + "/" + source
         remembered(bySource, key).let { (hit, found) -> if (hit) return found }
         val found = try {
@@ -164,7 +181,8 @@ class LyricsSource(
 
     /** [pick] is the source the listener chose for this song: used when it has lyrics, else the best one is. */
     suspend fun get(song: Song, pick: String? = null): Lyrics? {
-        if (song.isLocal) return null // a file on this phone is not broadcast to lyrics sites
+        // a file on this phone is not broadcast to lyrics sites; its own embedded lyrics are the one source
+        if (song.isLocal) return embedded(song)
         val skip = off()
         if (pick != null && pick !in skip) from(song, pick)?.let { return it }
         val key = song.id + skip.sorted() + wordSync()

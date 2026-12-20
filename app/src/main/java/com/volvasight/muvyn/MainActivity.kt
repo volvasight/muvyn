@@ -296,6 +296,24 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     val lyricsPicks by c.settings.lyricsPick.collectAsStateWithLifecycle()
     val lyricsTranslate by c.settings.lyricsTranslate.collectAsStateWithLifecycle()
     val lyricsStyle by c.settings.lyricsStyle.collectAsStateWithLifecycle()
+    val floatingLyrics by c.settings.floatingLyrics.collectAsStateWithLifecycle()
+    // the floating pill: started only while its setting is on (and Android granted overlay),
+    // fed the sung line twice a second; off, the service is stopped and the line cleared
+    androidx.compose.runtime.LaunchedEffect(floatingLyrics, lyrics, player.current?.id, player.isPlaying) {
+        if (!floatingLyrics) {
+            com.volvasight.muvyn.player.FloatingLyrics.line.value = null
+            com.volvasight.muvyn.player.FloatingLyrics.stop(appContext)
+            return@LaunchedEffect
+        }
+        com.volvasight.muvyn.player.FloatingLyrics.start(appContext)
+        val timed = (lyrics as? com.volvasight.muvyn.ui.nowplaying.LyricsUi.Ready)?.lyrics as? com.volvasight.muvyn.data.Lyrics.Timed
+        while (true) {
+            val at = position() + (player.trim?.startMs ?: 0) + (player.current?.let { lyricsShifts[it.id] } ?: 0)
+            com.volvasight.muvyn.player.FloatingLyrics.line.value =
+                if (player.isPlaying && timed != null) timed.lines.lastOrNull { it.atMs <= at }?.text?.trim()?.takeIf { it.isNotEmpty() } else null
+            kotlinx.coroutines.delay(500)
+        }
+    }
     val pitch by c.settings.pitch.collectAsStateWithLifecycle()
     val soundStyle by c.settings.soundStyle.collectAsStateWithLifecycle()
     // the pill and menu name the style first, then the listener's own speed and pitch under it
@@ -608,7 +626,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     onLyricsSource = { showLyricsSource = true; npVm.checkSources() }, lyricsTranslate = lyricsTranslate, onLyricsTranslate = c.settings::setLyricsTranslate,
                     lyricsStyle = lyricsStyle, onLyricsStyle = c.settings::setLyricsStyle,
                     chords = chords, onChordsToggle = npVm::onChordsToggled, onRetryChords = npVm::retryChords,
-                    chordProvider = chordProvider, onChordProvider = c.settings::setChordProvider,
+                    chordProvider = chordProvider, onChordProvider = c.settings::setChordProvider, spectrum = c.spectrum,
                     art = nowPlayingArt, onArt = c.settings::setNowPlayingArt,
                     savedAudioPath = { id -> c.db.songs().get(id)?.filePath },
                     downloadSong = { song, onProgress ->

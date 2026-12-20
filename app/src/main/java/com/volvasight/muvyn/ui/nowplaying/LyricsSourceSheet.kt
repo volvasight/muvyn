@@ -45,6 +45,7 @@ private fun note(source: String) = when (source) {
     Lyrics.NETEASE -> "From NetEase Cloud Music"
     Lyrics.DEEZER -> "From Deezer"
     Lyrics.LASTWAVE -> "Open lyrics collection"
+    Lyrics.EMBEDDED -> "Written in the file"
     else -> ""
 }
 

@@ -182,6 +182,8 @@ fun NowPlayingContent(
     onArt: (com.volvasight.muvyn.data.NowPlayingArt) -> Unit = {},
     /** The picked chord provider (a ChordProvider name; null is the automatic rotation), kept in Settings. */
     chordProvider: String? = null, onChordProvider: (String?) -> Unit = {},
+    /** The live spectrum tap, for auto-offset listening; null hides its Auto button. */
+    spectrum: com.volvasight.muvyn.player.SpectrumTap? = null,
 ) {
     val song = state.current ?: return
     val live = song.isRadio
@@ -961,7 +963,7 @@ private fun ModeView(
                     else Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         // the timing row keeps its place; the Chord toggle sits after it, at the same spot
                         // whether or not lyrics have loaded, so it never jumps under a finger
-                        Box(Modifier.weight(1f)) { if (ready != null) TimingRow(ready, shift, onShift, onSource = onSource) }
+                        Box(Modifier.weight(1f)) { if (ready != null) TimingRow(ready, shift, onShift, onSource = onSource, spectrum = spectrum, position = position, playing = state.isPlaying) }
                         ChordToggle(on = false, onToggle = onChordsToggle)
                     }
                 }

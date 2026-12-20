@@ -110,13 +110,13 @@ class NowPlayingViewModel(
     /**
      * Lyrics for the song playing now: nothing is looked up until lyrics are first opened ([onLyricsOpened]);
      * after that, looked up again when the song changes, after Try again, or when its source pick changes.
-     * Radio and files on this phone are never looked up online.
+     * Radio is never looked up; a file on this phone only reads its own embedded lyrics.
      */
     val lyrics: StateFlow<LyricsUi> = combine(player.state.map { it.current }.distinctUntilChanged { a, b -> a?.id == b?.id }, lyricsRetry, pickNow, lyricsOpened) { s, _, pick, opened -> Triple(s, pick, opened) }
         .flatMapLatest { (song, pick, opened) ->
             flow {
                 val src = lyricsSource
-                if (song == null || src == null || song.isRadio || song.isLocal || !opened) { lyricsFor = null; emit(LyricsUi.None); return@flow }
+                if (song == null || src == null || song.isRadio || !opened) { lyricsFor = null; emit(LyricsUi.None); return@flow }
                 // switching source on the same song keeps the old lyrics up until the new ones are there
                 if (song.id != lyricsFor) emit(LyricsUi.Loading)
                 lyricsFor = song.id
@@ -139,10 +139,11 @@ class NowPlayingViewModel(
      */
     fun checkSources() {
         onLyricsOpened(again = false) // the source sheet is only reached from inside lyrics, so this counts as opening them
-        val song = player.state.value.current?.takeUnless { it.isLocal || it.isRadio } ?: return
+        val song = player.state.value.current?.takeUnless { it.isRadio } ?: return
         val src = lyricsSource ?: return
         checking?.cancel()
-        val names = src.enabledSources()
+        // a file on this phone has the one source: the lyrics embedded in it
+        val names = if (song.isLocal) listOf(Lyrics.EMBEDDED) else src.enabledSources()
         _sources.value = names.map { SourceRow(it, null, true) }
         checking = viewModelScope.launch {
             names.forEach { name ->

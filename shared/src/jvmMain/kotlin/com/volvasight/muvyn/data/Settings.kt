@@ -417,6 +417,11 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
     val lyricsStyle: StateFlow<LyricsStyle> = _lyricsStyle
     fun setLyricsStyle(style: LyricsStyle) { _lyricsStyle.value = style; prefs.edit().putString(LYRICS_STYLE, style.name).apply() }
 
+    private val _floatingLyrics = MutableStateFlow(prefs.getBoolean(FLOATING_LYRICS, false))
+    /** The sung line in a pill over other apps. Off unless turned on in Settings > Lyrics (and Android allows drawing over apps). */
+    val floatingLyrics: StateFlow<Boolean> = _floatingLyrics
+    fun setFloatingLyrics(on: Boolean) { _floatingLyrics.value = on; prefs.edit().putBoolean(FLOATING_LYRICS, on).apply() }
+
     private val _lyricsShift = MutableStateFlow(
         prefs.all.mapNotNull { (k, v) -> if (k.startsWith(LYRICS_SHIFT) && v is Int) k.removePrefix(LYRICS_SHIFT) to v else null }.toMap(),
     )
@@ -514,6 +519,7 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
         const val LYRICS_TRANSLATE = "lyrics_translate"
         const val LYRICS_WORD_SYNC = "lyrics_word_sync"
         const val LYRICS_STYLE = "lyrics_style"
+        const val FLOATING_LYRICS = "floating_lyrics"
         /** Followed by a song id. */
         const val LYRICS_SHIFT = "lyrics_shift_"
         const val LYRICS_PICK = "lyrics_pick_"

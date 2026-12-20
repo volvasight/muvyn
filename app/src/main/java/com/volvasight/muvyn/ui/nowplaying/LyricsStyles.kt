@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +43,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -111,6 +115,8 @@ private data class StyledNow(
     val words: List<Pair<String, Float>>,
     val before: List<String>,
     val after: List<String>,
+    val beforeWords: List<String> = emptyList(),
+    val afterWords: List<String> = emptyList(),
 )
 
 /**
@@ -153,6 +159,8 @@ private fun StyledBody(
                 sungNow.index, sungNow.words,
                 lines.subList(maxOf(0, sungNow.index - around), sungNow.index).map { it.text.trim() }.filter { it.isNotEmpty() },
                 lines.drop(sungNow.index + 1).map { it.text.trim() }.filter { it.isNotEmpty() }.take(if (short) 2 else if (compact) 3 else 4),
+                lines.getOrNull(sungNow.index - 1)?.text?.trim()?.split(Regex("\\s+"))?.filter { it.isNotEmpty() }.orEmpty(),
+                lines.getOrNull(sungNow.index + 1)?.text?.trim()?.split(Regex("\\s+"))?.filter { it.isNotEmpty() }.orEmpty(),
             )
         }
     }
@@ -188,65 +196,7 @@ private fun StyledBody(
     }
     val current = now!!
     when (style) {
-        LyricsStyle.Railway -> Row(modifier.fillMaxSize()) {
-            // the rail down the left: a station per line shown, the glowing dot travelling
-            // down it word by word with the sung line, like Impact's boxed word
-            val active = activeWordIndex(current.words.map { it.second })
-            val lit = if (current.words.isEmpty()) 0f
-                else current.words.sumOf { it.second.toDouble() }.toFloat() / current.words.size
-            val stations = current.before.size + 1 + current.after.size
-            Canvas(Modifier.width(30.dp).fillMaxHeight()) {
-                val x = size.width / 2
-                drawLine(ink.copy(alpha = .25f), Offset(x, 8.dp.toPx()), Offset(x, size.height - 8.dp.toPx()), 3.dp.toPx())
-                val span = size.height - 16.dp.toPx()
-                fun stationY(k: Int) = 8.dp.toPx() + span * if (stations <= 1) 0f else k.toFloat() / (stations - 1)
-                for (k in 0 until stations) {
-                    val active = k == current.before.size
-                    drawCircle(if (active) accent else ink.copy(alpha = .4f), if (active) 5.dp.toPx() else 3.5.dp.toPx(), Offset(x, stationY(k)))
-                }
-                val from = stationY(current.before.size)
-                val to = stationY(minOf(current.before.size + 1, stations - 1))
-                val y = from + (to - from) * lit
-                drawCircle(accent.copy(alpha = .35f), 11.dp.toPx(), Offset(x, y))
-                drawCircle(accent, 6.dp.toPx(), Offset(x, y))
-                drawCircle(Color.White, 2.5.dp.toPx(), Offset(x, y))
-            }
-            Column(Modifier.weight(1f).fillMaxHeight().padding(start = 6.dp), verticalArrangement = if (short) Arrangement.Center else Arrangement.Top, horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
-                current.before.forEachIndexed { n, text ->
-                    Text(text, tap(current.index - current.before.size + n).let { if (centered) it.fillMaxWidth() else it }, style = big, color = ink.copy(alpha = .35f),
-                        maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
-                    Spacer(Modifier.height(12.dp))
-                }
-                Text(
-                    androidx.compose.ui.text.buildAnnotatedString {
-                        current.words.forEachIndexed { i, (word, light) ->
-                            if (i > 0) append(" ")
-                            // per word, unmistakably: the word being sung boxed in the full
-                            // accent (Impact's box, on the rail), sung words full ink, words
-                            // to come barely there — the old soft wash over a .32-alpha ramp
-                            // still read as the whole line lighting at once on Kyra's phone
-                            withStyle(
-                                if (i == active) androidx.compose.ui.text.SpanStyle(
-                                    color = MaterialTheme.colorScheme.onPrimary, background = accent,
-                                ) else androidx.compose.ui.text.SpanStyle(
-                                    color = lerp(ink.copy(alpha = .18f), ink, light),
-                                )
-                            ) { append(if (i == active) " $word " else word) }
-                        }
-                    },
-                    tap(current.index).let { if (centered) it.fillMaxWidth() else it }, style = big, maxLines = 5, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null,
-                )
-                if (translation != null) Text(
-                    translation, Modifier.padding(top = 10.dp),
-                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp, fontStyle = FontStyle.Italic),
-                    color = accent, maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null,
-                )
-                current.after.forEachIndexed { n, text ->
-                    Text(text, tap(current.index + 1 + n).padding(top = 12.dp).let { if (centered) it.fillMaxWidth() else it }, style = big,
-                        color = ink.copy(alpha = listOf(.38f, .27f, .18f, .12f)[n]), maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
-                }
-            }
-        }
+        LyricsStyle.Railway -> RailwayMetro(current, translation, ink, accent, compact, short, modifier.fillMaxSize(), tap(current.index))
         LyricsStyle.Impact -> Column(
             modifier.fillMaxSize(),
             horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
@@ -357,4 +307,104 @@ private fun impactStyle(size: androidx.compose.ui.unit.TextUnit) = androidx.comp
 private fun Modifier.nightBlur(steps: Int): Modifier = graphicsLayer {
     val px = steps.coerceIn(1, 4) * 5f * density
     renderEffect = BlurEffect(px, px, TileMode.Decal)
+}
+
+/**
+ * Railway as a metro line, to Kyra's inspiration: the track flows horizontally through the
+ * middle, rising to the line before and falling to the line after, a station for every word
+ * with the word under its station. The sung station glows at the centre and the track scrolls
+ * under it word by word; the line's colour changes with every lyric line. No word times, no
+ * glowing station: the whole line rests centred on the track, honestly.
+ */
+@Composable
+private fun RailwayMetro(
+    current: StyledNow, translation: String?, ink: Color, accent: Color,
+    compact: Boolean, short: Boolean, modifier: Modifier = Modifier, tap: Modifier = Modifier,
+) {
+    val palette = listOf(accent, Color(0xFFFF7BAC), Color(0xFFFFB35C), Color(0xFF9B8CFF), Color(0xFF4FD8C4))
+    fun lineColor(lineIndex: Int) = palette[((lineIndex % palette.size) + palette.size) % palette.size]
+    val active = activeWordIndex(current.words.map { it.second })
+    // where the track rests: the sung word (plus its light) at the centre, or the whole
+    // line centred when it has no word times
+    val rest = if (active >= 0) active + current.words[active].second
+        else (current.words.size - 1).coerceAtLeast(0) / 2f
+    BoxWithConstraints(modifier.then(tap)) {
+        val w = maxWidth; val h = maxHeight
+        val spacing = (w / maxOf(4, current.words.size)).coerceIn(64.dp, if (compact) 92.dp else 108.dp)
+        val midY = h * if (short) .42f else .46f
+        val rise = if (short) 52.dp else 68.dp
+        // every station on show: the line before above-left, this line through the middle,
+        // the line after below-right, one flowing track
+        data class Station(val x: androidx.compose.ui.unit.Dp, val y: androidx.compose.ui.unit.Dp, val word: String, val line: Int, val light: Float, val sung: Boolean)
+        val stations = buildList {
+            current.beforeWords.forEachIndexed { i, word ->
+                val k = i - current.beforeWords.size // -n..-1, ending where this line begins
+                add(Station(w / 2 + spacing * (k - rest), midY - rise, word, current.index - 1, 1f, false))
+            }
+            current.words.forEachIndexed { i, (word, light) ->
+                add(Station(w / 2 + spacing * (i - rest), midY, word, current.index, light, i == active))
+            }
+            current.afterWords.forEachIndexed { i, word ->
+                val k = current.words.size + i
+                add(Station(w / 2 + spacing * (k - rest), midY + rise, word, current.index + 1, 0f, false))
+            }
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            val px = { d: androidx.compose.ui.unit.Dp -> d.toPx() }
+            // the track, one smooth segment per pair of stations, coloured by its line;
+            // sung track bright, track still to come dim
+            for (i in 0 until stations.size - 1) {
+                val a = stations[i]; val b = stations[i + 1]
+                if (b.x < (-spacing) || a.x > w + spacing) continue
+                val path = Path().apply {
+                    moveTo(px(a.x), px(a.y))
+                    val bend = px(spacing) * .55f
+                    cubicTo(px(a.x) + bend, px(a.y), px(b.x) - bend, px(b.y), px(b.x), px(b.y))
+                }
+                val lit = if (b.line < current.index) 1f else if (b.line > current.index) 0f else b.light
+                drawPath(path, lineColor(b.line).copy(alpha = .28f + .72f * lit), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
+            }
+            stations.forEach { st ->
+                if (st.x < (-spacing) || st.x > w + spacing) return@forEach
+                val c = Offset(px(st.x), px(st.y))
+                val colour = lineColor(st.line)
+                if (st.sung) {
+                    drawCircle(colour.copy(alpha = .30f), 20.dp.toPx(), c)
+                    drawCircle(colour.copy(alpha = .55f), 12.dp.toPx(), c)
+                    drawCircle(Color.White, 7.dp.toPx(), c)
+                    drawCircle(colour, 7.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
+                } else {
+                    val alpha = if (st.line == current.index) .35f + .65f * st.light else .45f
+                    drawCircle(Color.Black.copy(alpha = .55f), 6.dp.toPx(), c)
+                    drawCircle(colour.copy(alpha = alpha), 6.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
+                    if (st.light >= 1f && st.line == current.index) drawCircle(colour, 2.5.dp.toPx(), c)
+                }
+            }
+        }
+        stations.forEach { st ->
+            if (st.x < (-spacing) || st.x > w + spacing) return@forEach
+            Text(
+                st.word,
+                Modifier.offset(x = st.x - 60.dp, y = st.y + 14.dp).width(120.dp),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = if (st.sung) 21.sp else 16.sp,
+                    fontWeight = if (st.sung) FontWeight.ExtraBold else FontWeight.SemiBold,
+                ),
+                color = when {
+                    st.sung -> ink
+                    st.line == current.index -> lerp(ink.copy(alpha = .30f), ink, st.light)
+                    else -> ink.copy(alpha = .38f)
+                },
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+        if (translation != null) Text(
+            translation,
+            Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = if (short) 4.dp else 14.dp),
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp, fontStyle = FontStyle.Italic),
+            color = accent, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
 }

@@ -124,7 +124,7 @@ class AppContainer(private val context: Context) {
     /** Songs listened to in the last 24 hours: Shuffle plays them in the second half. */
     suspend fun recentlyPlayed(): Set<String> = db.plays().playedSince(System.currentTimeMillis() - 24 * 60 * 60 * 1000L).toSet()
     /** One lyrics lookup for Now playing and Share, so a song's lyrics are fetched once. */
-    val lyrics = com.volvasight.muvyn.data.LyricsSource(client, findSongs = { source.search(it) }, off = { settings.lyricsOff.value }, wordSync = { settings.lyricsWordSync.value })
+    val lyrics = com.volvasight.muvyn.data.LyricsSource(client, findSongs = { source.search(it) }, off = { settings.lyricsOff.value }, wordSync = { settings.lyricsWordSync.value }, embedded = { com.volvasight.muvyn.data.EmbeddedLyrics.read(context, it.id) })
     /** Chord sheets for Now playing, looked up only when the listener turns the Chord toggle on; lazy so it costs nothing until then. */
     val chords by lazy { com.volvasight.muvyn.data.ChordSource(client) }
     val historyRecorder = HistoryRecorder(db.history(), db.songs())

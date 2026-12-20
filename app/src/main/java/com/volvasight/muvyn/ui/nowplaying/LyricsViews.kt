@@ -454,7 +454,12 @@ internal fun LyricsLines(
 
 /** Over the progress bar in lyrics mode: where the lyrics come from, and moving them a tenth of a second a tap, kept for this song. */
 @Composable
-internal fun TimingRow(lyrics: Lyrics, shift: Int, onShift: (Int) -> Unit, modifier: Modifier = Modifier, onSource: () -> Unit = {}) {
+internal fun TimingRow(
+    lyrics: Lyrics, shift: Int, onShift: (Int) -> Unit, modifier: Modifier = Modifier, onSource: () -> Unit = {},
+    /** For auto-offset: the live spectrum tap and the player's position; null hides the Auto button. */
+    spectrum: com.volvasight.muvyn.player.SpectrumTap? = null, position: () -> Long = { 0L }, playing: Boolean = false,
+) {
+    var autoOpen by androidx.compose.runtime.remember { mutableStateOf(false) }
     val timed = lyrics as? Lyrics.Timed
     Row(modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         // the name opens the Lyrics source sheet
@@ -477,8 +482,71 @@ internal fun TimingRow(lyrics: Lyrics, shift: Int, onShift: (Int) -> Unit, modif
             )
             TimingButton("+", "Lyrics earlier") { onShift(nudgeShift(shift, SHIFT_STEP_MS)) }
             if (shift != 0) TimingButton("Reset", "Lyrics back on their own timing") { onShift(0) }
+            if (spectrum != null) TimingButton("Auto", "Line the lyrics up by listening") { autoOpen = true }
         }
     }
+    if (autoOpen && spectrum != null && timed != null) AutoOffsetDialog(timed, shift, spectrum, position, playing, onShift) { autoOpen = false }
+}
+
+/**
+ * Auto-offset: listens to the song for a few seconds (the spectrum tap, on this phone only),
+ * matches voice onsets against the line starts, and suggests a shift. Nothing changes unless
+ * the listener taps Apply — the suggestion can always be refused.
+ */
+@Composable
+private fun AutoOffsetDialog(
+    timed: Lyrics.Timed, shift: Int, spectrum: com.volvasight.muvyn.player.SpectrumTap,
+    position: () -> Long, playing: Boolean, onShift: (Int) -> Unit, onClose: () -> Unit,
+) {
+    var heard by androidx.compose.runtime.remember { mutableIntStateOf(0) }
+    var suggestion by androidx.compose.runtime.remember { mutableStateOf<com.volvasight.muvyn.data.ShiftSuggestion?>(null) }
+    var done by androidx.compose.runtime.remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (!playing) { done = true; return@LaunchedEffect }
+        val startAt = position()
+        val frames = mutableListOf<FloatArray>()
+        spectrum.clear(); spectrum.listening = true
+        try {
+            val until = System.currentTimeMillis() + 15_000
+            while (System.currentTimeMillis() < until && frames.size < 460) {
+                spectrum.next(33f)?.let { frames.add(it); heard = frames.size / 30 }
+                delay(20)
+            }
+        } finally { spectrum.listening = false }
+        val onsets = com.volvasight.muvyn.data.vocalOnsets(frames).map { startAt + it }
+        val starts = timed.lines.map { it.atMs - shift }.filter { it in (startAt - 3_000)..(startAt + 18_000) }
+        suggestion = com.volvasight.muvyn.data.estimateLyricsShift(starts, onsets)
+            ?.let { it.copy(shiftMs = it.shiftMs + shift) }
+        done = true
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        title = { androidx.compose.material3.Text("Line lyrics up automatically") },
+        text = {
+            androidx.compose.material3.Text(
+                when {
+                    !playing -> "Play the song first, then tap Auto while the singing is going."
+                    !done -> "Listening to the singing… ${heard}s of 15s. Keep the song playing."
+                    suggestion == null -> "Couldn't hear a clear match this time. Try again on a part with more singing, or move the lyrics by hand with − and +."
+                    else -> {
+                        val s = suggestion!!
+                        "The singing sounds ${kotlin.math.abs(s.shiftMs) / 1000.0} s ${if (s.shiftMs > 0) "behind" else "ahead of"} the lyrics" +
+                            " (${s.linesMatched} lines agree${if (s.sure) "" else ", best guess"}). Apply ${shiftLabel(s.shiftMs)}?"
+                    }
+                }
+            )
+        },
+        confirmButton = {
+            if (done && suggestion != null) androidx.compose.material3.TextButton(onClick = { onShift(suggestion!!.shiftMs); onClose() }) {
+                androidx.compose.material3.Text("Apply")
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onClose) {
+                androidx.compose.material3.Text(if (done && suggestion != null) "Keep mine" else "Cancel")
+            }
+        },
+    )
 }
 
 @Composable
