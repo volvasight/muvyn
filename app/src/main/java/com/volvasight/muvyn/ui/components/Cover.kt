@@ -57,8 +57,8 @@ private val cache = object : LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
 fun clearCoverMemory() = cache.evictAll()
 
 @Composable
-fun Cover(seed: String, thumbnailUrl: String?, localPath: String?, size: Dp, modifier: Modifier = Modifier, radius: Dp = 4.dp, shape: Shape? = null, shelf: Boolean = false, label: String? = null) =
-    CoverArt(seed, thumbnailUrl, localPath, modifier.size(size), shape ?: RoundedCornerShape(radius), large = size > 96.dp, shelf = shelf, label = label)
+fun Cover(seed: String, thumbnailUrl: String?, localPath: String?, size: Dp, modifier: Modifier = Modifier, radius: Dp = 4.dp, shape: Shape? = null, shelf: Boolean = false, label: String? = null, wide: Boolean = false) =
+    CoverArt(seed, thumbnailUrl, localPath, modifier.size(size), shape ?: RoundedCornerShape(radius), large = size > 96.dp, shelf = shelf, label = label, wide = wide)
 
 /**
  * Same as [Cover], but takes whatever size [modifier] gives it (banners, grid tiles). [shelf]: one of Home's tiles. Until its
@@ -66,7 +66,7 @@ fun Cover(seed: String, thumbnailUrl: String?, localPath: String?, size: Dp, mod
  * that can't be fetched settles on the usual placeholder.
  */
 @Composable
-fun CoverArt(seed: String, thumbnailUrl: String?, localPath: String?, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(0.dp), large: Boolean = true, shelf: Boolean = false, label: String? = null) {
+fun CoverArt(seed: String, thumbnailUrl: String?, localPath: String?, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(0.dp), large: Boolean = true, shelf: Boolean = false, label: String? = null, wide: Boolean = false) {
     val client = LocalImageClient.current
     val files = androidx.compose.ui.platform.LocalContext.current.contentResolver
     var failed by remember(thumbnailUrl, localPath, large) { mutableStateOf(false) }
@@ -82,7 +82,7 @@ fun CoverArt(seed: String, thumbnailUrl: String?, localPath: String?, modifier: 
         // grey stays under a cover that is fading in, so nothing flashes empty in between
         val grey = shelf && !instant && thumbnailUrl != null && client != null && !isFileArt(thumbnailUrl) && (img != null || !failed)
         if (grey) LoadingBox(Modifier.matchParentSize().then(if (img == null) Modifier.testTag("cover_grey") else Modifier), RoundedCornerShape(0.dp))
-        if (img != null) Image(squarePart(img, seed), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().fadeIn(grey))
+        if (img != null) Image(if (wide) BitmapPainter(img) else squarePart(img, seed), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().fadeIn(grey))
         else if (isFileArt(thumbnailUrl)) NoCover(Modifier.matchParentSize())
         // a station with no logo (or one that won't load) says so, instead of looking like a cover still loading
         else if (com.volvasight.muvyn.data.source.isRadioId(seed) && (thumbnailUrl == null || failed)) NoLogo(label, Modifier.matchParentSize())
@@ -91,8 +91,10 @@ fun CoverArt(seed: String, thumbnailUrl: String?, localPath: String?, modifier: 
 }
 
 /**
- * Song pictures are 16:9 video thumbnails with the square cover in the middle and dark sides; a wide frame would show
- * those sides, so draw only the middle square. Station logos keep their shape.
+ * Song pictures are 16:9 video thumbnails with the square cover in the middle and dark sides; a square surface
+ * draws only the middle square, or the sides would show. A wide surface ([CoverArt]'s wide: the Home and Poster
+ * heroes) draws the whole frame instead — cropping it square first and stretching that over a full-width hero
+ * threw away most of the picture and upscaled the rest, which is the blur Kyra saw. Station logos keep their shape.
  */
 private fun squarePart(img: ImageBitmap, seed: String) =
     if (img.width > img.height * 1.2f && !com.volvasight.muvyn.data.source.isRadioId(seed))
@@ -157,9 +159,9 @@ private suspend fun load(client: OkHttpClient?, url: String?, localPath: String?
             BitmapFactory.decodeFile(path, bounds)
             // saved covers are big; a row only needs a small one, so it doesn't fill the memory cache
             BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sampleFor(bounds.outWidth, large) })
-        }?.let { if (large && minOf(it.width, it.height) < 720) unsharp(it) else it }
+        }?.let { if (large) trimBars(it).let { t -> if (minOf(t.width, t.height) < 360) unsharp(t) else t } else it }
         // songs saved before covers were fetched large keep a tiny file; use the sharp one online, the file offline
-        val bmp = local?.takeIf { !large || it.width >= 300 }
+        val bmp = local?.takeIf { !large || it.width >= 600 }
             ?: url?.let { u -> client?.let { c -> runCatching { (artCandidates(u, large) + u).distinct().firstNotNullOfOrNull { fetch(c, it, large) } }.getOrNull() } }
             ?: local
         bmp?.asImageBitmap()?.also { cache.put(key, it) }
@@ -218,7 +220,35 @@ private fun decode(bytes: ByteArray, large: Boolean): android.graphics.Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sampleFor(bounds.outWidth, large) })
-    return if (large && bmp != null && minOf(bmp.width, bmp.height) < 720) unsharp(bmp) else bmp
+    return if (large && bmp != null) trimBars(bmp).let { if (minOf(it.width, it.height) < 360) unsharp(it) else it } else bmp
+}
+
+/** How many near-black rows [rows] starts with, sampling every few pixels; a row counts when almost all of it is dark. */
+internal fun barRows(rows: List<IntArray>): Int {
+    var n = 0
+    for (row in rows) {
+        if (row.isEmpty()) break
+        val dark = row.count { (it shr 16 and 0xFF) < 24 && (it shr 8 and 0xFF) < 24 && (it and 0xFF) < 24 }
+        if (dark < row.size * 0.98) break
+        n++
+    }
+    return n
+}
+
+/**
+ * The letterbox bars off a big cover: sddefault/hqdefault frames are 4:3 with black bars over a 16:9 picture,
+ * and showing the bars wastes a quarter of the hero on black. Only plainly-barred frames are trimmed (a bar over
+ * 4% of the height at both ends, at least half the picture left); anything else is returned as it was.
+ */
+internal fun trimBars(src: android.graphics.Bitmap): android.graphics.Bitmap {
+    val w = src.width; val h = src.height
+    if (w < 8 || h < 8) return src
+    val step = maxOf(1, w / 64)
+    fun row(y: Int) = IntArray((w + step - 1) / step) { src.getPixel(minOf(it * step, w - 1), y) }
+    val top = barRows((0 until h).map(::row))
+    val bottom = barRows((h - 1 downTo 0).map(::row))
+    if (top < h * 0.04 || bottom < h * 0.04 || h - top - bottom < h / 2) return src
+    return android.graphics.Bitmap.createBitmap(src, 0, top, w, h - top - bottom)
 }
 
 /**
@@ -232,7 +262,7 @@ internal fun unsharp(src: android.graphics.Bitmap): android.graphics.Bitmap {
     if (w < 3 || h < 3) return bmp
     val px = IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) }
     val out = IntArray(px.size)
-    val a = 0.4f
+    val a = 0.25f
     for (y in 0 until h) for (x in 0 until w) {
         val c = px[y * w + x]
         val up = px[maxOf(y - 1, 0) * w + x]; val down = px[minOf(y + 1, h - 1) * w + x]

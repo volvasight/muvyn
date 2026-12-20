@@ -475,7 +475,7 @@ private fun BigCover(
                 Cover(
                     song.id, song.thumbnailUrl, song.localThumbPath, shown * 1.18f,
                     Modifier.align(Alignment.CenterStart).wrapContentSize(Alignment.CenterStart, unbounded = true).offset(x = (-36).dp),
-                    radius = 0.dp, label = song.title,
+                    radius = 0.dp, label = song.title, wide = true,
                 )
                 Box(
                     Modifier.fillMaxWidth().height(120.dp).align(Alignment.BottomCenter).background(
@@ -491,7 +491,7 @@ private fun BigCover(
             Box(Modifier.fillMaxSize().posterCurve(posterSeek != null)) {
                 Cover(
                     song.id, song.thumbnailUrl, song.localThumbPath, maxOf(side, shown),
-                    Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true), radius = 0.dp, label = song.title,
+                    Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true), radius = 0.dp, label = song.title, wide = true,
                 )
                 Box(
                     Modifier.fillMaxWidth().height(160.dp).align(Alignment.BottomCenter).background(
@@ -508,7 +508,7 @@ private fun BigCover(
                     song.id, song.thumbnailUrl, song.localThumbPath, side,
                     Modifier.align(Alignment.TopStart).wrapContentSize(Alignment.TopStart, unbounded = true)
                         .offset(x = (-24).dp).fadeRight(),
-                    radius = 0.dp, label = song.title,
+                    radius = 0.dp, label = song.title, wide = true,
                 )
             }
         } else {
@@ -1512,17 +1512,25 @@ private fun PosterView(
                 }
                 Box(Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp, top = 6.dp)) {
                 Column(Modifier.fillMaxSize()) {
-                    Text(
-                        song.title, Modifier.basicMarquee().padding(end = 150.dp),
-                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                    )
-                    Box(Modifier.padding(end = 150.dp)) {
-                        ArtistText(
-                            song,
-                            MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.3).sp),
-                            onOpenArtist,
-                        )
+                    // title and artist beside the translate/style buttons, never under them:
+                    // the old end padding sat inside the marquee, so a long title ran beneath both
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                song.title, Modifier.basicMarquee(),
+                                style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                            )
+                            ArtistText(
+                                song,
+                                MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.3).sp),
+                                onOpenArtist,
+                            )
+                        }
+                        Row(Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+                            TranslateButton(translate, onTranslate)
+                            LyricsStyleButton(lyricsStyle, onLyricsStyle)
+                        }
                     }
                     if (note != null) Text(
                         note, Modifier.padding(top = 4.dp).fillMaxWidth().clickable(onClickLabel = "Edit note", onClick = onNote)
@@ -1547,12 +1555,6 @@ private fun PosterView(
                         lyrics, sung, state.isPlaying, speed, translate, onRetryLyrics,
                         Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp),
                     ) { onMode(NowPlayingMode.Lyrics) }
-                }
-                // translate beside the style pill at the head of the words, to Kyra's arrow —
-                // level with it, not stacked under it
-                Row(Modifier.align(Alignment.TopEnd), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
-                    TranslateButton(translate, onTranslate)
-                    LyricsStyleButton(lyricsStyle, onLyricsStyle)
                 }
                 }
             }

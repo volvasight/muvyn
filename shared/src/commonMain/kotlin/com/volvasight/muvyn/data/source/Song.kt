@@ -44,7 +44,10 @@ fun largeArt(url: String) = artAt(url, large = true)
  */
 fun artCandidates(url: String, large: Boolean): List<String> {
     if (large) Regex("^https://i\\.ytimg\\.com/vi/([^/]+)/").find(url)?.let {
-        return listOf("maxresdefault", "hq720").map { name -> "https://i.ytimg.com/vi/${it.groupValues[1]}/$name.jpg" }
+        // not every upload has the big frames: a small channel's video may stop at sddefault
+        // (640x480, letterboxed) or hqdefault (480x360), and falling straight back to the
+        // 320 px mqdefault the listing carried is the blurry hero Kyra saw
+        return listOf("maxresdefault", "hq720", "sddefault", "hqdefault").map { name -> "https://i.ytimg.com/vi/${it.groupValues[1]}/$name.jpg" }
     }
     return listOf(artAt(url, large))
 }

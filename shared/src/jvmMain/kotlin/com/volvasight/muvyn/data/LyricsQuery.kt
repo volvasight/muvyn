@@ -79,8 +79,17 @@ fun radioSong(onAir: String?): Pair<String, String>? {
 fun artistForLyrics(artist: String): String =
     artist.removeSuffix(" - Topic").replace(ARTIST_LABEL, "").trim().ifBlank { artist.trim() }
 
+/**
+ * The artist's core name, without the label a channel trails: "KALA Music" is filed as "KALA" on the
+ * lyrics sites, "X Records" as "X". Null when there is no such label to take off, so it is only ever
+ * an extra naming to try after the channel's own name, never a replacement for it.
+ */
+fun coreArtist(artist: String): String? =
+    ARTIST_CORE.replace(artistForLyrics(artist), "").trim().takeIf { it.isNotEmpty() && !it.equals(artistForLyrics(artist), ignoreCase = true) }
+
 private val SPACES = Regex("""\s+""")
 private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
+private val ARTIST_CORE = Regex("""\\s+\\b(music|records?|entertainment|official|vevo)\\s*$""", RegexOption.IGNORE_CASE)
 private val ARTIST_LABEL = Regex("""\s*[-–|]?\s*\b(official(\s+(channel|artist))?|vevo)\s*$""", RegexOption.IGNORE_CASE)
 private val HASHTAGS = Regex("""\s#[\p{L}\p{N}_]+""")
 private val TRAILING_FEAT = Regex("""\s+(feat|ft|featuring)\.?\s+.*$""", RegexOption.IGNORE_CASE)

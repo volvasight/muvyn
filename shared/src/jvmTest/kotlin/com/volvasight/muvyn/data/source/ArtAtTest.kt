@@ -21,10 +21,13 @@ class ArtAtTest {
     }
 
     @Test fun bigVideoCoversTryMaxresThenHq720() {
+        // then the smaller frames a small channel's upload may stop at, before the listing's 320 px one
         assertEquals(
             listOf(
                 "https://i.ytimg.com/vi/abc123XYZ09/maxresdefault.jpg",
                 "https://i.ytimg.com/vi/abc123XYZ09/hq720.jpg",
+                "https://i.ytimg.com/vi/abc123XYZ09/sddefault.jpg",
+                "https://i.ytimg.com/vi/abc123XYZ09/hqdefault.jpg",
             ),
             artCandidates("https://i.ytimg.com/vi/abc123XYZ09/hqdefault.jpg", large = true),
         )

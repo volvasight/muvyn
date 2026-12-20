@@ -2,7 +2,9 @@ package com.volvasight.muvyn.data
 
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LyricsQueryTest {
@@ -110,6 +112,44 @@ class LyricsQueryTest {
     @Test fun artistInVideoTitleFromAFanChannel() {
         assertEquals("Stone Never Polished" to "KALA", artistInVideoTitle("KALA – Stone Never Polished | Dark Cinematic", "Some Channel"))
         assertNull(artistInVideoTitle("KALA – Stone Never Polished", "KALA Music"))
+    }
+
+    @Test fun coreArtistDropsTheChannelLabel() {
+        // Kyra's KALA: the channel trails "Music", the lyrics sites file her as "KALA"
+        assertEquals("KALA", coreArtist("KALA Music"))
+        assertEquals("KALA", coreArtist("KALA Music Official"))
+        assertEquals("Nella Kharisma", coreArtist("Nella Kharisma Records"))
+        // no label to take off: no extra naming, and a name that is only the label stays itself
+        assertNull(coreArtist("Nella Kharisma"))
+        assertNull(coreArtist("Music"))
+    }
+
+    @Test fun sameRecordingKnowsTheCoreArtist() {
+        // a hit filed under "KALA" is Kyra's "KALA Music" song; another artist at the same length is not
+        assertTrue(LyricsSource.sameRecording("Call Me Your Monster", "KALA", 246.0, "Call Me Your Monster", "KALA Music", 247))
+        assertFalse(LyricsSource.sameRecording("Call Me Your Monster", "Someone Else", 246.0, "Call Me Your Monster", "KALA Music", 247))
+    }
+
+    @Test fun captionTracksBecomeTimedLines() {
+        val vtt = """
+            WEBVTT
+
+            00:00:01.000 --> 00:00:03.000
+            [Music]
+
+            00:00:03.500 --> 00:00:06.000
+            call me your monster
+
+            00:00:06.000 --> 00:00:08.000
+            call me your monster
+
+            00:00:08.250 --> 00:00:10.000
+            (applause) in the dark
+        """.trimIndent()
+        val lines = LyricsSource.captionLines(vtt, "vtt")
+        assertEquals(listOf(3_500L to "call me your monster", 8_250L to "in the dark"), lines.map { it.atMs to it.text })
+        val srt = "1\n00:00:02,000 --> 00:00:04,000\nhello there\n"
+        assertEquals(listOf(2_000L to "hello there"), LyricsSource.captionLines(srt, "srt").map { it.atMs to it.text })
     }
 
     @Test fun radioMetadataNamesTheSong() {

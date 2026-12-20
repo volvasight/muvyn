@@ -391,7 +391,7 @@ private fun SongHero(s: Song, status: HeroStatus, onOpen: () -> Unit, onControl:
     Hero(
         s.title, if (status == HeroStatus.FAILED) "Couldn't play" else s.artist,
         {
-            CoverArt(s.id, s.thumbnailUrl, s.localThumbPath, Modifier.fillMaxSize().then(if (status == HeroStatus.PAUSED) Modifier.greyed() else Modifier))
+            CoverArt(s.id, s.thumbnailUrl, s.localThumbPath, Modifier.fillMaxSize().then(if (status == HeroStatus.PAUSED) Modifier.greyed() else Modifier), wide = true)
             if (status == HeroStatus.PAUSED) Box(Modifier.fillMaxSize().background(Color(0x47000000)))
         },
         "Last played",
