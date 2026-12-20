@@ -207,6 +207,12 @@ class PosterLayoutTest {
         com.volvasight.muvyn.data.LyricsStyle.entries.forEach {
             assertEquals(it, com.volvasight.muvyn.data.LyricsStyle.valueOf(it.name))
         }
+        // Kyra's alignment (2026-12-21), every surface: Classic and Night Glass from the
+        // left, Impact/Pop/Kinetic/Drift/Wave/Glitch centred
+        assertEquals(
+            listOf(false, true, false, true, true, true, true, true),
+            com.volvasight.muvyn.data.LyricsStyle.entries.map { it.centered },
+        )
         assertEquals(
             com.volvasight.muvyn.data.LyricsStyle.Classic,
             runCatching { com.volvasight.muvyn.data.LyricsStyle.valueOf("Railway") }

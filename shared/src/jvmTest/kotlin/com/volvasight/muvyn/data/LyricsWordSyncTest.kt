@@ -64,7 +64,7 @@ class LyricsWordSyncTest {
     }
 
     /** KuGou answers line-timed in the top tier, Lastwave word-timed in a later one. */
-    private fun twoSources(wordSync: Boolean): LyricsSource {
+    private fun twoSources(wordSync: Boolean, lastwaveDelayMs: Long = 0): LyricsSource {
         val candidates = """{"candidates":[{"id":"1","accesskey":"k","song":"Konco Mesra","singer":"Nella Kharisma","duration":301000}]}"""
         val lrc = java.util.Base64.getEncoder().encodeToString("[00:01.00] first line".toByteArray())
         val lastwave = JSONObject().put("title", "Konco Mesra").put("artist", "Nella Kharisma").put("durationMs", 301_000)
@@ -73,6 +73,7 @@ class LyricsWordSyncTest {
                     .put(JSONObject().put("text", "mesra").put("start", 1800).put("end", 2600)))))
         return LyricsSource(OkHttpClient.Builder().addInterceptor { c ->
             val url = c.request().url
+            if (url.host == "clashgram.org" && lastwaveDelayMs > 0) Thread.sleep(lastwaveDelayMs)
             val body = when {
                 url.host == "clashgram.org" -> lastwave.toString()
                 url.host != "lyrics.kugou.com" -> null
@@ -87,6 +88,23 @@ class LyricsWordSyncTest {
 
     @Test fun wordSyncPriorityKeepsAskingUntilWordTimedWins() = runBlocking {
         val found = twoSources(wordSync = true).get(song) as Lyrics.Timed
+        assertEquals(Lyrics.LASTWAVE, found.from)
+        assertEquals(LyricsKind.WORD, found.kind())
+    }
+
+    /**
+     * Kyra, 2026-12-21: the song was already playing and lyrics still said searching, where
+     * they used to appear satset. Word-sync priority must not hold the first lyrics hostage:
+     * KuGou's line-timed answer shows at once, Lastwave's word-timed upgrade lands behind it.
+     */
+    @Test fun firstLyricsShowWithoutWaitingForTheSlowWordSource() = runBlocking {
+        val early = ArrayList<Pair<String, Long>>()
+        val started = System.currentTimeMillis()
+        val found = twoSources(wordSync = true, lastwaveDelayMs = 2_000).get(song) { lyrics ->
+            early += ((lyrics as Lyrics.Timed).from) to (System.currentTimeMillis() - started)
+        } as Lyrics.Timed
+        assertEquals(Lyrics.KUGOU, early.first().first)
+        assertTrue("first lyrics at ${early.first().second} ms, slow source held them up", early.first().second < 1_000)
         assertEquals(Lyrics.LASTWAVE, found.from)
         assertEquals(LyricsKind.WORD, found.kind())
     }

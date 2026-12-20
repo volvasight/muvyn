@@ -293,8 +293,6 @@ fun HistorySettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) 
 fun AboutSettings(updates: com.volvasight.muvyn.data.Updates, onBack: () -> Unit, bottomInset: Dp) {
     var showQris by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val update by updates.state.collectAsStateWithLifecycle()
-    val checking by updates.checking.collectAsStateWithLifecycle()
-    val checked by updates.lastChecked.collectAsStateWithLifecycle()
     val newer = when (val u = update) {
         is UpdateState.Available -> u.release; is UpdateState.Failed -> u.release; is UpdateState.Ready -> u.release
         is UpdateState.Downloading -> u.release; UpdateState.None -> null
@@ -310,16 +308,6 @@ fun AboutSettings(updates: com.volvasight.muvyn.data.Updates, onBack: () -> Unit
                 },
                 onClick = if (newer != null && update !is UpdateState.Downloading) updates::update else null,
             ) { if (newer != null && update !is UpdateState.Downloading) Text("Update", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
-            Item(
-                "Check for updates",
-                when {
-                    checking -> "Checking…"
-                    checked == 0L -> "Not checked yet"
-                    update == UpdateState.None -> "You have the newest version · checked ${checkedText(checked)}"
-                    else -> "Last checked ${checkedText(checked)}"
-                },
-                onClick = updates::check,
-            )
             Item("Move with Music", "A fork of Alnyz's open-source music player, free software under the GPL-3.0 licence. Not affiliated with Spotify or YouTube.")
             Item("Music from YouTube", "Through NewPipe Extractor ${BuildConfig.NEWPIPE_VERSION}.")
             Item("Lyrics", "Each source gets the song's title, artist and length; YouTube Music gets the song's YouTube id.")

@@ -3,9 +3,10 @@ package com.volvasight.muvyn.data
 import com.volvasight.muvyn.data.source.Song
 import com.volvasight.muvyn.data.source.isLocal
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -121,6 +122,10 @@ class LyricsSource(
     /** A word-timed source that hasn't answered in 4 seconds is a miss, so a dead site can't hold the lyrics up. */
     private val quick = client.newBuilder().callTimeout(4, java.util.concurrent.TimeUnit.SECONDS).build()
 
+    /** Tier races run here so a decisive answer can return without waiting out a slow
+     *  tier-mate's blocking call; abandoned calls end at their 4-second cap, discarded. */
+    private val raceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /** The sources the listener has not turned off, in priority order. */
     fun enabledSources(): List<String> = off().let { skip -> Lyrics.SOURCES.filter { it !in skip } }
 
@@ -156,12 +161,12 @@ class LyricsSource(
      * Each naming in turn until one has lyrics: YouTube Music and the other sources together, then LRCLIB when they have
      * nothing timed. A slowed or sped-up upload gets its original's words, untimed, since the timing would not line up.
      */
-    private suspend fun lookUp(song: Song, skip: Set<String>): Lyrics? {
+    private suspend fun lookUp(song: Song, skip: Set<String>, early: (Lyrics) -> Unit = {}): Lyrics? {
         if (changedTempo(song)) return originalOf(song)?.let { lookUp(it, skip) }?.untimed()
         var untimed: Lyrics? = null
         for ((i, named) in namings(song).withIndex()) {
             // YouTube Music is asked by the video id, which the second naming doesn't change
-            val sourced = fromSources(named, if (i == 0) skip else skip + Lyrics.YOUTUBE_MUSIC)
+            val sourced = fromSources(named, if (i == 0) skip else skip + Lyrics.YOUTUBE_MUSIC, early)
             if (sourced is Lyrics.Timed && (sourced.kind() == LyricsKind.WORD || !wordSync())) return sourced
             untimed = untimed ?: sourced
             // LRCLIB is asked even with line-timed lyrics in hand when word sync is prioritised:
@@ -206,16 +211,27 @@ class LyricsSource(
         return found
     }
 
-    /** [pick] is the source the listener chose for this song: used when it has lyrics, else the best one is. */
-    suspend fun get(song: Song, pick: String? = null): Lyrics? {
+    /**
+     * [pick] is the source the listener chose for this song: used when it has lyrics, else the best one is.
+     * [early] is called the moment lyrics first exist — plain, then line-timed, then word-timed as
+     * better answers land — so the page shows words satset instead of "looking…" while word-sync
+     * priority keeps asking later tiers (Kyra: the song was already playing, lyrics still searching,
+     * where they used to appear at once). The return value is still the best answer overall.
+     */
+    suspend fun get(song: Song, pick: String? = null, early: (Lyrics) -> Unit = {}): Lyrics? {
         // a file on this phone is not broadcast to lyrics sites; its own embedded lyrics are the one source
         if (song.isLocal) return embedded(song)
         val skip = off()
         if (pick != null && pick !in skip) from(song, pick)?.let { return it }
         val key = song.id + skip.sorted() + wordSync()
         remembered(known, key).let { (hit, found) -> if (hit) return found }
+        var shown = 0
+        val show: (Lyrics) -> Unit = { found ->
+            val rank = when (found.kind()) { LyricsKind.PLAIN -> 1; LyricsKind.LINE -> 2; LyricsKind.WORD -> 3 }
+            if (rank > shown) { shown = rank; early(found.cleaned()) }
+        }
         // a failure throws and is not remembered at all; a miss is remembered only briefly (see [remembered])
-        val found = withContext(Dispatchers.IO) { lookUp(song, skip)?.cleaned() }
+        val found = withContext(Dispatchers.IO) { lookUp(song, skip, show)?.cleaned() }
         remember(known, key, found)
         return found
     }
@@ -245,19 +261,29 @@ class LyricsSource(
      * tiers before it first (a few seconds each at worst, when a site hangs until its cap).
      * Plain lyrics (only YouTube Music gives them here) are kept while the later tiers are asked for timed ones.
      */
-    private suspend fun fromSources(song: Song, skip: Set<String>): Lyrics? {
+    private suspend fun fromSources(song: Song, skip: Set<String>, early: (Lyrics) -> Unit = {}): Lyrics? {
         var plain: Lyrics? = null
         val all = ArrayList<Lyrics>()
         for (tier in tiers) {
             val asked = tier.filter { it !in skip }
             if (asked.isEmpty()) continue
-            val answers = coroutineScope { asked.map { async { asking.getValue(it)(song) } }.awaitAll() }.filterNotNull()
-            all += answers
-            val best = bestOf(all) ?: continue
-            // prioritising word sync, a line-timed answer doesn't stop the tiers: a later
-            // tier's word-timed answer wins over it (YouTube Music becomes the fallback)
-            if (best is Lyrics.Timed && (best.kind() == LyricsKind.WORD || !wordSync())) return best
-            plain = plain ?: best
+            // race the tier: answers are read as they land, not when the slowest lands.
+            // The first lyrics show at once via [early]; a word-timed answer (or any timed
+            // answer without word-sync priority) ends the asking there and then, tier-mates
+            // still in flight abandoned to their 4-second cap.
+            val landed = Channel<Lyrics?>(asked.size)
+            val jobs = asked.map { name -> raceScope.launch { landed.send(runCatching { asking.getValue(name)(song) }.getOrNull()) } }
+            var decisive: Lyrics? = null
+            for (n in asked.indices) {
+                landed.receive()?.let { all += it }
+                val best = bestOf(all)
+                if (best != null) {
+                    early(best)
+                    if (best is Lyrics.Timed && (best.kind() == LyricsKind.WORD || !wordSync())) { decisive = best; break }
+                }
+            }
+            if (decisive != null) { jobs.forEach { it.cancel() }; return decisive }
+            plain = plain ?: bestOf(all)
         }
         return bestOf(all) ?: plain
     }

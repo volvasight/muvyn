@@ -27,7 +27,11 @@ fun NowPlayingArt.next(): NowPlayingArt = when (this) {
 /** How the sung words are drawn, in the Poster and on the full lyrics page alike; one button changes both. */
 enum class LyricsStyle(val label: String) {
     Classic("Classic"), Impact("Impact"), NightGlass("Night Glass"),
-    Pop("Pop"), Kinetic("Kinetic"), Drift("Drift"), Wave("Wave"), Glitch("Glitch"),
+    Pop("Pop"), Kinetic("Kinetic"), Drift("Drift"), Wave("Wave"), Glitch("Glitch");
+
+    /** Kyra's alignment, portrait, landscape and Poster alike: Classic and Night Glass
+     *  read from the left; every other style centres its words and translation. */
+    val centered: Boolean get() = this != Classic && this != NightGlass
 }
 
 const val FIRST_LAUNCH_SEEN = "first_launch_seen"

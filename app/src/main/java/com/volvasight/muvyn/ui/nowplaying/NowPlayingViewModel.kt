@@ -21,7 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
 import com.volvasight.muvyn.data.ChordSheet
 import com.volvasight.muvyn.data.Lyrics
 import com.volvasight.muvyn.data.source.Song
@@ -133,7 +133,7 @@ class NowPlayingViewModel(
         lyricsRetry, pickNow, lyricsOpened, lyricsPanel,
     ) { (song, onAir), _, pick, opened, panel -> LyricsAsk(song, onAir, pick, opened, panel) }
         .flatMapLatest { (song, onAir, pick, opened, panel) ->
-            flow {
+            channelFlow {
                 val src = lyricsSource
                 val radio = song?.takeIf { it.isRadio }?.let { com.volvasight.muvyn.data.radioSong(onAir) }
                 val look = when {
@@ -142,15 +142,25 @@ class NowPlayingViewModel(
                     song.isRadio -> null // the station names no song: nothing honest to look up
                     else -> song
                 }
-                if (src == null || look == null) { lyricsFor = null; emit(LyricsUi.None); return@flow }
+                if (src == null || look == null) { lyricsFor = null; send(LyricsUi.None); return@channelFlow }
                 // switching source on the same song keeps the old lyrics up until the new ones are there
-                if (look.id != lyricsFor) emit(LyricsUi.Loading)
+                if (look.id != lyricsFor) send(LyricsUi.Loading)
                 lyricsFor = look.id
-                emit(try {
-                    src.get(look, if (radio != null) null else pick)
-                        ?.let { if (radio != null && it is Lyrics.Timed) Lyrics.Plain(it.lines.map { l -> l.text }, it.from) else it }
-                        ?.let { LyricsUi.Ready(it) } ?: LyricsUi.None
-                } catch (e: CancellationException) { throw e } catch (e: Exception) { android.util.Log.w("Lyrics", "couldn't load lyrics", e); LyricsUi.Failed })
+                fun ready(found: Lyrics): LyricsUi =
+                    LyricsUi.Ready(if (radio != null && found is Lyrics.Timed) Lyrics.Plain(found.lines.map { l -> l.text }, found.from) else found)
+                // the first lyrics found show at once; word-sync priority keeps asking in the
+                // background and a better answer replaces them when it lands — no more song
+                // playing under "looking for lyrics…" (Kyra, 2026-12-21)
+                var shownEarly = false
+                send(try {
+                    src.get(look, if (radio != null) null else pick) { found ->
+                        shownEarly = true
+                        trySend(ready(found))
+                    }?.let(::ready) ?: if (shownEarly) return@channelFlow else LyricsUi.None
+                } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                    android.util.Log.w("Lyrics", "couldn't load lyrics", e)
+                    if (shownEarly) return@channelFlow else LyricsUi.Failed
+                })
             }
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, LyricsUi.None)

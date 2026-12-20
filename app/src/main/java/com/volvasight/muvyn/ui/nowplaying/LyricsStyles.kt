@@ -159,13 +159,15 @@ private data class StyledNow(
 internal fun StyledLyrics(
     style: LyricsStyle, lyrics: Lyrics, sung: () -> Long, playing: Boolean, speed: Float,
     translate: Boolean, compact: Boolean, modifier: Modifier = Modifier,
-    centered: Boolean = false,
+    /** Landscape with every button hidden: the words drop to the middle of their room,
+     *  above the seekbar, instead of hugging the title (Kyra's red box). */
+    cleanCenter: Boolean = false,
     onTapLine: ((LyricLine) -> Unit)? = null,
 ) {
     // a short room (the phone turned sideways) shows fewer, smaller lines around the sung
     // one, centred, instead of the portrait stack running off the top and bottom
     BoxWithConstraints(modifier) {
-        StyledBody(style, lyrics, sung, playing, speed, translate, compact, centered, short = maxWidth > maxHeight || (!compact && maxHeight < 520.dp),
+        StyledBody(style, lyrics, sung, playing, speed, translate, compact, style.centered, cleanCenter, short = maxWidth > maxHeight || (!compact && maxHeight < 520.dp),
             modifier = Modifier.fillMaxSize(), onTapLine = onTapLine)
     }
 }
@@ -174,7 +176,7 @@ internal fun StyledLyrics(
 @Composable
 private fun StyledBody(
     style: LyricsStyle, lyrics: Lyrics, sung: () -> Long, playing: Boolean, speed: Float,
-    translate: Boolean, compact: Boolean, centered: Boolean, short: Boolean, modifier: Modifier = Modifier,
+    translate: Boolean, compact: Boolean, centered: Boolean, cleanCenter: Boolean, short: Boolean, modifier: Modifier = Modifier,
     onTapLine: ((LyricLine) -> Unit)? = null,
 ) {
     val timed = (lyrics as? Lyrics.Timed)?.lines
@@ -216,7 +218,7 @@ private fun StyledBody(
     if (timed == null || now == null) {
         // plain lyrics have no sung line to style; they read as themselves, dimming down the page
         val plain = (lyrics as? Lyrics.Plain)?.lines?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-        Column(modifier.fillMaxSize(), horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
+        Column(modifier.fillMaxSize(), verticalArrangement = if (cleanCenter) Arrangement.Center else Arrangement.Top, horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
             plain.take(6).forEachIndexed { n, text ->
                 Text(text, Modifier.padding(top = if (n == 0) 0.dp else 10.dp), style = big, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null,
                     color = ink.copy(alpha = if (n == 0) 1f else listOf(.5f, .38f, .27f, .18f, .12f)[n - 1]),
@@ -231,7 +233,7 @@ private fun StyledBody(
             modifier.fillMaxSize(),
             horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
             // Poster keeps its top-anchored block; the full lyrics page centres Impact vertically
-            verticalArrangement = if (compact) Arrangement.Top else Arrangement.Center,
+            verticalArrangement = if (compact && !cleanCenter) Arrangement.Top else Arrangement.Center,
         ) {
             // condensed, slanted, mixed sizes; the word being sung boxed in the accent.
             // Line-timed lines walk the box by line progress like the other styles, so it
@@ -272,7 +274,7 @@ private fun StyledBody(
             }
         }
         LyricsStyle.Pop, LyricsStyle.Kinetic, LyricsStyle.Wave, LyricsStyle.Glitch ->
-            WordStyle(style, current, translation, ink, accent, compact, short, centered, modifier.fillMaxSize(), ::tap)
+            WordStyle(style, current, translation, ink, accent, compact, short, centered, cleanCenter, modifier.fillMaxSize(), ::tap)
         LyricsStyle.Drift -> DriftStyle(current, translation, ink, accent, compact, short, centered, modifier.fillMaxSize(), ::tap)
         else -> Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
             // Night Glass, to Kyra's sketch: the glass panel sits in the middle of the page
@@ -343,7 +345,7 @@ private fun StyledBody(
 @Composable
 private fun WordStyle(
     style: LyricsStyle, current: StyledNow, translation: String?, ink: Color, accent: Color,
-    compact: Boolean, short: Boolean, centered: Boolean, modifier: Modifier, tap: (Int) -> Modifier,
+    compact: Boolean, short: Boolean, centered: Boolean, cleanCenter: Boolean, modifier: Modifier, tap: (Int) -> Modifier,
 ) {
     // word times only: on a line-timed line every fraction is one shared light, which
     // activeWordIndex would read as the first word part-lit at the line's start
@@ -363,7 +365,7 @@ private fun WordStyle(
     val local = if (active >= 0) (progress - active).coerceIn(0f, 1f) else 0f
     val base = if (short) 30.sp else if (compact) 34.sp else 38.sp
     Column(
-        modifier, verticalArrangement = if (compact) Arrangement.Top else Arrangement.Center,
+        modifier, verticalArrangement = if (compact && !cleanCenter) Arrangement.Top else Arrangement.Center,
         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
     ) {
         current.before.lastOrNull()?.let {

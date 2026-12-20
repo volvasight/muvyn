@@ -1286,7 +1286,7 @@ internal fun coverGradientColors(cover: android.graphics.Bitmap?): CoverGradient
  * The sideways right pane, one shape for Cover, Vinyl and Poster to Kyra's preview v4:
  * it starts at 54% of the width in every layout (Cover and Vinyl sat too far left), title
  * with the plain quality badge at its right and artist at the top, a wide gap, then the
- * sung words centre-aligned, the seekbar under the words (the poster rides its curved
+ * sung words aligned per style (Classic/Night Glass left, the rest centred), the seekbar under the words (the poster rides its curved
  * edge instead, so no second bar there), and every button in two rows at the bottom —
  * transport, then lyrics, queue, translate, style, download, ⋯ and the output, the last
  * four plain with no background behind them — a step smaller than upright. Nothing sits
@@ -1358,11 +1358,14 @@ private fun LandscapePane(
                     Modifier.fillMaxSize()
                         .clickable(role = Role.Button, onClickLabel = if (clean) "Show buttons" else "Hide buttons") { onToggleClean() }
                         .semantics { contentDescription = if (clean) "Show buttons" else "Hide buttons" },
-                    centered = true,
+                    cleanCenter = clean,
                 )
                 else -> PosterWords(
                     lyrics, sung, state.isPlaying, speed, translate, onRetryLyrics,
-                    Modifier.fillMaxSize(), fontSize = if (clean) 32f else 27f, centered = true,
+                    // Classic reads from the left, sideways too; clean (buttons hidden) the
+                    // words drop to the middle of the pane, above the seekbar — Kyra's red box.
+                    // With buttons showing the pane is exactly as approved, untouched.
+                    Modifier.fillMaxSize(), fontSize = if (clean) 32f else 27f, cleanCenter = clean,
                     tapLabel = if (clean) "Show buttons" else "Hide buttons",
                 ) { onToggleClean() }
             }
@@ -1804,7 +1807,7 @@ private fun PosterWords(
     lyrics: LyricsUi, sung: () -> Long, playing: Boolean, speed: Float, translate: Boolean,
     onRetry: () -> Unit, modifier: Modifier,
     /** The sung words' size: the poster's 38 upright, smaller in the sideways pane. */
-    fontSize: Float = 38f, centered: Boolean = false, tapLabel: String = "Show all lyrics", onShowAll: () -> Unit,
+    fontSize: Float = 38f, centered: Boolean = false, cleanCenter: Boolean = false, tapLabel: String = "Show all lyrics", onShowAll: () -> Unit,
 ) {
     val ready = (lyrics as? LyricsUi.Ready)?.lyrics
     val timed = (ready as? com.volvasight.muvyn.data.Lyrics.Timed)?.lines
@@ -1841,7 +1844,7 @@ private fun PosterWords(
             .clickable(role = Role.Button, onClickLabel = tapLabel, onClick = onShowAll)
             .semantics { contentDescription = tapLabel },
     ) {
-        Column(Modifier.fillMaxSize(), horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = if (cleanCenter) Arrangement.Center else Arrangement.Top, horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
             when {
                 now != null -> {
                     val (_, words, upcoming) = now!!

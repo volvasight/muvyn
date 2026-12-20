@@ -66,6 +66,8 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, o
     ).joinToString(", ").ifEmpty { if (hifi || monochrome || addOns.any { it.on }) "Lossless on" else "Default" }
     val sources = com.volvasight.muvyn.data.Lyrics.SOURCES
     val checked = updates?.lastChecked?.collectAsStateWithLifecycle()?.value ?: 0L
+    val checking = updates?.checking?.collectAsStateWithLifecycle()?.value ?: false
+    val updateState = updates?.state?.collectAsStateWithLifecycle()?.value
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomInset + 24.dp)) {
         item { ScreenHeader("Settings", onBack = onBack) }
@@ -82,7 +84,19 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, o
                 NavRow(com.volvasight.muvyn.ui.Icons.History, "History", "Searches and listening history") { onOpen(Routes.SETTINGS_HISTORY) }
             }
             Group("") {
-                NavRow(com.volvasight.muvyn.ui.Icons.Info, "About", "Version ${BuildConfig.VERSION_NAME}" + if (checked > 0) " · checked ${checkedText(checked)}" else "") { onOpen(Routes.SETTINGS_ABOUT) }
+                NavRow(com.volvasight.muvyn.ui.Icons.Info, "About", "Version ${BuildConfig.VERSION_NAME}") { onOpen(Routes.SETTINGS_ABOUT) }
+                // check for updates sits under About, above the change log, at Kyra's word —
+                // it used to hide inside the About page
+                if (updates != null) NavRow(
+                    com.volvasight.muvyn.ui.Icons.Download, "Check for updates",
+                    when {
+                        checking -> "Checking…"
+                        checked == 0L -> "Not checked yet"
+                        updateState == UpdateState.None -> "You have the newest version · checked ${checkedText(checked)}"
+                        else -> "Last checked ${checkedText(checked)}"
+                    },
+                    chevron = false,
+                ) { updates.check() }
                 NavRow(com.volvasight.muvyn.ui.Icons.Note, "Change log", "What's new in each version") { onOpen(Routes.SETTINGS_CHANGELOG) }
             }
         }
@@ -113,7 +127,7 @@ private fun UpdateBanner(updates: com.volvasight.muvyn.data.Updates) {
 
 /** A category: icon, title, a line on what is set now, and a chevron. */
 @Composable
-internal fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, summary: String, onClick: () -> Unit) {
+internal fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, summary: String, chevron: Boolean = true, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(scheme.surfaceContainerHigh), Alignment.Center) {
@@ -123,7 +137,7 @@ internal fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title
             Text(title, style = MaterialTheme.typography.bodyLarge, color = scheme.onSurface, maxLines = 1)
             Text(summary, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
-        androidx.compose.material3.Icon(com.volvasight.muvyn.ui.Icons.Chevron, null, tint = scheme.onSurfaceVariant)
+        if (chevron) androidx.compose.material3.Icon(com.volvasight.muvyn.ui.Icons.Chevron, null, tint = scheme.onSurfaceVariant)
     }
     HorizontalDivider(color = scheme.outlineVariant)
 }
