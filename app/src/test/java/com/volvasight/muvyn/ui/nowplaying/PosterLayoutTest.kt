@@ -139,6 +139,12 @@ class PosterLayoutTest {
         assertEquals(-1, activeWordIndex(sungWords(lines, 500)!!.words.map { it.second }))
         // a line without word times invents no active word in either style
         assertEquals(-1, activeWordIndex(sungWords(lines, 3_300)!!.words.map { it.second }))
+        // Kyra's screenshot: every word white, no active pill. In the gap after a word-timed
+        // line's last word every fraction is 1, exactly like a line-timed line lit as a
+        // whole; only the data tells them apart, and the last sung word stays active.
+        assertEquals(3, activeWordIndex(listOf(1f, 1f, 1f, 1f), wordTimed = true))
+        assertEquals(-1, activeWordIndex(listOf(1f, 1f, 1f, 1f), wordTimed = false))
+        assertEquals(-1, activeWordIndex(listOf(0f, 0f, 0f), wordTimed = true))
         // syllable spans (Apple/KuGou: "si" + "lence?" with no space between) join back into
         // the whole word before lighting, so Railway boxes "silence?", never "si lence?"
         val syllables = listOf(

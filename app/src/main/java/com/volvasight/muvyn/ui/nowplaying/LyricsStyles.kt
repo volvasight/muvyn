@@ -1,5 +1,9 @@
 package com.volvasight.muvyn.ui.nowplaying
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,6 +69,7 @@ import com.volvasight.muvyn.data.LyricLine
 import com.volvasight.muvyn.data.Lyrics
 import com.volvasight.muvyn.data.LyricsStyle
 import com.volvasight.muvyn.ui.Icons
+import kotlin.math.abs
 
 /**
  * The one lyrics-style button, the same in the Poster and on the full lyrics page: it names the
@@ -103,9 +108,12 @@ internal fun LyricsStyleButton(style: LyricsStyle, onStyle: (LyricsStyle) -> Uni
  * last fully lit. -1 when the line has no word times (every word shares the whole-line light),
  * so no style invents an active word. Railway and Impact share this, so both light per word.
  */
-internal fun activeWordIndex(fractions: List<Float>): Int {
-    val wordTimed = fractions.any { it in 0.01f..0.99f } || fractions.toSet().size > 1
-    if (!wordTimed) return -1
+internal fun activeWordIndex(fractions: List<Float>, wordTimed: Boolean = false): Int {
+    // Fractions alone cannot tell a word-timed line in the gap after its last word (every
+    // fraction 1) from a line-timed line lit as a whole (also every fraction 1) — Kyra's
+    // screenshot had every word white and no active pill. The caller knows from the data.
+    val timed = wordTimed || fractions.any { it in 0.01f..0.99f } || fractions.toSet().size > 1
+    if (!timed) return -1
     return fractions.indexOfFirst { it in 0.01f..0.99f }.takeIf { it >= 0 }
         ?: fractions.indexOfLast { it >= 1f }
 }
@@ -120,6 +128,8 @@ private data class StyledNow(
     val afterWords: List<String> = emptyList(),
     /** Stations before this line in the whole song, so Railway's track never jumps back. */
     val wordOffset: Int = 0,
+    /** The line carries real word times, so a sung word may be singled out; never invented. */
+    val wordTimed: Boolean = false,
 )
 
 /**
@@ -167,6 +177,7 @@ private fun StyledBody(
                 lines.getOrNull(sungNow.index - 1)?.let { joinedWords(it) }.orEmpty(),
                 lines.getOrNull(sungNow.index + 1)?.let { joinedWords(it) }.orEmpty(),
                 wordOffsets.getOrElse(sungNow.index) { 0 },
+                lines[sungNow.index].words.isNotEmpty(),
             )
         }
     }
@@ -211,7 +222,7 @@ private fun StyledBody(
         ) {
             // condensed, slanted, mixed sizes; the word being sung boxed in the accent.
             // No word times, no box: the whole line lights together, honestly.
-            val active = activeWordIndex(current.words.map { it.second })
+            val active = activeWordIndex(current.words.map { it.second }, current.wordTimed)
             current.before.lastOrNull()?.let {
                 Text(it.uppercase(), tap(current.index - 1).let { if (centered) it.fillMaxWidth() else it }, style = impactStyle(20.sp), color = ink.copy(alpha = .35f),
                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
@@ -340,11 +351,22 @@ private fun RailwayMetro(
     current: StyledNow, translation: String?, ink: Color, accent: Color,
     compact: Boolean, short: Boolean, modifier: Modifier = Modifier, tap: Modifier = Modifier,
 ) {
-    val active = activeWordIndex(current.words.map { it.second })
-    // one global station count for the whole song: the camera position is continuous across
-    // line changes (last word of a line + its light flows into the next line's first word)
-    val rest = current.wordOffset + if (active >= 0) active + current.words[active].second
+    val active = activeWordIndex(current.words.map { it.second }, current.wordTimed)
+    // One global station count for the whole song: the camera target follows the fraction
+    // of time inside the sung word, eased so it glides station to station instead of
+    // stepping, and stays continuous across line changes. The animated value low-passes
+    // the target, so even words whose source gives no end time (light switching 0 to 1)
+    // flow instead of jumping; a seek far away snaps rather than travelling the song.
+    val target = current.wordOffset + if (active >= 0) active + smooth01(current.words[active].second)
         else (current.words.size - 1).coerceAtLeast(0) / 2f
+    val lastTarget = remember { mutableStateOf(target) }
+    val camera by animateFloatAsState(
+        target,
+        if (abs(target - lastTarget.value) > 8f) snap() else tween(if (active >= 0) 240 else 650, easing = FastOutSlowInEasing),
+        label = "railway camera",
+    )
+    androidx.compose.runtime.SideEffect { lastTarget.value = target }
+    val rest = camera
     BoxWithConstraints(modifier.then(tap).clipToBounds()) {
         val w = maxWidth; val h = maxHeight
         // fixed spacing, never a function of this line's word count — that reset the track
@@ -378,8 +400,15 @@ private fun RailwayMetro(
             for (i in 0 until stations.size - 1) {
                 val a = stations[i]; val b = stations[i + 1]
                 if (b.x < offscreen || a.x > w + spacing) continue
-                val lit = if (b.line < current.index) 1f else if (b.line > current.index) 0f else b.light
-                val colour = accent.copy(alpha = .22f + .78f * lit)
+                // past rail rests half-lit, the rail ahead stays faint, and the segment
+                // out of the sung word fills as that word is sung, so the flow is visible
+                val lit = if (b.line == current.index) maxOf(b.light, if (a.sung) a.light else 0f) else 0f
+                val colour = accent.copy(alpha = when {
+                    b.line < current.index -> .45f
+                    b.line > current.index -> .16f
+                    current.wordTimed -> .16f + .84f * lit
+                    else -> .40f
+                })
                 // the double rail
                 drawPath(segment(a, b, -4.dp.toPx()), colour, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round))
                 drawPath(segment(a, b, 4.dp.toPx()), colour, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round))
@@ -393,11 +422,13 @@ private fun RailwayMetro(
                     moveTo(c.x, c.y - r); lineTo(c.x + r, c.y); lineTo(c.x, c.y + r); lineTo(c.x - r, c.y); close()
                 }
                 if (st.sung) {
-                    drawCircle(accent.copy(alpha = .28f), 21.dp.toPx(), c)
-                    drawPath(diamond(11.dp.toPx()), accent)
+                    // the glow swells as the word is sung, so the active station breathes
+                    drawCircle(accent.copy(alpha = .18f + .22f * st.light), (20f + 10f * smooth01(st.light)).dp.toPx(), c)
+                    drawCircle(accent.copy(alpha = .35f), 15.dp.toPx(), c)
+                    drawPath(diamond(12.dp.toPx()), accent)
                     drawCircle(Color(0xFF101014), 3.5.dp.toPx(), c)
                 } else {
-                    val alpha = if (st.line == current.index) .35f + .65f * st.light else .45f
+                    val alpha = if (st.line == current.index) .30f + .70f * st.light else .38f
                     drawPath(diamond(7.dp.toPx()), Color.Black.copy(alpha = .55f))
                     drawPath(diamond(7.dp.toPx()), accent.copy(alpha = alpha), style = Stroke(2.4.dp.toPx()))
                     if (st.light >= 1f && st.line == current.index) drawCircle(accent, 2.2.dp.toPx(), c)
@@ -413,8 +444,9 @@ private fun RailwayMetro(
                 ) {
                     Text(
                         st.word,
-                        Modifier.clip(RoundedCornerShape(50)).background(accent).padding(horizontal = 12.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, fontWeight = FontWeight.ExtraBold),
+                        Modifier.graphicsLayer { val k = 1f + .10f * smooth01(st.light); scaleX = k; scaleY = k }
+                            .clip(RoundedCornerShape(50)).background(accent).padding(horizontal = 14.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.ExtraBold),
                         color = MaterialTheme.colorScheme.onPrimary,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -424,8 +456,10 @@ private fun RailwayMetro(
                 Modifier.offset(x = st.x - 60.dp, y = st.y + 16.dp).width(120.dp),
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
                 color = when {
-                    st.line == current.index -> lerp(ink.copy(alpha = .30f), ink, st.light)
-                    else -> ink.copy(alpha = .38f)
+                    // not yet sung stays clearly dim; sung words come up to full ink
+                    st.line == current.index && current.wordTimed -> lerp(ink.copy(alpha = .22f), ink, st.light)
+                    st.line == current.index -> ink.copy(alpha = .92f)
+                    else -> ink.copy(alpha = .32f)
                 },
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,

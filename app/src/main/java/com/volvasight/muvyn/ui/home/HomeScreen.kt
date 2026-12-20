@@ -398,7 +398,7 @@ private fun SongHero(s: Song, status: HeroStatus, onOpen: () -> Unit, onControl:
         if (active) Icons.Pause else Icons.Play,
         when (status) { HeroStatus.LAST_PLAYED -> "Play again"; HeroStatus.FAILED -> "Try again"; HeroStatus.PAUSED -> "Play"; else -> "Pause" },
         if (status == HeroStatus.LAST_PLAYED) "Play again" else "Open Now playing",
-        onOpen, onControl, accent = active,
+        onOpen, onControl, accent = active, subtitleAbove = true,
     )
 }
 
@@ -410,13 +410,13 @@ private fun Modifier.greyed() = drawWithCache {
 
 /**
  * Home B, Kyra's pick: the hero cover full-width with the Poster curve sweeping its lower
- * edge and the lime curve line riding that edge, title and artist below the curve, and the
+ * edge and the lime curve line riding that edge, artist above the title below the curve, and the
  * round play button overlapping the curve's end. Grows with very large text.
  */
 @Composable
 private fun Hero(
     title: String, subtitle: String, art: @Composable () -> Unit, tag: String,
-    controlIcon: ImageVector, controlLabel: String, openLabel: String, onOpen: () -> Unit, onControl: () -> Unit, accent: Boolean = false,
+    controlIcon: ImageVector, controlLabel: String, openLabel: String, onOpen: () -> Unit, onControl: () -> Unit, accent: Boolean = false, subtitleAbove: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp).fillMaxWidth().splashTarget("hero")) {
@@ -449,8 +449,10 @@ private fun Hero(
         }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable(onClickLabel = openLabel, onClick = onOpen)) {
+                // Kyra: on the song hero the artist sits above the title, same size and colour
+                if (subtitleAbove && subtitle.isNotBlank()) Text(subtitle, Modifier.padding(bottom = 2.dp), style = MaterialTheme.typography.titleMedium, color = scheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(title, style = MaterialTheme.typography.headlineMedium.copy(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (subtitle.isNotBlank()) Text(subtitle, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleMedium, color = scheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!subtitleAbove && subtitle.isNotBlank()) Text(subtitle, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleMedium, color = scheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box(
                 Modifier.size(62.dp).clip(CircleShape).background(scheme.primary)
