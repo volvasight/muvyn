@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
@@ -117,6 +118,8 @@ private data class StyledNow(
     val after: List<String>,
     val beforeWords: List<String> = emptyList(),
     val afterWords: List<String> = emptyList(),
+    /** Stations before this line in the whole song, so Railway's track never jumps back. */
+    val wordOffset: Int = 0,
 )
 
 /**
@@ -150,6 +153,8 @@ private fun StyledBody(
     val timed = (lyrics as? Lyrics.Timed)?.lines
     val smooth = smoothPosition(sung, playing && timed != null, speed)
     val around = if (compact || short) 1 else 2
+    // cumulative station counts, once per song: Railway's camera reads these every frame
+    val wordOffsets = remember(timed) { var n = 0; timed?.map { val at = n; n += joinedWords(it).size; at }.orEmpty() }
     val now by remember(timed, smooth, around) {
         derivedStateOf {
             val lines = timed ?: return@derivedStateOf null
@@ -159,8 +164,9 @@ private fun StyledBody(
                 sungNow.index, sungNow.words,
                 lines.subList(maxOf(0, sungNow.index - around), sungNow.index).map { it.text.trim() }.filter { it.isNotEmpty() },
                 lines.drop(sungNow.index + 1).map { it.text.trim() }.filter { it.isNotEmpty() }.take(if (short) 2 else if (compact) 3 else 4),
-                lines.getOrNull(sungNow.index - 1)?.text?.trim()?.split(Regex("\\s+"))?.filter { it.isNotEmpty() }.orEmpty(),
-                lines.getOrNull(sungNow.index + 1)?.text?.trim()?.split(Regex("\\s+"))?.filter { it.isNotEmpty() }.orEmpty(),
+                lines.getOrNull(sungNow.index - 1)?.let { joinedWords(it) }.orEmpty(),
+                lines.getOrNull(sungNow.index + 1)?.let { joinedWords(it) }.orEmpty(),
+                wordOffsets.getOrElse(sungNow.index) { 0 },
             )
         }
     }
@@ -309,92 +315,115 @@ private fun Modifier.nightBlur(steps: Int): Modifier = graphicsLayer {
     renderEffect = BlurEffect(px, px, TileMode.Decal)
 }
 
+
+/** A line's whole words, syllables joined back as [sungWords] joins them; plain split without word times. */
+internal fun joinedWords(line: com.volvasight.muvyn.data.LyricLine): List<String> {
+    if (line.text.isBlank()) return listOf("♪")
+    if (line.words.isEmpty()) return line.text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val out = ArrayList<String>(); val text = StringBuilder()
+    fun flush() { val t = text.toString().trim(); if (t.isNotEmpty()) out += t; text.clear() }
+    for (w in line.words) { text.append(w.text); if (w.text.endsWith(' ') || w.text.endsWith('\n')) flush() }
+    flush()
+    return out.ifEmpty { line.text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() } }
+}
+
 /**
- * Railway as a metro line, to Kyra's inspiration: the track flows horizontally through the
- * middle, rising to the line before and falling to the line after, a station for every word
- * with the word under its station. The sung station glows at the centre and the track scrolls
- * under it word by word; the line's colour changes with every lyric line. No word times, no
- * glowing station: the whole line rests centred on the track, honestly.
+ * Railway, MUVYN's own: a double rail with sleepers flowing through the whole song on one
+ * continuous track — stations are diamonds, the sung word rides in a lime pill, and the line
+ * snakes between two levels instead of resetting at every lyric line, so it stays and flows
+ * on at a line's end rather than jumping back to its start. Neon-lime throughout; no rainbow
+ * line colours. Clipped to its own pane, so in landscape it never spills over the artwork.
+ * No word times, no lit station: the whole line rests centred, honestly.
  */
 @Composable
 private fun RailwayMetro(
     current: StyledNow, translation: String?, ink: Color, accent: Color,
     compact: Boolean, short: Boolean, modifier: Modifier = Modifier, tap: Modifier = Modifier,
 ) {
-    val palette = listOf(accent, Color(0xFFFF7BAC), Color(0xFFFFB35C), Color(0xFF9B8CFF), Color(0xFF4FD8C4))
-    fun lineColor(lineIndex: Int) = palette[((lineIndex % palette.size) + palette.size) % palette.size]
     val active = activeWordIndex(current.words.map { it.second })
-    // where the track rests: the sung word (plus its light) at the centre, or the whole
-    // line centred when it has no word times
-    val rest = if (active >= 0) active + current.words[active].second
+    // one global station count for the whole song: the camera position is continuous across
+    // line changes (last word of a line + its light flows into the next line's first word)
+    val rest = current.wordOffset + if (active >= 0) active + current.words[active].second
         else (current.words.size - 1).coerceAtLeast(0) / 2f
-    BoxWithConstraints(modifier.then(tap)) {
+    BoxWithConstraints(modifier.then(tap).clipToBounds()) {
         val w = maxWidth; val h = maxHeight
-        val spacing = (w / maxOf(4, current.words.size)).coerceIn(64.dp, if (compact) 92.dp else 108.dp)
-        // a station this far past either edge is off show; named so the comparisons below
-        // read as comparisons, not as type arguments on the station's x
+        // fixed spacing, never a function of this line's word count — that reset the track
+        val spacing = if (short) 78.dp else if (compact) 84.dp else 96.dp
         val offscreen = -spacing
-        val midY = h * if (short) .42f else .46f
-        val rise = if (short) 52.dp else 68.dp
-        // every station on show: the line before above-left, this line through the middle,
-        // the line after below-right, one flowing track
+        val midY = h * if (short) .44f else .46f
+        val rise = if (short) 54.dp else 70.dp
+        // each line keeps its own level for the whole song, alternating, so nothing jumps
+        fun levelY(line: Int) = if (((line % 2) + 2) % 2 == 0) midY - rise / 2 else midY + rise / 2
         data class Station(val x: androidx.compose.ui.unit.Dp, val y: androidx.compose.ui.unit.Dp, val word: String, val line: Int, val light: Float, val sung: Boolean)
+        fun station(global: Int, word: String, line: Int, light: Float, sung: Boolean) =
+            Station(w / 2 + spacing * (global - rest), levelY(line), word, line, light, sung)
         val stations = buildList {
             current.beforeWords.forEachIndexed { i, word ->
-                val k = i - current.beforeWords.size // -n..-1, ending where this line begins
-                add(Station(w / 2 + spacing * (k - rest), midY - rise, word, current.index - 1, 1f, false))
+                add(station(current.wordOffset - current.beforeWords.size + i, word, current.index - 1, 1f, false))
             }
             current.words.forEachIndexed { i, (word, light) ->
-                add(Station(w / 2 + spacing * (i - rest), midY, word, current.index, light, i == active))
+                add(station(current.wordOffset + i, word, current.index, light, i == active))
             }
             current.afterWords.forEachIndexed { i, word ->
-                val k = current.words.size + i
-                add(Station(w / 2 + spacing * (k - rest), midY + rise, word, current.index + 1, 0f, false))
+                add(station(current.wordOffset + current.words.size + i, word, current.index + 1, 0f, false))
             }
         }
         Canvas(Modifier.fillMaxSize()) {
             val px = { d: androidx.compose.ui.unit.Dp -> d.toPx() }
-            // the track, one smooth segment per pair of stations, coloured by its line;
-            // sung track bright, track still to come dim
+            fun segment(a: Station, b: Station, dy: Float): Path = Path().apply {
+                moveTo(px(a.x), px(a.y) + dy)
+                val bend = px(spacing) * .55f
+                cubicTo(px(a.x) + bend, px(a.y) + dy, px(b.x) - bend, px(b.y) + dy, px(b.x), px(b.y) + dy)
+            }
             for (i in 0 until stations.size - 1) {
                 val a = stations[i]; val b = stations[i + 1]
                 if (b.x < offscreen || a.x > w + spacing) continue
-                val path = Path().apply {
-                    moveTo(px(a.x), px(a.y))
-                    val bend = px(spacing) * .55f
-                    cubicTo(px(a.x) + bend, px(a.y), px(b.x) - bend, px(b.y), px(b.x), px(b.y))
-                }
                 val lit = if (b.line < current.index) 1f else if (b.line > current.index) 0f else b.light
-                drawPath(path, lineColor(b.line).copy(alpha = .28f + .72f * lit), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
+                val colour = accent.copy(alpha = .22f + .78f * lit)
+                // the double rail
+                drawPath(segment(a, b, -4.dp.toPx()), colour, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(segment(a, b, 4.dp.toPx()), colour, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round))
             }
             stations.forEach { st ->
                 if (st.x < offscreen || st.x > w + spacing) return@forEach
                 val c = Offset(px(st.x), px(st.y))
-                val colour = lineColor(st.line)
+                // a sleeper under every station
+                drawLine(ink.copy(alpha = .30f), Offset(c.x, c.y - 9.dp.toPx()), Offset(c.x, c.y + 9.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
+                fun diamond(r: Float) = Path().apply {
+                    moveTo(c.x, c.y - r); lineTo(c.x + r, c.y); lineTo(c.x, c.y + r); lineTo(c.x - r, c.y); close()
+                }
                 if (st.sung) {
-                    drawCircle(colour.copy(alpha = .30f), 20.dp.toPx(), c)
-                    drawCircle(colour.copy(alpha = .55f), 12.dp.toPx(), c)
-                    drawCircle(Color.White, 7.dp.toPx(), c)
-                    drawCircle(colour, 7.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
+                    drawCircle(accent.copy(alpha = .28f), 21.dp.toPx(), c)
+                    drawPath(diamond(11.dp.toPx()), accent)
+                    drawCircle(Color(0xFF101014), 3.5.dp.toPx(), c)
                 } else {
                     val alpha = if (st.line == current.index) .35f + .65f * st.light else .45f
-                    drawCircle(Color.Black.copy(alpha = .55f), 6.dp.toPx(), c)
-                    drawCircle(colour.copy(alpha = alpha), 6.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
-                    if (st.light >= 1f && st.line == current.index) drawCircle(colour, 2.5.dp.toPx(), c)
+                    drawPath(diamond(7.dp.toPx()), Color.Black.copy(alpha = .55f))
+                    drawPath(diamond(7.dp.toPx()), accent.copy(alpha = alpha), style = Stroke(2.4.dp.toPx()))
+                    if (st.light >= 1f && st.line == current.index) drawCircle(accent, 2.2.dp.toPx(), c)
                 }
             }
         }
         stations.forEach { st ->
             if (st.x < offscreen || st.x > w + spacing) return@forEach
-            Text(
+            if (st.sung) {
+                Box(
+                    Modifier.offset(x = st.x - 60.dp, y = st.y + 16.dp).width(120.dp),
+                    Alignment.Center,
+                ) {
+                    Text(
+                        st.word,
+                        Modifier.clip(RoundedCornerShape(50)).background(accent).padding(horizontal = 12.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, fontWeight = FontWeight.ExtraBold),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else Text(
                 st.word,
-                Modifier.offset(x = st.x - 60.dp, y = st.y + 14.dp).width(120.dp),
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = if (st.sung) 21.sp else 16.sp,
-                    fontWeight = if (st.sung) FontWeight.ExtraBold else FontWeight.SemiBold,
-                ),
+                Modifier.offset(x = st.x - 60.dp, y = st.y + 16.dp).width(120.dp),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
                 color = when {
-                    st.sung -> ink
                     st.line == current.index -> lerp(ink.copy(alpha = .30f), ink, st.light)
                     else -> ink.copy(alpha = .38f)
                 },

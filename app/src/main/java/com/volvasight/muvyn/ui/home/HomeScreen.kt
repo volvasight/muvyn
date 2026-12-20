@@ -2,6 +2,16 @@ package com.volvasight.muvyn.ui.home
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -398,52 +408,88 @@ private fun Modifier.greyed() = drawWithCache {
     onDrawWithContent { drawIntoCanvas { it.saveLayer(size.toRect(), paint); drawContent(); it.restore() } }
 }
 
-/** One shape in every state: a picture, a tag at the top, the words and one round button at the bottom. Grows with very large text. */
+/**
+ * Home B, Kyra's pick: the hero cover full-width with the Poster curve sweeping its lower
+ * edge and the lime curve line riding that edge, title and artist below the curve, and the
+ * round play button overlapping the curve's end. Grows with very large text.
+ */
 @Composable
 private fun Hero(
     title: String, subtitle: String, art: @Composable () -> Unit, tag: String,
     controlIcon: ImageVector, controlLabel: String, openLabel: String, onOpen: () -> Unit, onControl: () -> Unit, accent: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(22.dp)
     val scheme = MaterialTheme.colorScheme
-    Box(
-        Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp).fillMaxWidth().splashTarget("hero").clip(shape)
-            .clickable(onClickLabel = openLabel, onClick = onOpen),
-    ) {
-        Box(Modifier.matchParentSize()) { art() }
-        // always dark, in both themes: the words sit on a picture
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.verticalGradient(0f to Color(0x6108090C), .34f to Color(0x1408090C), .64f to Color(0xB808090C), 1f to Color(0xEB08090C)),
-            ),
-        )
-        Column(Modifier.fillMaxWidth().heightIn(min = 212.dp).padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 16.dp), Arrangement.SpaceBetween) {
-            HeroTag(tag)
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp), Arrangement.spacedBy(14.dp), Alignment.Bottom) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp, lineHeight = 30.sp), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (subtitle.isNotBlank()) Text(subtitle, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyLarge, color = Color(0xFFD3D7DD), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp).fillMaxWidth().splashTarget("hero")) {
+        Box(Modifier.fillMaxWidth().height(248.dp).clip(PosterHeroShape).clickable(onClickLabel = openLabel, onClick = onOpen)) {
+            Box(Modifier.matchParentSize()) { art() }
+            // always dark at the top, in both themes: the tag sits on a picture
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.verticalGradient(0f to Color(0x6108090C), .34f to Color(0x1408090C), .72f to Color(0x5908090C), 1f to Color(0x8C08090C)),
+                ),
+            )
+            Text(
+                tag.uppercase(), Modifier.padding(start = 16.dp, top = 16.dp),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp),
+                color = Color.White,
+            )
+            // the lime line riding the Poster curve along the hero's lower edge
+            Canvas(Modifier.matchParentSize()) {
+                val path = Path().apply {
+                    moveTo(0f, posterCurveY(0f, size))
+                    for (step in 1..48) {
+                        val x = size.width * step / 48f
+                        lineTo(x, posterCurveY(x, size))
+                    }
                 }
-                Box(
-                    Modifier.size(56.dp).clip(CircleShape).background(if (accent) scheme.primary else Color.White)
-                        .clickable(onClickLabel = controlLabel, role = Role.Button, onClick = onControl),
-                    Alignment.Center,
-                ) { Icon(controlIcon, controlLabel, Modifier.size(28.dp), tint = if (accent) scheme.onPrimary else Color(0xFF0C0D10)) }
+                drawPath(path, scheme.primary, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                val dotX = size.width * .62f
+                drawCircle(scheme.primary, 5.dp.toPx(), Offset(dotX, posterCurveY(dotX, size)))
             }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).clickable(onClickLabel = openLabel, onClick = onOpen)) {
+                Text(title, style = MaterialTheme.typography.headlineMedium.copy(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotBlank()) Text(subtitle, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleMedium, color = scheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box(
+                Modifier.size(62.dp).clip(CircleShape).background(scheme.primary)
+                    .clickable(onClickLabel = controlLabel, role = Role.Button, onClick = onControl),
+                Alignment.Center,
+            ) { Icon(controlIcon, controlLabel, Modifier.size(30.dp), tint = scheme.onPrimary) }
         }
     }
 }
 
-@Composable
-private fun HeroTag(label: String) {
-    Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x9E08090C)).heightIn(min = 28.dp).padding(horizontal = 11.dp), Alignment.Center) {
-        Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = Color.White)
+/** The Poster curve across the hero: high at the left, sweeping down flat to the right. */
+private fun posterCurveY(x: Float, size: Size): Float {
+    val t = (x / size.width).coerceIn(0f, 1f)
+    return size.height * (.64f + .32f * t * t * (3f - 2f * t))
+}
+
+/** The hero cover clipped by the Poster curve at its lower edge, rounded at the top. */
+private val PosterHeroShape = object : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val r = with(density) { 22.dp.toPx() }
+        val path = Path().apply {
+            moveTo(0f, r)
+            quadraticBezierTo(0f, 0f, r, 0f)
+            lineTo(size.width - r, 0f)
+            quadraticBezierTo(size.width, 0f, size.width, r)
+            lineTo(size.width, posterCurveY(size.width, size))
+            for (step in 47 downTo 0) {
+                val x = size.width * step / 48f
+                lineTo(x, posterCurveY(x, size))
+            }
+            close()
+        }
+        return Outline.Generic(path)
     }
 }
 
 @Composable
 private fun HeroShape() {
-    LoadingShapes { LoadingBox(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp).fillMaxWidth().height(212.dp).splashTarget("hero"), RoundedCornerShape(22.dp)) }
+    LoadingShapes { LoadingBox(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp).fillMaxWidth().height(330.dp).splashTarget("hero"), RoundedCornerShape(22.dp)) }
 }
 
 /** Nothing played, no artists, no playlists: says so, and what to do. */

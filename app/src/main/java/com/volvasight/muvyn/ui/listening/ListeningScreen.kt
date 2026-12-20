@@ -429,12 +429,27 @@ private fun DaysGrid(stats: ListeningStats) {
 
 /** On Home: your sun, small, and how much you've heard this week. Not there until something has been heard. */
 @Composable
-fun ListeningRow(vm: ListeningRowViewModel, playing: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun ListeningRow(vm: ListeningRowViewModel, playing: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier, column: Boolean = false) {
     LifecycleResumeEffect(vm) { vm.refresh(); onPauseOrDispose {} }
     val any by vm.any.collectAsStateWithLifecycle()
     if (!any) return
     val week by vm.week.collectAsStateWithLifecycle()
     val minutes = week.minutes
+    if (column) {
+        // Home B: one of the two column cards under the hero
+        Column(
+            modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .clickable(onClickLabel = "Open Your rotation", onClick = onOpen)
+                .padding(16.dp),
+            Arrangement.spacedBy(8.dp),
+        ) {
+            Sun(week.hours, sunScale(minutes), playing, vm.motion, Modifier.size(40.dp), small = true)
+            Text("Your rotation", style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            if (minutes > 0) Text("${count(minutes)} min this week", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        return
+    }
     Row(
         modifier.clickable(onClickLabel = "Open Your rotation", onClick = onOpen).padding(start = 20.dp, end = 14.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,

@@ -503,15 +503,17 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                                 importVm.open()
                                 nav.navigate(Routes.PLAYLISTS) { popUpTo(Routes.LISTEN) { saveState = true }; launchSingleTop = true }
                             }, onMood = { nav.navigate(Routes.mood(it)) { launchSingleTop = true } }, artists = artistsHome, onOpenArtist = { nav.navigate(Routes.page(it.link)) }, onPickArtists = { pickArtists++ }, onOpenSettings = { nav.navigate(Routes.SETTINGS) }, onOpenPage = { nav.navigate(Routes.page(it)) }, listening = {
-                                // both entrances in one card split by a wave; with nothing heard yet Your rotation isn't there and Radio is alone
+                                // Home B: Your rotation and Radio as two column cards under the hero;
+                                // with nothing heard yet Your rotation isn't there and Radio is alone
                                 val heard by listeningRow.any.collectAsStateWithLifecycle()
                                 val stationOn = player.current?.takeIf { it.isRadio && player.isPlaying }?.title
-                                com.volvasight.muvyn.ui.components.WaveCard(
-                                    heard, stationOn != null,
-                                    { com.volvasight.muvyn.ui.listening.ListeningRow(listeningRow, player.isPlaying && !showPlayer, { nav.navigate(Routes.LISTENING) { launchSingleTop = true } }, Modifier.fillMaxSize()) },
-                                    { com.volvasight.muvyn.ui.radio.RadioRow({ nav.navigate(Routes.RADIO) { launchSingleTop = true } }, live = stationOn) },
-                                    Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp),
-                                )
+                                androidx.compose.foundation.layout.Row(
+                                    Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp).fillMaxWidth(),
+                                    androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                                ) {
+                                    if (heard) com.volvasight.muvyn.ui.listening.ListeningRow(listeningRow, player.isPlaying && !showPlayer, { nav.navigate(Routes.LISTENING) { launchSingleTop = true } }, Modifier.weight(1f), column = true)
+                                    com.volvasight.muvyn.ui.radio.RadioRow({ nav.navigate(Routes.RADIO) { launchSingleTop = true } }, Modifier.weight(1f), live = stationOn, column = true)
+                                }
                             }, top = {
                                 val update by c.updates.state.collectAsStateWithLifecycle()
                                 val later by c.updates.laterFor.collectAsStateWithLifecycle()

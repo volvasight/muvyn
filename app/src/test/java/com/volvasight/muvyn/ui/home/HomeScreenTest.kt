@@ -65,7 +65,7 @@ class HomeScreenTest {
         val recent = listOf(testSong.toEntity(), Song("def", "Second", "Other", 100, null).toEntity())
         var played: List<Song>? = null
         compose.setContent { MusicTheme { HomeContent(recent, emptySet(), { l, _, _ -> played = l }, {}) } }
-        compose.onNodeWithText("Last played").assertIsDisplayed()
+        compose.onNodeWithText("LAST PLAYED").assertIsDisplayed()
         val list = compose.onAllNodes(hasScrollToNodeAction()).onFirst()
         list.performScrollToNode(hasText("Second"))
         compose.onNodeWithText("Second").assertIsDisplayed()
@@ -84,7 +84,7 @@ class HomeScreenTest {
     @Test fun playingKeepsThePlainPillAndTheButtonPauses() {
         var stopped = 0; var opened = 0
         home(PlayerUiState(current = testSong, isPlaying = true, wantsPlay = true), opened = { opened++ }, paused = { stopped++ })
-        compose.onNodeWithText("Last played").assertIsDisplayed()
+        compose.onNodeWithText("LAST PLAYED").assertIsDisplayed()
         compose.onAllNodesWithText("Playing").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("Playing now").assertCountEquals(0)
         compose.onNodeWithContentDescription("Pause").performClick()
@@ -96,7 +96,7 @@ class HomeScreenTest {
     @Test fun pausedKeepsThePlainPillAndTheButtonPlays() {
         var toggled = 0
         home(PlayerUiState(current = testSong, isPlaying = false, wantsPlay = false), { toggled++ })
-        compose.onNodeWithText("Last played").assertIsDisplayed()
+        compose.onNodeWithText("LAST PLAYED").assertIsDisplayed()
         compose.onAllNodesWithText("Paused").assertCountEquals(0)
         compose.onNodeWithContentDescription("Play").performClick()
         assertEquals(1, toggled)
@@ -105,7 +105,7 @@ class HomeScreenTest {
     @Test fun bufferingKeepsThePlainPillAndTheButtonPauses() {
         var stopped = 0
         home(PlayerUiState(current = testSong, isPlaying = false, wantsPlay = true, buffering = true), paused = { stopped++ })
-        compose.onNodeWithText("Last played").assertIsDisplayed()
+        compose.onNodeWithText("LAST PLAYED").assertIsDisplayed()
         compose.onAllNodesWithText("Loading").assertCountEquals(0)
         compose.onNodeWithContentDescription("Pause").performClick() // must stop it even before sound starts
         assertEquals(1, stopped)
@@ -121,7 +121,7 @@ class HomeScreenTest {
         var toggled = 0
         home(PlayerUiState(current = testSong, failed = true), { toggled++ })
         compose.onNodeWithText("Couldn't play").assertIsDisplayed()
-        compose.onNodeWithText("Last played").assertIsDisplayed()
+        compose.onNodeWithText("LAST PLAYED").assertIsDisplayed()
         compose.onNodeWithContentDescription("Try again").performClick()
         assertEquals(1, toggled)
     }
@@ -129,7 +129,7 @@ class HomeScreenTest {
     @Test fun aFinishedSongIsLastPlayedAgainAndPlaysAgain() {
         var played: List<Song>? = null
         home(PlayerUiState(current = testSong, ended = true), played = { played = it })
-        compose.onNodeWithText("Last played").assertIsDisplayed()
+        compose.onNodeWithText("LAST PLAYED").assertIsDisplayed()
         compose.onNodeWithContentDescription("Play again").performClick()
         assertEquals(listOf("abc", "def"), played?.map { it.id })
     }
@@ -147,7 +147,7 @@ class HomeScreenTest {
         compose.setContent {
             MusicTheme { HomeContent(emptyList(), emptySet(), { _, _, _ -> }, {}, playlists = lists, onOpenPlaylist = { open = it }, onPlayPlaylist = { play = it }) }
         }
-        compose.onNodeWithText("Your playlist").assertIsDisplayed()
+        compose.onNodeWithText("YOUR PLAYLIST").assertIsDisplayed()
         compose.onNodeWithText("48 songs").assertIsDisplayed()
         compose.onNodeWithContentDescription("Play").performClick()
         assertEquals(2L, play?.id)

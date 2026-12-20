@@ -157,6 +157,29 @@ class PosterLayoutTest {
         assertEquals(2, activeWordIndex(joined.words.map { it.second }))
     }
 
+    @Test fun railwayStationsCountContinuouslyAcrossLines() {
+        // Kyra: at a line's end Railway jumped back to the line's start. Stations are counted
+        // across the whole song now, so the next line's first word follows the last word.
+        val lines = listOf(
+            com.volvasight.muvyn.data.LyricLine(1_000, "I'm jealous of the nights"),
+            com.volvasight.muvyn.data.LyricLine(
+                3_000, "that I can't sleep",
+                listOf(
+                    com.volvasight.muvyn.data.LyricWord(3_000, 3_300, "that "),
+                    com.volvasight.muvyn.data.LyricWord(3_300, 3_600, "I "),
+                    com.volvasight.muvyn.data.LyricWord(3_600, 3_900, "ca"),
+                    com.volvasight.muvyn.data.LyricWord(3_900, 4_200, "n't "),
+                    com.volvasight.muvyn.data.LyricWord(4_200, 4_800, "sleep"),
+                ),
+            ),
+            com.volvasight.muvyn.data.LyricLine(5_000, "you're happy without me"),
+        )
+        assertEquals(listOf("I'm", "jealous", "of", "the", "nights"), joinedWords(lines[0]))
+        assertEquals(listOf("that", "I", "can't", "sleep"), joinedWords(lines[1]))
+        var n = 0; val offsets = lines.map { val at = n; n += joinedWords(it).size; at }
+        assertEquals(listOf(0, 5, 9), offsets)
+    }
+
     @Test fun nightGlassPutsTheSungLineInTheMiddle() {
         // Kyra's sketch: the glass in the middle, lyrics above and below it blurred away
         val lines = (0..6).map { com.volvasight.muvyn.data.LyricLine(it * 1_000L, "line number $it") }
