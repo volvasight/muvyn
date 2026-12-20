@@ -119,6 +119,20 @@ internal fun activeWordIndex(fractions: List<Float>, wordTimed: Boolean = false)
         ?: fractions.indexOfLast { it >= 1f }
 }
 
+/**
+ * The word a style singles out, whichever timing the line carries: real word times name
+ * the sung word; a line-timed line walks one decoratively by [lineProgress], the same
+ * walking word Pop/Kinetic/Drift/Wave/Glitch already follow. Impact read [activeWordIndex]
+ * alone, so on a line-timed line every word shared one light fraction: part-lit together
+ * at the line's start it boxed the first word, then fully lit it boxed none — Kyra saw
+ * the accent box only ever on the first word. Decorative, never claimed as word sync.
+ */
+internal fun styledActiveIndex(fractions: List<Float>, wordTimed: Boolean, lineProgress: Float): Int {
+    if (fractions.isEmpty()) return -1
+    if (wordTimed) return activeWordIndex(fractions, wordTimed = true)
+    return walkingWords(lineProgress, fractions.size).toInt().coerceIn(0, fractions.lastIndex)
+}
+
 /** What a styled view shows around the sung line: its words and light, the lines before and after, its translation. */
 private data class StyledNow(
     val index: Int,
@@ -220,8 +234,9 @@ private fun StyledBody(
             verticalArrangement = if (compact) Arrangement.Top else Arrangement.Center,
         ) {
             // condensed, slanted, mixed sizes; the word being sung boxed in the accent.
-            // No word times, no box: the whole line lights together, honestly.
-            val active = activeWordIndex(current.words.map { it.second }, current.wordTimed)
+            // Line-timed lines walk the box by line progress like the other styles, so it
+            // visits every word instead of flashing on the first and vanishing.
+            val active = styledActiveIndex(current.words.map { it.second }, current.wordTimed, current.lineProgress)
             current.before.lastOrNull()?.let {
                 Text(it.uppercase(), tap(current.index - 1).let { if (centered) it.fillMaxWidth() else it }, style = impactStyle(20.sp), color = ink.copy(alpha = .35f),
                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
@@ -330,7 +345,9 @@ private fun WordStyle(
     style: LyricsStyle, current: StyledNow, translation: String?, ink: Color, accent: Color,
     compact: Boolean, short: Boolean, centered: Boolean, modifier: Modifier, tap: (Int) -> Modifier,
 ) {
-    val timedActive = activeWordIndex(current.words.map { it.second }, current.wordTimed)
+    // word times only: on a line-timed line every fraction is one shared light, which
+    // activeWordIndex would read as the first word part-lit at the line's start
+    val timedActive = if (current.wordTimed) activeWordIndex(current.words.map { it.second }, wordTimed = true) else -1
     // continuous position in words: real word times when they exist, else the line's
     // progress walked across its words, so every style keeps moving either way
     val progress = when {
@@ -405,7 +422,7 @@ private fun StyledWord(
     // the walking word swells through its slice of the line, then hands over
     val swell = if (active && !wordTimed) sin(local * 3.14159f) else 0f
     val colour = when {
-        active && style != LyricsStyle.Pop -> accent
+        active -> accent
         sung -> ink
         wordTimed -> lerp(ink.copy(alpha = .28f), ink, light)
         else -> ink.copy(alpha = .34f)
@@ -414,19 +431,17 @@ private fun StyledWord(
         fontSize = base, lineHeight = base * 1.18f, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp,
     )
     when (style) {
-        LyricsStyle.Pop -> Box(
-            Modifier.graphicsLayer {
-                val k = ((if (sung && !active) .92f else .82f) + .42f * pop + .18f * swell) * (.55f + .45f * enter)
+        // no pill behind the word, at Kyra's word: the active word stands out by accent
+        // colour and a bigger zoom instead
+        LyricsStyle.Pop -> Text(
+            word, style = textStyle, color = colour, maxLines = 1,
+            modifier = Modifier.graphicsLayer {
+                val k = ((if (sung && !active) .92f else .82f) + .58f * pop + .22f * swell) * (.55f + .45f * enter)
                 scaleX = k; scaleY = k
                 alpha = enterAlpha
                 translationY = (1f - enter) * 16f * density
-            }.clip(RoundedCornerShape(50))
-                .background(accent.copy(alpha = maxOf(pop, swell).coerceIn(0f, 1f) * enterAlpha))
-                .padding(horizontal = 12.dp, vertical = 3.dp),
-        ) {
-            Text(word, style = textStyle,
-                color = if (active) MaterialTheme.colorScheme.onPrimary else colour, maxLines = 1)
-        }
+            },
+        )
         LyricsStyle.Kinetic -> {
             // longer words carry more weight; each bounces in tilted, straightens as it is walked
             val emphasis = .82f + minOf(word.length, 10) * .045f
@@ -495,7 +510,9 @@ private fun DriftStyle(
 ) {
     val align = if (centered) Alignment.CenterHorizontally else Alignment.Start
     val textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null
-    val timedActive = activeWordIndex(current.words.map { it.second }, current.wordTimed)
+    // word times only: on a line-timed line every fraction is one shared light, which
+    // activeWordIndex would read as the first word part-lit at the line's start
+    val timedActive = if (current.wordTimed) activeWordIndex(current.words.map { it.second }, wordTimed = true) else -1
     val progress = when {
         timedActive >= 0 -> timedActive + smooth01(current.words[timedActive].second)
         current.wordTimed -> -1f

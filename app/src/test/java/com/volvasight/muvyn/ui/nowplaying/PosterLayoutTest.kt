@@ -163,6 +163,39 @@ class PosterLayoutTest {
         assertEquals(2, activeWordIndex(joined.words.map { it.second }))
     }
 
+    @Test fun impactBoxVisitsEveryWord() {
+        // Kyra's v0.1.50 phone test: Impact's accent box only ever sat on the first word.
+        // A line-timed line shares one light fraction across its words, so reading
+        // activeWordIndex alone boxed word 0 while the line lit, then nothing. The box
+        // now walks by line progress and visits every word in turn.
+        val lines = listOf(
+            com.volvasight.muvyn.data.LyricLine(1_000, "break the chain drag it"),
+            com.volvasight.muvyn.data.LyricLine(6_000, "next line here"),
+        )
+        val visited = (0..20).map { step ->
+            val pos = 1_000L + step * 250L
+            val sung = sungWords(lines, pos)!!
+            styledActiveIndex(sung.words.map { it.second }, wordTimed = false, lineProgress(lines, 0, pos))
+        }
+        assertEquals(listOf(0, 1, 2, 3, 4), visited.distinct())
+        // real word times still name the sung word, box following it word by word
+        val timed = listOf(
+            com.volvasight.muvyn.data.LyricLine(
+                1_000, "break the chain",
+                listOf(
+                    com.volvasight.muvyn.data.LyricWord(1_000, 1_400, "break "),
+                    com.volvasight.muvyn.data.LyricWord(1_400, 1_800, "the "),
+                    com.volvasight.muvyn.data.LyricWord(1_800, 2_400, "chain"),
+                ),
+            ),
+        )
+        assertEquals(0, styledActiveIndex(sungWords(timed, 1_200)!!.words.map { it.second }, true, 0f))
+        assertEquals(1, styledActiveIndex(sungWords(timed, 1_600)!!.words.map { it.second }, true, 0f))
+        assertEquals(2, styledActiveIndex(sungWords(timed, 2_100)!!.words.map { it.second }, true, 0f))
+        // before a word-timed line starts, no box is invented
+        assertEquals(-1, styledActiveIndex(sungWords(timed, 500)!!.words.map { it.second }, true, 0f))
+    }
+
     @Test fun eightLyricsStylesKeepTheirNames() {
         // Kyra removed Railway and Subtitle after her v0.1.49 phone video; the picker lists
         // the eight that remain and a stored name from any of them reads back as itself.
