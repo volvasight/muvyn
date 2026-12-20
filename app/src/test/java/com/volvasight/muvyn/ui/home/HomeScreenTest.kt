@@ -144,6 +144,10 @@ class HomeScreenTest {
     }
 
     @Test fun theNewestPlaylistWithSongsIsTheHeroWhenNothingWasPlayedAndNotInTheRow() {
+        // a window tall enough that hero and playlist row are composed together: with the
+        // taller Home B hero, scrolling to the row disposes the hero, so its name would
+        // count 0 below even though it was never duplicated in the row
+        org.robolectric.RuntimeEnvironment.setQualifiers("w411dp-h2000dp")
         var open: Long? = null; var play: PlaylistWithCounts? = null
         val lists = listOf(PlaylistWithCounts(1, "Older", 3, 0, 1), PlaylistWithCounts(2, "Road trip", 48, 0, 2), PlaylistWithCounts(3, "Empty new", 0, 0, 3))
         compose.setContent {
