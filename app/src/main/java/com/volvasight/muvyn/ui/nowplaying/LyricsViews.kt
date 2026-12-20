@@ -469,7 +469,7 @@ internal fun TimingRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (timed == null) "Lyrics from LRCLIB · not timed" else "Lyrics from ${timed.from}", Modifier.weight(1f, fill = false),
+                if (timed == null) "Lyrics from ${(lyrics as? Lyrics.Plain)?.from ?: Lyrics.LRCLIB} · not timed" else "Lyrics from ${timed.from}", Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = Faint, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Icon(Icons.Down, null, Modifier.size(16.dp), tint = Faint)

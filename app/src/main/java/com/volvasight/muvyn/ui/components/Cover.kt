@@ -35,7 +35,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.volvasight.muvyn.data.HttpCaps
 import com.volvasight.muvyn.data.readCapped
-import com.volvasight.muvyn.data.source.artAt
+import com.volvasight.muvyn.data.source.artCandidates
+import com.volvasight.muvyn.data.source.isPlaceholderArt
 import com.volvasight.muvyn.ui.theme.placeholderTones
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -156,10 +157,10 @@ private suspend fun load(client: OkHttpClient?, url: String?, localPath: String?
             BitmapFactory.decodeFile(path, bounds)
             // saved covers are big; a row only needs a small one, so it doesn't fill the memory cache
             BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sampleFor(bounds.outWidth, large) })
-        }
+        }?.let { if (large && minOf(it.width, it.height) < 720) unsharp(it) else it }
         // songs saved before covers were fetched large keep a tiny file; use the sharp one online, the file offline
         val bmp = local?.takeIf { !large || it.width >= 300 }
-            ?: url?.let { u -> client?.let { c -> runCatching { fetch(c, artAt(u, large), large) ?: fetch(c, u, large) }.getOrNull() } }
+            ?: url?.let { u -> client?.let { c -> runCatching { (artCandidates(u, large) + u).distinct().firstNotNullOfOrNull { fetch(c, it, large) } }.getOrNull() } }
             ?: local
         bmp?.asImageBitmap()?.also { cache.put(key, it) }
     } catch (_: Exception) { null }
@@ -184,13 +185,15 @@ private suspend fun loadRetrying(client: OkHttpClient?, url: String?, localPath:
 }
 
 /**
- * How much to shrink a cover [width] px wide while decoding. Large covers: halve anything wider than 800 px (the 720p
- * frames). Small covers (rows, about 150 px on screen): the most halving that still leaves at least 240 px.
+ * How much to shrink a cover [width] px wide while decoding. Large covers keep the 1280 px frames
+ * whole — halving them left the full-width hero upscaling a 640 px picture, which is the blur Kyra
+ * saw — and only halve what stays at least 1080 px wide. Small covers (rows, about 150 px on
+ * screen): the most halving that still leaves at least 240 px.
  */
 internal fun sampleFor(width: Int, large: Boolean): Int {
-    if (large) return if (width > 800) 2 else 1
     var s = 1
-    while (width / (s * 2) >= 240) s *= 2
+    val floor = if (large) 1080 else 240
+    while (width / (s * 2) >= floor) s *= 2
     return s
 }
 
@@ -198,14 +201,49 @@ internal fun sampleFor(width: Int, large: Boolean): Int {
 private fun fetch(client: OkHttpClient, url: String, large: Boolean): android.graphics.Bitmap? =
     client.newCall(Request.Builder().url(url).build()).execute().use { r ->
         if (!r.isSuccessful) return null
-        decode(r.body?.readCapped(HttpCaps.IMAGE_BYTES, "cover") ?: return null, large)
+        val bytes = r.body?.readCapped(HttpCaps.IMAGE_BYTES, "cover") ?: return null
+        // a maxres frame the video doesn't have comes back as a 120x90 placeholder, not an error:
+        // refuse it so the next candidate (hq720) is tried instead of showing the placeholder big
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (isPlaceholderArt(url, bounds.outWidth, bounds.outHeight)) null else decode(bytes, large)
     }
 
-/** Decodes a cover, shrunk by [sampleFor] to keep memory down. */
+/**
+ * Decodes a cover, shrunk by [sampleFor] to keep memory down. A big cover that still comes out
+ * small (a low-resolution thumbnail shown full-width) is sharpened once here, at decode; the result
+ * is what the memory cache keeps, so it is never paid for twice. Rows are never sharpened.
+ */
 private fun decode(bytes: ByteArray, large: Boolean): android.graphics.Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sampleFor(bounds.outWidth, large) })
+    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sampleFor(bounds.outWidth, large) })
+    return if (large && bmp != null && minOf(bmp.width, bmp.height) < 720) unsharp(bmp) else bmp
+}
+
+/**
+ * A light unsharp mask (a 3x3 sharpen kernel), for a small cover that will be shown big: edges get
+ * their contrast back instead of the soft upscale. One pass at decode, large covers only.
+ */
+internal fun unsharp(src: android.graphics.Bitmap): android.graphics.Bitmap {
+    val bmp = if (src.config == android.graphics.Bitmap.Config.ARGB_8888) src
+        else src.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: return src
+    val w = bmp.width; val h = bmp.height
+    if (w < 3 || h < 3) return bmp
+    val px = IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) }
+    val out = IntArray(px.size)
+    val a = 0.4f
+    for (y in 0 until h) for (x in 0 until w) {
+        val c = px[y * w + x]
+        val up = px[maxOf(y - 1, 0) * w + x]; val down = px[minOf(y + 1, h - 1) * w + x]
+        val left = px[y * w + maxOf(x - 1, 0)]; val right = px[y * w + minOf(x + 1, w - 1)]
+        fun channel(shift: Int): Int {
+            val v = (c shr shift and 0xFF) * (1 + 4 * a) - a * ((up shr shift and 0xFF) + (down shr shift and 0xFF) + (left shr shift and 0xFF) + (right shr shift and 0xFF))
+            return v.toInt().coerceIn(0, 255)
+        }
+        out[y * w + x] = (c and 0xFF000000.toInt()) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+    return android.graphics.Bitmap.createBitmap(out, w, h, android.graphics.Bitmap.Config.ARGB_8888)
 }
 
 /**

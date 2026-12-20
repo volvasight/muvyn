@@ -45,6 +45,9 @@ sealed interface LyricsUi {
     data class Ready(val lyrics: Lyrics) : LyricsUi
 }
 
+/** One lyrics lookup's inputs: the song, the song a live station names, the source pick, and whether lyrics were opened / the panel is open. */
+private data class LyricsAsk(val song: Song?, val onAir: String?, val pick: String?, val opened: Boolean, val panel: Boolean)
+
 /** Chords for the song playing now. [Off] until the listener turns the Chord toggle on; nothing is looked up before that. */
 sealed interface ChordUi {
     data object Off : ChordUi
@@ -104,23 +107,50 @@ class NowPlayingViewModel(
         if (lyricsOpened.value) { if (again) lyricsRetry.value++ } else lyricsOpened.value = true
     }
 
+    /**
+     * Whether the lyrics panel itself is open right now. A live station's song is looked up only
+     * while it is: radio songs change on their own, and merely leaving the station playing must not
+     * broadcast each one to the lyrics sites the way the prefetch after a first opening does for
+     * songs the listener picked.
+     */
+    private val lyricsPanel = MutableStateFlow(false)
+
+    fun onLyricsPanel(open: Boolean) { lyricsPanel.value = open }
+
     private val pickNow = combine(player.state.map { it.current?.id }.distinctUntilChanged(), picks) { id, all -> id?.let(all::get) }.distinctUntilChanged()
     private var lyricsFor: String? = null
 
     /**
      * Lyrics for the song playing now: nothing is looked up until lyrics are first opened ([onLyricsOpened]);
      * after that, looked up again when the song changes, after Try again, or when its source pick changes.
-     * Radio is never looked up; a file on this phone only reads its own embedded lyrics.
+     * A file on this phone only reads its own embedded lyrics. A live station is looked up by the song
+     * its metadata names ([com.volvasight.muvyn.data.radioSong]), only while the panel is open, and
+     * shown plain: the listener tuned in somewhere inside the song, so timed lines would light at a
+     * made-up place — scrolling by hand is the honest sync. A station that names no song gets none.
      */
-    val lyrics: StateFlow<LyricsUi> = combine(player.state.map { it.current }.distinctUntilChanged { a, b -> a?.id == b?.id }, lyricsRetry, pickNow, lyricsOpened) { s, _, pick, opened -> Triple(s, pick, opened) }
-        .flatMapLatest { (song, pick, opened) ->
+    val lyrics: StateFlow<LyricsUi> = combine(
+        player.state.map { it.current to it.onAir }.distinctUntilChanged { a, b -> a.first?.id == b.first?.id && a.second == b.second },
+        lyricsRetry, pickNow, lyricsOpened, lyricsPanel,
+    ) { (song, onAir), _, pick, opened, panel -> LyricsAsk(song, onAir, pick, opened, panel) }
+        .flatMapLatest { (song, onAir, pick, opened, panel) ->
             flow {
                 val src = lyricsSource
-                if (song == null || src == null || song.isRadio || !opened) { lyricsFor = null; emit(LyricsUi.None); return@flow }
+                val radio = song?.takeIf { it.isRadio }?.let { com.volvasight.muvyn.data.radioSong(onAir) }
+                val look = when {
+                    song == null || src == null || !opened -> null
+                    radio != null -> if (panel) Song("radio-lyrics:${radio.second.lowercase()}|${radio.first.lowercase()}", radio.first, radio.second, 0, null) else null
+                    song.isRadio -> null // the station names no song: nothing honest to look up
+                    else -> song
+                }
+                if (src == null || look == null) { lyricsFor = null; emit(LyricsUi.None); return@flow }
                 // switching source on the same song keeps the old lyrics up until the new ones are there
-                if (song.id != lyricsFor) emit(LyricsUi.Loading)
-                lyricsFor = song.id
-                emit(try { src.get(song, pick)?.let { LyricsUi.Ready(it) } ?: LyricsUi.None } catch (e: CancellationException) { throw e } catch (e: Exception) { android.util.Log.w("Lyrics", "couldn't load lyrics", e); LyricsUi.Failed })
+                if (look.id != lyricsFor) emit(LyricsUi.Loading)
+                lyricsFor = look.id
+                emit(try {
+                    src.get(look, if (radio != null) null else pick)
+                        ?.let { if (radio != null && it is Lyrics.Timed) Lyrics.Plain(it.lines.map { l -> l.text }, it.from) else it }
+                        ?.let { LyricsUi.Ready(it) } ?: LyricsUi.None
+                } catch (e: CancellationException) { throw e } catch (e: Exception) { android.util.Log.w("Lyrics", "couldn't load lyrics", e); LyricsUi.Failed })
             }
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, LyricsUi.None)

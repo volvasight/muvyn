@@ -93,6 +93,36 @@ class LyricsQueryTest {
         assertNull(LyricsSource.pickSameTitle(results, "Love Story", "Indila Official", 200))
     }
 
+    @Test fun musicVideoTitlesCleanForLyrics() {
+        // Kyra's KALA hero: en dash artist prefix and a pipe suffix of packaging
+        assertEquals("Stone Never Polished", videoTitleForLyrics("KALA – Stone Never Polished | Dark Cinematic Music Video", "KALA Music"))
+        assertEquals("Stone Never Polished", videoTitleForLyrics("KALA — Stone Never Polished (Official Video)", "KALA Music"))
+        // packaging without brackets
+        assertEquals("Konco Mesra", videoTitleForLyrics("Konco Mesra Official Music Video", "Nella Kharisma"))
+        assertEquals("Konco Mesra", videoTitleForLyrics("Nella Kharisma - Konco Mesra - Lyrics", "Nella Kharisma"))
+        assertEquals("Song", videoTitleForLyrics("Song Official Audio 4K", "Artist"))
+        assertEquals("Song", videoTitleForLyrics("Artist - \"Song\" (Official Lyric Video) [HD]", "Artist"))
+        // another recording keeps its name, and a dash that isn't the artist stays
+        assertEquals("Song (Live)", videoTitleForLyrics("Song (Live) Official Video", "Artist"))
+        assertEquals("Love - Remix", videoTitleForLyrics("Love – Remix", "Someone Else"))
+    }
+
+    @Test fun artistInVideoTitleFromAFanChannel() {
+        assertEquals("Stone Never Polished" to "KALA", artistInVideoTitle("KALA – Stone Never Polished | Dark Cinematic", "Some Channel"))
+        assertNull(artistInVideoTitle("KALA – Stone Never Polished", "KALA Music"))
+    }
+
+    @Test fun radioMetadataNamesTheSong() {
+        assertEquals("Konco Mesra" to "Nella Kharisma", radioSong("Nella Kharisma - Konco Mesra"))
+        assertEquals("Konco Mesra" to "Nella Kharisma", radioSong("Nella Kharisma – Konco Mesra"))
+        assertEquals("Konco Mesra" to "Nella Kharisma", radioSong("Nella Kharisma | Konco Mesra (Official Video)"))
+        // no artist named, or nothing named: no lookup, rather than the wrong song's lyrics
+        assertNull(radioSong("Konco Mesra"))
+        assertNull(radioSong(""))
+        assertNull(radioSong(null))
+        assertNull(radioSong("Hits FM - https://example.com"))
+    }
+
     @Test fun artistInTitleFromAFanChannel() {
         assertEquals("Cinderella" to "Mac Miller", artistInTitle("Mac Miller - Cinderella (Lyrics) ft. Ty Dolla \$ign", "SLOWED"))
         // the channel is the artist: the title already lost it, nothing more to try

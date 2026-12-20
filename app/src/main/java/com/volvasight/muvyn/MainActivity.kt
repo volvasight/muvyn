@@ -338,7 +338,11 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     var picture by remember { mutableStateOf<ShareTarget?>(null) }
     var incoming by remember { mutableStateOf<ShareText.Shared?>(null) }
     LaunchedEffect(showPlayer) { if (!showPlayer) npModeName = com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Cover.name }
-    LaunchedEffect(npMode) { if (npMode == com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Lyrics) npVm.onLyricsOpened() }
+    LaunchedEffect(npMode) {
+        // a live station's song is looked up only while the panel is open (see NowPlayingViewModel)
+        npVm.onLyricsPanel(npMode == com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Lyrics)
+        if (npMode == com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Lyrics) npVm.onLyricsOpened()
+    }
     val haze = remember { HazeState() }
     val snackbar = remember { SnackbarHostState() }
     // at most once a day: is a newer MUVYN out on GitHub?

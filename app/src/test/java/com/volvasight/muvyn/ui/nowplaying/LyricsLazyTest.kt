@@ -52,6 +52,7 @@ private class FakePlayer(song: Song) : MusicPlayer {
     override val state = MutableStateFlow(PlayerUiState(current = song))
     override val position: StateFlow<Long> = MutableStateFlow(0L)
     fun play(song: Song) { state.value = PlayerUiState(current = song) }
+    fun onAir(song: Song, named: String?) { state.value = PlayerUiState(current = song, onAir = named) }
     override fun playList(songs: List<Song>, startIndex: Int, from: String?) {}
     override fun toggle() {}
     override fun pause() {}
@@ -96,11 +97,15 @@ class LyricsLazyTest {
             asked += c.request().url.host
             val url = c.request().url
             val ok = url.host == "lrclib.net" && url.encodedPath.endsWith("/get")
+            // radio has no length, so LRCLIB is asked by search instead of exact
+            val search = url.host == "lrclib.net" && url.encodedPath.endsWith("/search")
             val entry = JSONObject().put("duration", 200.0)
+                .put("trackName", url.queryParameter("track_name"))
+                .put("artistName", url.queryParameter("artist_name"))
                 .put("syncedLyrics", "[00:01.00] line of ${url.queryParameter("track_name")}")
                 .put("plainLyrics", JSONObject.NULL)
-            Response.Builder().request(c.request()).protocol(Protocol.HTTP_1_1).code(if (ok) 200 else 404).message("x")
-                .body((if (ok) entry.toString() else "").toResponseBody()).build()
+            Response.Builder().request(c.request()).protocol(Protocol.HTTP_1_1).code(if (ok || search) 200 else 404).message("x")
+                .body((if (search) org.json.JSONArray().put(entry).toString() else if (ok) entry.toString() else "").toResponseBody()).build()
         }.build()
         val downloads = DownloadRepository(dir, OkHttpClient(), StreamResolver(FakeMusicSource()), db.songs())
         return NowPlayingViewModel(player, downloads, db.songs(), LyricsSource(client))
@@ -134,6 +139,37 @@ class LyricsLazyTest {
         runBlocking { withTimeout(10_000) { vm.lyrics.first { it == LyricsUi.None } } }
         Thread.sleep(400)
         assertEquals(before, asked.size)
+    }
+
+    @Test fun radioLyricsOnlyWhileThePanelIsOpenAndPlain() {
+        val station = Song("radio:hits", "Hits FM", "", 0, null, streamUrl = "https://example.com/live.mp3")
+        val player = FakePlayer(station)
+        val vm = viewModel(player)
+        // the station names its song, lyrics were opened before, but the panel is closed:
+        // radio songs change on their own, so nothing is broadcast
+        vm.onLyricsOpened()
+        player.onAir(station, "Artist - Title One")
+        Thread.sleep(400)
+        assertEquals(emptyList<String>(), synchronized(asked) { asked.toList() })
+        assertEquals(LyricsUi.None, vm.lyrics.value)
+        // panel open: looked up by the named song, shown plain — a live song is joined in the
+        // middle, so timed lines would light at a made-up place
+        vm.onLyricsPanel(true)
+        runBlocking {
+            withTimeout(10_000) {
+                vm.lyrics.first { (it as? LyricsUi.Ready)?.lyrics == Lyrics.Plain(listOf("line of Title One"), Lyrics.LRCLIB) }
+            }
+        }
+        // the metadata moves to the next song: the lyrics follow
+        player.onAir(station, "Artist – Title Two")
+        runBlocking {
+            withTimeout(10_000) {
+                vm.lyrics.first { (it as? LyricsUi.Ready)?.lyrics == Lyrics.Plain(listOf("line of Title Two"), Lyrics.LRCLIB) }
+            }
+        }
+        // the station stops naming its song: honestly none
+        player.onAir(station, null)
+        runBlocking { withTimeout(10_000) { vm.lyrics.first { it == LyricsUi.None } } }
     }
 }
 

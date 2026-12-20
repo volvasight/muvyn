@@ -28,7 +28,8 @@ data class LyricLine(val atMs: Long, val text: String, val words: List<LyricWord
 sealed interface Lyrics {
     /** Lines with the time each is sung, so the one being sung can be shown. */
     data class Timed(val lines: List<LyricLine>, val from: String = LRCLIB) : Lyrics
-    data class Plain(val lines: List<String>) : Lyrics
+    /** Lines without times; [from] names the source, as on [Timed], so the page can say where they came from. */
+    data class Plain(val lines: List<String>, val from: String = LRCLIB) : Lyrics
 
     companion object {
         const val LRCLIB = "LRCLIB"
@@ -68,7 +69,7 @@ fun embeddedLyrics(text: String): Lyrics? {
     val timed = LyricsSource.parseLrc(clean)
     if (timed.isNotEmpty()) return Lyrics.Timed(timed, Lyrics.EMBEDDED)
     val lines = clean.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(500).toList()
-    return lines.takeIf { it.isNotEmpty() }?.let { Lyrics.Plain(it) }
+    return lines.takeIf { it.isNotEmpty() }?.let { Lyrics.Plain(it, Lyrics.EMBEDDED) }
 }
 
 fun Lyrics.kind(): LyricsKind = when {
@@ -120,10 +121,10 @@ class LyricsSource(
     fun enabledSources(): List<String> = off().let { skip -> Lyrics.SOURCES.filter { it !in skip } }
 
     /** The name a lyrics site has filed the song under, not YouTube's upload title and channel name. */
-    private fun named(song: Song) = song.copy(title = titleForLyrics(song.title, song.artist), artist = artistForLyrics(song.artist))
+    private fun named(song: Song) = song.copy(title = videoTitleForLyrics(song.title, song.artist), artist = artistForLyrics(song.artist))
 
     /** The names to look the song up by: the channel's first, then the artist written in the title, if any. */
-    private fun namings(song: Song) = listOfNotNull(named(song), artistInTitle(song.title, song.artist)?.let { (t, a) -> song.copy(title = t, artist = a) })
+    private fun namings(song: Song) = listOfNotNull(named(song), artistInVideoTitle(song.title, song.artist)?.let { (t, a) -> song.copy(title = t, artist = a) })
 
     /**
      * The original of a slowed or sped-up upload, found in YouTube Music's songs: same title, an artist in common, not
@@ -134,7 +135,7 @@ class LyricsSource(
         val title = withoutTempo(n.title).ifBlank { return null }
         val ours = words(n.artist)
         return try { findSongs("${n.artist} $title") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return null }
-            .firstOrNull { r -> r.id != song.id && !changedTempo(r) && nearlySameTitle(titleForLyrics(r.title, r.artist), title) && words(r.artist).any { it in ours } }
+            .firstOrNull { r -> r.id != song.id && !changedTempo(r) && nearlySameTitle(videoTitleForLyrics(r.title, r.artist), title) && words(r.artist).any { it in ours } }
     }
 
     /**
@@ -274,8 +275,8 @@ class LyricsSource(
         fetch("$YTM/browse?prettyPrint=false", end, ytmBody(YTM_ANDROID, "browseId", page), mapOf("User-Agent" to YTM_ANDROID_UA))
             ?.let(::youTubeTimed)
             // timing that runs past the end is for another cut of the song (the music video): the words still fit
-            ?.let { return if (song.durationSec > 0 && it.last().atMs > song.durationSec * 1000) Lyrics.Plain(it.map(LyricLine::text)) else Lyrics.Timed(it, Lyrics.YOUTUBE_MUSIC) }
-        youTubePlain(fetch("$YTM/browse?prettyPrint=false", end, ytmBody(YTM_WEB, "browseId", page)) ?: return null)?.let(Lyrics::Plain)
+            ?.let { return if (song.durationSec > 0 && it.last().atMs > song.durationSec * 1000) Lyrics.Plain(it.map(LyricLine::text), Lyrics.YOUTUBE_MUSIC) else Lyrics.Timed(it, Lyrics.YOUTUBE_MUSIC) }
+        youTubePlain(fetch("$YTM/browse?prettyPrint=false", end, ytmBody(YTM_WEB, "browseId", page)) ?: return null)?.let { Lyrics.Plain(it, Lyrics.YOUTUBE_MUSIC) }
     }.getOrNull()
 
     /**
@@ -473,6 +474,7 @@ class LyricsSource(
     }.getOrNull()
 
     private fun exact(song: Song): JSONObject? {
+        if (song.durationSec <= 0) return null // length unknown (radio): the search below answers instead
         val url = BASE.toHttpUrl().newBuilder().addPathSegments("api/get")
             .addQueryParameter("track_name", song.title).addQueryParameter("artist_name", song.artist)
             .addQueryParameter("duration", song.durationSec.toString()).build()
@@ -485,7 +487,7 @@ class LyricsSource(
         val url = BASE.toHttpUrl().newBuilder().addPathSegments("api/search")
             .addQueryParameter("track_name", song.title).addQueryParameter("artist_name", song.artist).build()
         val body = call(url.toString()) ?: return null
-        return pickClosest(JSONArray(body), song.durationSec, song.title)
+        return pickClosest(JSONArray(body), song.durationSec, song.title, song.artist)
     }
 
     private fun call(url: String): String? =
@@ -737,7 +739,7 @@ class LyricsSource(
             .replace(Regex("""\s*[-–|]?\s*\b(slowed|sped\s*up|speed\s*up|nightcore)\b(\s*(\+|and|&)\s*reverb)?""", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("""\s+"""), " ").trim().trimEnd('-', '–', '|').trim()
 
-        fun Lyrics.untimed(): Lyrics = if (this is Lyrics.Timed) Lyrics.Plain(lines.map { it.text }) else this
+        fun Lyrics.untimed(): Lyrics = if (this is Lyrics.Timed) Lyrics.Plain(lines.map { it.text }, from) else this
 
         /** The word-timed lines of the SimpMusic entry nearest in length (within 3 s), or null when it has none. */
         fun simpMusicLines(entries: JSONArray, durationSec: Long): List<LyricLine>? =
@@ -831,11 +833,17 @@ class LyricsSource(
 
         /**
          * The search hit nearest in length (within 5 s) whose title is ours, spelled a little differently at most: "Satru"
-         * must not take "Satru 2" just because the music video is as long as that one.
+         * must not take "Satru 2" just because the music video is as long as that one. A length of 0
+         * means unknown (a live station names the song, not its length): then the artist must share
+         * a word with ours instead, so a same-titled song by someone else is not taken.
          */
-        fun pickClosest(results: JSONArray, durationSec: Long, title: String): Lyrics? =
+        fun pickClosest(results: JSONArray, durationSec: Long, title: String, artist: String = ""): Lyrics? =
             (0 until results.length()).map { results.getJSONObject(it) }
-                .filter { abs(it.optDouble("duration", 0.0) - durationSec) <= 5 && nearlySameTitle(titleForLyrics(it.optString("trackName")), title) }
+                .filter {
+                    nearlySameTitle(titleForLyrics(it.optString("trackName")), title) &&
+                        if (durationSec > 0) abs(it.optDouble("duration", 0.0) - durationSec) <= 5
+                        else words(artist).any { w -> w in words(it.optString("artistName")) }
+                }
                 .sortedWith(compareByDescending<JSONObject> { it.optBoolean("hasWordSync") }.thenByDescending { !it.isNull("syncedLyrics") })
                 .firstNotNullOfOrNull { fromEntry(it)?.takeUnless(::isJunk) }
 

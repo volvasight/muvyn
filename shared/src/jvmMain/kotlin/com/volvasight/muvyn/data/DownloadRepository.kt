@@ -275,7 +275,8 @@ class DownloadRepository(
 
     private fun downloadThumbnail(song: Song): File? {
         val url = song.thumbnailUrl ?: return null
-        return fetchThumbnail(song, com.volvasight.muvyn.data.source.largeArt(url)) ?: fetchThumbnail(song, url)
+        return (com.volvasight.muvyn.data.source.artCandidates(url, large = true) + url).distinct()
+            .firstNotNullOfOrNull { fetchThumbnail(song, it) }
     }
 
     private fun fetchThumbnail(song: Song, url: String): File? = try {
@@ -284,10 +285,12 @@ class DownloadRepository(
         if (address == null || (address.scheme != "https" && !isPrivateOrLocalHost(address.host))) null
         else client.newCall(Request.Builder().url(address).build()).execute().use { r ->
             if (!r.isSuccessful) return null
-            val file = File(songsDir, "${song.id}.jpg")
-            val copied = r.body?.byteStream()?.use { i -> file.outputStream().use { i.copyCapped(it, HttpCaps.IMAGE_BYTES) } }
-            // a cover bigger than any cover is not kept half-written
-            if (copied == null) { file.delete(); null } else file
+            val bytes = r.body?.readCapped(HttpCaps.IMAGE_BYTES, "the cover") ?: return null
+            // a maxres frame the video doesn't have is a 120x90 placeholder, not a cover: refuse
+            // it so the next candidate is tried, instead of saving the placeholder as the cover
+            val size = jpegSize(bytes)
+            if (size != null && com.volvasight.muvyn.data.source.isPlaceholderArt(url, size.first, size.second)) return null
+            File(songsDir, "${song.id}.jpg").also { it.writeBytes(bytes) }
         }
     } catch (_: Exception) { null } // the cover is optional, the song is still saved
 
@@ -315,3 +318,23 @@ fun orphanSongFiles(files: List<File>, keep: Set<String>): List<File> =
     files.filter { f ->
         f.isFile && f.name !in keep && f.extension.lowercase() in setOf("part", "m4a", "webm", "flac", "jpg")
     }
+
+/** A JPEG's pixel size from its frame header, or null when [bytes] is not a JPEG that says. */
+internal fun jpegSize(bytes: ByteArray): Pair<Int, Int>? {
+    if (bytes.size < 4 || bytes[0] != 0xFF.toByte() || bytes[1] != 0xD8.toByte()) return null
+    var i = 2
+    while (i + 9 < bytes.size) {
+        if (bytes[i] != 0xFF.toByte()) return null
+        val marker = bytes[i + 1].toInt() and 0xFF
+        val length = ((bytes[i + 2].toInt() and 0xFF) shl 8) or (bytes[i + 3].toInt() and 0xFF)
+        if (length < 2) return null
+        // start of frame (not the Huffman/JPGn/DAC markers that share the range): height, then width
+        if (marker in 0xC0..0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC) {
+            val height = ((bytes[i + 5].toInt() and 0xFF) shl 8) or (bytes[i + 6].toInt() and 0xFF)
+            val width = ((bytes[i + 7].toInt() and 0xFF) shl 8) or (bytes[i + 8].toInt() and 0xFF)
+            return width to height
+        }
+        i += 2 + length
+    }
+    return null
+}

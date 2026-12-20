@@ -379,7 +379,7 @@ fun NowPlayingContent(
                         ProgressBar(state, position, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(8f, 2f, gaps).dp), onSeek, onTrim, onQuality)
                         Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, position, onSeek, Modifier.padding(top = vinylGapDp(16f, 4f, gaps).dp))
                     }
-                    Tools(m, output, onMode, onOutput, Modifier.padding(top = vinylGapDp(16f, 4f, gaps).dp), live)
+                    Tools(m, output, onMode, onOutput, Modifier.padding(top = vinylGapDp(16f, 4f, gaps).dp), live, liveLyrics = com.volvasight.muvyn.data.radioSong(state.onAir) != null)
                 }
             } else ModeView(
                 m, state, lyrics, onRetryLyrics, position, sung, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onLyricsTranslate, lyricsStyle, onLyricsStyle, onSeek, onTrim, onQuality,
@@ -693,7 +693,7 @@ private fun RoundMore(onMore: () -> Unit, size: androidx.compose.ui.unit.Dp = 48
  * touching the transport row itself.
  */
 @Composable
-private fun Tools(mode: NowPlayingMode, output: OutputInfo, onMode: (NowPlayingMode) -> Unit, onOutput: () -> Unit, modifier: Modifier, live: Boolean = false) {
+private fun Tools(mode: NowPlayingMode, output: OutputInfo, onMode: (NowPlayingMode) -> Unit, onOutput: () -> Unit, modifier: Modifier, live: Boolean = false, liveLyrics: Boolean = false) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val gap = ((maxWidth - 296.dp) / 4).coerceAtLeast(0.dp)
         val prevCenter = 48.dp + gap + 32.dp
@@ -708,13 +708,15 @@ private fun Tools(mode: NowPlayingMode, output: OutputInfo, onMode: (NowPlayingM
             Text(output.name, style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = Faint, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(bottom = 4.dp))
         }
-        // a live station has no lyrics and no queue; the buttons ride over the output column's
-        // wide tap area so their own taps win where the two overlap
-        if (!live) {
+        // a live station has no queue, and lyrics only when it names its song; the buttons ride
+        // over the output column's wide tap area so their own taps win where the two overlap
+        if (!live || liveLyrics) {
             ModeButton(
                 Icons.LyricsBubble, "Lyrics", mode == NowPlayingMode.Lyrics,
                 Modifier.align(Alignment.TopStart).offset(x = prevCenter - 24.dp),
             ) { onMode(if (mode == NowPlayingMode.Lyrics) NowPlayingMode.Cover else NowPlayingMode.Lyrics) }
+        }
+        if (!live) {
             ModeButton(
                 Icons.Queue, "Queue", mode == NowPlayingMode.Queue,
                 Modifier.align(Alignment.TopStart).offset(x = nextCenter - 24.dp),
@@ -830,6 +832,10 @@ private fun ModeView(
     spectrum: com.volvasight.muvyn.player.SpectrumTap? = null,
 ) {
     val song = state.current ?: return
+    // a live station: the header names the song its metadata names, and there are no chords,
+    // no sharing and no lyric styles — the words are plain, scrolled by hand (see the view model)
+    val live = song.isRadio
+    val radio = if (live) com.volvasight.muvyn.data.radioSong(state.onAir) else null
     val hider = remember(mode) { Hider() }
     val ready = (lyrics as? LyricsUi.Ready)?.lyrics
     // sharing the lyrics as a picture/video takes the panel over; playback carries on behind it
@@ -896,13 +902,14 @@ private fun ModeView(
                     Cover(song.id, song.thumbnailUrl, song.localThumbPath, 56.dp, radius = 8.dp)
                     Column(Modifier.weight(1f)) {
                         val mid = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 23.sp)
-                        Text(song.title, style = mid.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        ArtistText(song, mid.copy(fontWeight = FontWeight.Normal), onOpenArtist, tappable = false)
+                        Text(radio?.first ?: song.title, style = mid.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (radio != null) Text(radio.second, style = mid.copy(fontWeight = FontWeight.Normal), color = Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        else ArtistText(song, mid.copy(fontWeight = FontWeight.Normal), onOpenArtist, tappable = false)
                     }
                 }
-                if (mode == NowPlayingMode.Lyrics) LyricsStyleButton(lyricsStyle, onLyricsStyle)
+                if (mode == NowPlayingMode.Lyrics && !live) LyricsStyleButton(lyricsStyle, onLyricsStyle)
                 if (mode == NowPlayingMode.Lyrics) TranslateButton(translate, onTranslate)
-                if (mode == NowPlayingMode.Lyrics && ready != null) IconButton({ sharing = true }, Modifier.size(48.dp)) {
+                if (mode == NowPlayingMode.Lyrics && ready != null && !live) IconButton({ sharing = true }, Modifier.size(48.dp)) {
                     Icon(Icons.Share, "Share lyrics", Modifier.size(24.dp))
                 }
                 RoundMore(onMore)
@@ -913,10 +920,10 @@ private fun ModeView(
                 // the synced lyrics stay the page; with the Chord toggle on, a matched sheet's chords ride over
                 // their lines. A sheet that would not match says so instead, and only with no lyrics at all does
                 // the sheet stand on its own (keyed by song so a new one starts at its top)
-                if (unpaired) ChordUnpairedView(sheet!!)
+                if (unpaired && !live) ChordUnpairedView(sheet!!)
                 // a styled page (Railway/Impact/Night Glass) over the same engine; chords keep
                 // riding the Classic page, exactly as locked, so the style waits while they are on
-                else if (ready != null && lyricsStyle != com.volvasight.muvyn.data.LyricsStyle.Classic && !chordsOn) StyledLyrics(
+                else if (ready != null && !live && lyricsStyle != com.volvasight.muvyn.data.LyricsStyle.Classic && !chordsOn) StyledLyrics(
                     lyricsStyle, ready, sung, state.isPlaying, speed, translate, compact = false,
                     Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = if (shortPage) 8.dp else 20.dp),
                 ) { line -> onSeek((line.atMs - (state.trim?.startMs ?: 0L) - shift).coerceAtLeast(0)) }
@@ -925,10 +932,15 @@ private fun ModeView(
                     onReading = { if (!it) hider.hidden = false },
                     chordLines = if (chordsOn) chordLines else null, chordTranspose = shownTranspose,
                 )
-                else if (chordsOn) androidx.compose.runtime.key(song.id) { ChordSheetView(chords, shownTranspose, song.title, song.artist, onRetryChords) }
+                else if (chordsOn && !live) androidx.compose.runtime.key(song.id) { ChordSheetView(chords, shownTranspose, song.title, song.artist, onRetryChords) }
                 else Column(Modifier.fillMaxWidth().padding(24.dp)) {
                     Text(
-                        when (lyrics) { LyricsUi.Loading -> "Looking for lyrics…"; LyricsUi.Failed -> "Couldn't load lyrics. Check your connection."; else -> "No lyrics for this song." },
+                        when {
+                            lyrics == LyricsUi.Loading -> "Looking for lyrics…"
+                            lyrics == LyricsUi.Failed -> "Couldn't load lyrics. Check your connection."
+                            live && radio == null -> "This station isn't naming its song, so there are no lyrics to look up."
+                            else -> "No lyrics for this song."
+                        },
                         style = MaterialTheme.typography.titleMedium, color = Faint,
                     )
                     if (lyrics == LyricsUi.Failed) androidx.compose.material3.TextButton(onRetry, Modifier.padding(top = 8.dp)) { Text("Try again", color = LocalContentColor.current) }
@@ -960,7 +972,20 @@ private fun ModeView(
         // while the Chord toggle is on the controls stay put, so it is always there to turn back off
         androidx.compose.animation.AnimatedVisibility(!hider.hidden || (mode == NowPlayingMode.Lyrics && chordsOn)) {
             Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = if (shortPage) 8.dp else if (mode == NowPlayingMode.Lyrics) 24.dp else 20.dp)) {
-                if (mode == NowPlayingMode.Lyrics) {
+                if (mode == NowPlayingMode.Lyrics && live) {
+                    // where the words came from, and why they don't follow along: a live song
+                    // is joined in the middle, so its place in the lyrics isn't known
+                    (ready as? com.volvasight.muvyn.data.Lyrics.Plain)?.let {
+                        Text(
+                            "Lyrics from ${it.from} · live radio, scroll by hand",
+                            Modifier.padding(start = 12.dp, bottom = 4.dp),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = Faint,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    LiveBar(state.onAir, Modifier.padding(horizontal = 12.dp))
+                    LiveControls(state, onToggle, Modifier.padding(top = 6.dp))
+                } else if (mode == NowPlayingMode.Lyrics) {
                     if (chordsOn) ChordControlsRow(chords, transpose, { transpose = it.coerceIn(-11, 11) }, onChordsToggle, song.title, song.artist, onRetryChords, Modifier.padding(start = 12.dp), easy = easy, easySelected = easySelected, onEasySelected = { easyChoice = if (it) 1 else 0 }, provider = chordProvider, onProvider = onChordProvider)
                     else Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         // the timing row keeps its place; the Chord toggle sits after it, at the same spot
@@ -969,7 +994,7 @@ private fun ModeView(
                         ChordToggle(on = false, onToggle = onChordsToggle)
                     }
                 }
-                ProgressBar(state, position, Modifier.padding(horizontal = 12.dp), onSeek, onTrim, onQuality)
+                if (!live) ProgressBar(state, position, Modifier.padding(horizontal = 12.dp), onSeek, onTrim, onQuality)
                 if (mode == NowPlayingMode.Queue) {
                     Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, position, onSeek, Modifier.padding(top = 6.dp))
                     Tools(mode, output, onMode, onOutput, Modifier.padding(top = 12.dp))
@@ -1358,6 +1383,8 @@ private fun LandscapePane(
         // every remaining button, in the one bottom row
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             if (live) {
+                if (com.volvasight.muvyn.data.radioSong(state.onAir) != null)
+                    ModeButton(Icons.LyricsBubble, "Lyrics", false, onClick = { onMode(NowPlayingMode.Lyrics) }, size = 44.dp)
                 IconButton(onStar, Modifier.size(44.dp)) {
                     Icon(if (starred) Icons.Star else Icons.StarOutline, if (starred) "Remove from Your stations" else "Add to Your stations", Modifier.size(24.dp))
                 }
