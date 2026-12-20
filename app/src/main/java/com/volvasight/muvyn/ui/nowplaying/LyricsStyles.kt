@@ -1,6 +1,13 @@
 package com.volvasight.muvyn.ui.nowplaying
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -20,11 +27,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -36,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,10 +81,11 @@ import com.volvasight.muvyn.data.Lyrics
 import com.volvasight.muvyn.data.LyricsStyle
 import com.volvasight.muvyn.ui.Icons
 import kotlin.math.abs
+import kotlin.math.sin
 
 /**
  * The one lyrics-style button, the same in the Poster and on the full lyrics page: it names the
- * style in use and opens the four — Classic, Railway, Impact, Night Glass. The choice is kept in
+ * style in use and opens the ten. The choice is kept in
  * Settings, so both places always agree.
  */
 @Composable
@@ -92,12 +104,15 @@ internal fun LyricsStyleButton(style: LyricsStyle, onStyle: (LyricsStyle) -> Uni
             Icon(Icons.Down, null, Modifier.size(14.dp), tint = Faint)
         }
         DropdownMenu(open, { open = false }) {
+            // ten styles no longer fit every screen: the list scrolls inside the menu
+            Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
             LyricsStyle.entries.forEach { s ->
                 DropdownMenuItem(
                     text = { Text(s.label, fontWeight = if (s == style) FontWeight.Bold else FontWeight.Normal) },
                     onClick = { open = false; onStyle(s) },
                     modifier = Modifier.semantics { selected = s == style },
                 )
+            }
             }
         }
     }
@@ -257,6 +272,10 @@ private fun StyledBody(
                     color = ink.copy(alpha = listOf(.38f, .22f)[n]), maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
             }
         }
+        LyricsStyle.Pop, LyricsStyle.Kinetic, LyricsStyle.Wave, LyricsStyle.Glitch ->
+            WordStyle(style, current, translation, ink, accent, compact, short, centered, modifier.fillMaxSize(), ::tap)
+        LyricsStyle.Drift -> DriftStyle(timed.orEmpty(), current, translation, ink, accent, compact, short, centered, modifier.fillMaxSize(), ::tap)
+        LyricsStyle.Subtitle -> SubtitleStyle(current, translation, ink, accent, compact, short, modifier.fillMaxSize(), ::tap)
         else -> Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
             // Night Glass, to Kyra's sketch: the glass panel sits in the middle of the page
             // with the sung line sharp inside it, and the lines above and below are blurred
@@ -312,6 +331,249 @@ private fun StyledBody(
                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
             }
         }
+    }
+}
+
+/**
+ * Pop, Kinetic, Wave and Glitch: four word-at-a-time looks over the same [sungWords] light.
+ * The sung word is the one [activeWordIndex] names; a line without word times has none, so
+ * the whole line rests lit together and no word is singled out by invention.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WordStyle(
+    style: LyricsStyle, current: StyledNow, translation: String?, ink: Color, accent: Color,
+    compact: Boolean, short: Boolean, centered: Boolean, modifier: Modifier, tap: (Int) -> Modifier,
+) {
+    val active = activeWordIndex(current.words.map { it.second }, current.wordTimed)
+    // continuous sung position in words, so Wave's crest travels instead of stepping
+    val progress = if (active >= 0) active + smooth01(current.words[active].second) else -1f
+    val base = if (short) 30.sp else if (compact) 34.sp else 38.sp
+    Column(
+        modifier, verticalArrangement = if (compact) Arrangement.Top else Arrangement.Center,
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+    ) {
+        current.before.lastOrNull()?.let {
+            Text(it, tap(current.index - 1).let { m -> if (centered) m.fillMaxWidth() else m },
+                style = MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+                color = ink.copy(alpha = .32f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
+            Spacer(Modifier.height(16.dp))
+        }
+        FlowRow(
+            tap(current.index).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, if (centered) Alignment.CenterHorizontally else Alignment.Start),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            current.words.forEachIndexed { i, (word, light) ->
+                key(current.index, i) {
+                    StyledWord(style, word, light, i == active, active < 0 || i < active, i, progress, ink, accent, base)
+                }
+            }
+        }
+        if (translation != null) Text(
+            translation, Modifier.padding(top = if (short) 14.dp else 28.dp),
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp, fontStyle = FontStyle.Italic),
+            color = accent, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null,
+        )
+        current.after.take(if (short) 1 else 2).forEachIndexed { n, text ->
+            Text(text, tap(current.index + 1 + n).padding(top = 16.dp).let { m -> if (centered) m.fillMaxWidth() else m },
+                style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp, fontWeight = FontWeight.Bold),
+                color = ink.copy(alpha = listOf(.36f, .2f)[n]), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
+        }
+    }
+}
+
+/** One word in Pop/Kinetic/Wave/Glitch; [pop] springs when the word becomes the sung one. */
+@Composable
+private fun StyledWord(
+    style: LyricsStyle, word: String, light: Float, active: Boolean, sung: Boolean,
+    index: Int, progress: Float, ink: Color, accent: Color, base: androidx.compose.ui.unit.TextUnit,
+) {
+    // a soft spring overshoots a little, so Pop bounces and Kinetic lands with a wobble;
+    // words whose source gives no end time switch light 0 to 1, and this is what flows them
+    val pop by animateFloatAsState(
+        if (active) 1f else 0f,
+        spring(dampingRatio = .42f, stiffness = 320f), label = "word pop",
+    )
+    val colour = when {
+        active && style != LyricsStyle.Pop -> accent
+        sung -> ink
+        else -> lerp(ink.copy(alpha = .28f), ink, light)
+    }
+    val textStyle = MaterialTheme.typography.headlineMedium.copy(
+        fontSize = base, lineHeight = base * 1.18f, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp,
+    )
+    when (style) {
+        LyricsStyle.Pop -> Box(
+            Modifier.graphicsLayer {
+                val k = (if (sung && !active) .92f else .82f) + .42f * pop
+                scaleX = k; scaleY = k
+            }.clip(RoundedCornerShape(50))
+                .background(accent.copy(alpha = pop.coerceIn(0f, 1f)))
+                .padding(horizontal = 12.dp, vertical = 3.dp),
+        ) {
+            Text(word, style = textStyle,
+                color = if (active) MaterialTheme.colorScheme.onPrimary else colour, maxLines = 1)
+        }
+        LyricsStyle.Kinetic -> {
+            // longer words carry more weight; each lands tilted, then straightens as it is sung
+            val emphasis = .82f + minOf(word.length, 10) * .045f
+            Text(
+                word, style = textStyle.copy(fontSize = base * emphasis, lineHeight = base * emphasis * 1.18f),
+                color = colour, maxLines = 1,
+                modifier = Modifier.graphicsLayer {
+                    val k = (if (sung) .94f else .72f) + .34f * pop
+                    scaleX = k; scaleY = k
+                    rotationZ = (if (index % 2 == 0) -5f else 4f) * (1f - pop.coerceIn(0f, 1f) * .75f)
+                    translationY = -14f * pop * (1f - pop.coerceIn(0f, 1f)) * density
+                },
+            )
+        }
+        LyricsStyle.Wave -> Text(
+            word, style = textStyle, color = colour, maxLines = 1,
+            modifier = Modifier.graphicsLayer {
+                // a crest centred on the sung word, travelling with the continuous progress
+                val d = index - progress
+                val envelope = if (progress < 0f) 0f else (1f - abs(d) / 4f).coerceIn(0f, 1f)
+                translationY = (sin(d * 1.15f) * 11f * envelope).dp.toPx()
+                val k = 1f + .16f * pop
+                scaleX = k; scaleY = k
+            },
+        )
+        else -> {
+            // Glitch: red/cyan ghosts split off the sung word for its first moments, then settle
+            val split = if (active) (1f - light * 2.2f).coerceIn(0f, 1f) else 0f
+            val phase = (light * 24f).toInt()
+            val dx = (if (phase % 2 == 0) 3.5f else -3.5f) * split
+            Box {
+                if (split > 0f) {
+                    Text(word, style = textStyle, color = Color(0xFFFF3B5C).copy(alpha = .75f * split), maxLines = 1,
+                        modifier = Modifier.offset(x = dx.dp))
+                    Text(word, style = textStyle, color = Color(0xFF22D3EE).copy(alpha = .75f * split), maxLines = 1,
+                        modifier = Modifier.offset(x = (-dx).dp))
+                }
+                Text(word, style = textStyle, color = colour, maxLines = 1,
+                    modifier = Modifier.graphicsLayer {
+                        translationX = dx * .4f * density
+                        val k = 1f + .08f * pop
+                        scaleX = k; scaleY = k
+                    })
+            }
+        }
+    }
+}
+
+/**
+ * Drift: the sung line slides in from below while fading, the old one leaves upward —
+ * whole lines moving, words lighting inside them from the same engine.
+ */
+@Composable
+private fun DriftStyle(
+    lines: List<LyricLine>, current: StyledNow, translation: String?, ink: Color, accent: Color,
+    compact: Boolean, short: Boolean, centered: Boolean, modifier: Modifier, tap: (Int) -> Modifier,
+) {
+    val align = if (centered) Alignment.CenterHorizontally else Alignment.Start
+    val textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null
+    Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = align) {
+        AnimatedContent(
+            targetState = current.index, label = "drift line",
+            transitionSpec = {
+                (slideInVertically(tween(520, easing = FastOutSlowInEasing)) { it / 3 } + fadeIn(tween(420))) togetherWith
+                    (slideOutVertically(tween(420, easing = FastOutSlowInEasing)) { -it / 3 } + fadeOut(tween(300)))
+            },
+        ) { index ->
+            // the leaving line keeps its own words while it slides out, fully lit behind
+            val words = if (index == current.index) current.words
+                else lines.getOrNull(index)?.let { line -> joinedWords(line).map { it to if (index < current.index) 1f else 0f } }.orEmpty()
+            Text(
+                androidx.compose.ui.text.buildAnnotatedString {
+                    words.forEachIndexed { i, (word, light) ->
+                        if (i > 0) append(" ")
+                        withStyle(androidx.compose.ui.text.SpanStyle(color = lerp(ink.copy(alpha = .4f), ink, light))) { append(word) }
+                    }
+                },
+                tap(index).fillMaxWidth(),
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = if (short) 32.sp else if (compact) 36.sp else 40.sp,
+                    lineHeight = if (short) 40.sp else if (compact) 44.sp else 48.sp,
+                    fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp,
+                ),
+                maxLines = 5, overflow = TextOverflow.Ellipsis, textAlign = textAlign,
+            )
+        }
+        if (translation != null) Text(
+            translation, Modifier.padding(top = 14.dp),
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp, fontStyle = FontStyle.Italic),
+            color = accent, maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = textAlign,
+        )
+        current.after.take(if (short) 1 else 2).forEachIndexed { n, text ->
+            Text(text, tap(current.index + 1 + n).padding(top = 18.dp).fillMaxWidth(),
+                style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp, fontWeight = FontWeight.Bold),
+                color = ink.copy(alpha = listOf(.34f, .18f)[n]), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                textAlign = textAlign)
+        }
+    }
+}
+
+/**
+ * Subtitle: caption-style words appearing one by one in a dark pill low on the page, the
+ * sung word in the accent. Words not reached yet hold their space invisibly, so the caption
+ * never reflows; a line without word times appears whole, honestly.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SubtitleStyle(
+    current: StyledNow, translation: String?, ink: Color, accent: Color,
+    compact: Boolean, short: Boolean, modifier: Modifier, tap: (Int) -> Modifier,
+) {
+    val active = activeWordIndex(current.words.map { it.second }, current.wordTimed)
+    Column(modifier, verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
+        current.after.firstOrNull()?.let {
+            Text(it, tap(current.index + 1).padding(bottom = 14.dp),
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                color = ink.copy(alpha = .34f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        FlowRow(
+            tap(current.index).clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = .62f))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            current.words.forEachIndexed { i, (word, light) ->
+                key(current.index, i) {
+                    val shown = active < 0 || i <= active
+                    val appear by animateFloatAsState(
+                        if (shown) 1f else 0f, tween(180, easing = FastOutSlowInEasing), label = "subtitle word",
+                    )
+                    Text(
+                        word,
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontSize = if (short) 24.sp else if (compact) 26.sp else 29.sp,
+                            lineHeight = if (short) 30.sp else if (compact) 32.sp else 36.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        ),
+                        color = (if (i == active) accent else Color.White).copy(alpha = appear),
+                        maxLines = 1,
+                        modifier = Modifier.graphicsLayer {
+                            val k = .8f + .2f * appear
+                            scaleX = k; scaleY = k
+                            translationY = (1f - appear) * 8f * density
+                        },
+                    )
+                }
+            }
+        }
+        if (translation != null) Text(
+            translation, Modifier.padding(top = 12.dp, start = 16.dp, end = 16.dp),
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp, fontStyle = FontStyle.Italic),
+            color = accent, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Spacer(Modifier.height(if (short) 6.dp else 22.dp))
     }
 }
 

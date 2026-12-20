@@ -95,6 +95,7 @@ private fun cleanSetting(key: String, value: Any, addOnsOff: Boolean): Any? {
         Settings.THEME -> (value as String).takeIf { v -> ThemeMode.entries.any { it.name == v } }
         Settings.SOUND_STYLE -> (value as String).takeIf { v -> com.volvasight.muvyn.player.SoundStyle.entries.any { it.name == v } }
         Settings.NOW_PLAYING_ART -> (value as String).takeIf { v -> NowPlayingArt.entries.any { it.name == v } }
+        Settings.LYRICS_STYLE -> (value as String).takeIf { v -> LyricsStyle.entries.any { it.name == v } }
         Settings.CHORD_PROVIDER -> (value as String).takeIf { v -> ChordProvider.entries.any { it.name == v } }
         Settings.SOUND_SET -> (value as String).takeIf { it == Settings.HEADPHONES || it == Settings.SPEAKER }
         Settings.NAME -> cleanName(value as String)

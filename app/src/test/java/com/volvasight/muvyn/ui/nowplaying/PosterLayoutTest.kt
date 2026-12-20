@@ -163,6 +163,18 @@ class PosterLayoutTest {
         assertEquals(2, activeWordIndex(joined.words.map { it.second }))
     }
 
+    @Test fun tenLyricsStylesKeepTheirNames() {
+        // Kyra asked for six more looks beside the first four; the picker lists all ten and
+        // a stored name from any of them must keep reading back as itself.
+        assertEquals(
+            listOf("Classic", "Railway", "Impact", "Night Glass", "Pop", "Kinetic", "Drift", "Wave", "Glitch", "Subtitle"),
+            com.volvasight.muvyn.data.LyricsStyle.entries.map { it.label },
+        )
+        com.volvasight.muvyn.data.LyricsStyle.entries.forEach {
+            assertEquals(it, com.volvasight.muvyn.data.LyricsStyle.valueOf(it.name))
+        }
+    }
+
     @Test fun railwayStationsCountContinuouslyAcrossLines() {
         // Kyra: at a line's end Railway jumped back to the line's start. Stations are counted
         // across the whole song now, so the next line's first word follows the last word.

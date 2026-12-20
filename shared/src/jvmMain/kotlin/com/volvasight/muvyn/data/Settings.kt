@@ -27,6 +27,7 @@ fun NowPlayingArt.next(): NowPlayingArt = when (this) {
 /** How the sung words are drawn, in the Poster and on the full lyrics page alike; one button changes both. */
 enum class LyricsStyle(val label: String) {
     Classic("Classic"), Railway("Railway"), Impact("Impact"), NightGlass("Night Glass"),
+    Pop("Pop"), Kinetic("Kinetic"), Drift("Drift"), Wave("Wave"), Glitch("Glitch"), Subtitle("Subtitle"),
 }
 
 const val FIRST_LAUNCH_SEEN = "first_launch_seen"
@@ -413,7 +414,7 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
     fun setLyricsWordSync(on: Boolean) { _lyricsWordSync.value = on; prefs.edit().putBoolean(LYRICS_WORD_SYNC, on).apply() }
 
     private val _lyricsStyle = MutableStateFlow(runCatching { LyricsStyle.valueOf(prefs.getString(LYRICS_STYLE, null)!!) }.getOrDefault(LyricsStyle.Classic))
-    /** The lyrics style (Classic, Railway, Impact, Night Glass), shared by the Poster and the full lyrics page. */
+    /** The lyrics style (ten of them), shared by the Poster and the full lyrics page. */
     val lyricsStyle: StateFlow<LyricsStyle> = _lyricsStyle
     fun setLyricsStyle(style: LyricsStyle) { _lyricsStyle.value = style; prefs.edit().putString(LYRICS_STYLE, style.name).apply() }
 
