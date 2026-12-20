@@ -137,7 +137,9 @@ class HomeScreenTest {
     @Test fun anotherSongInThePlayerTakesTheHeroAndTheLastOneMovesToTheRow() {
         home(PlayerUiState(current = second, isPlaying = true, wantsPlay = true))
         compose.onAllNodesWithText("Second").assertCountEquals(1)
-        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Recently played"))
+        // scroll to the card itself: with the taller Home B hero, the section title can sit
+        // at the bottom edge while its row below is still uncomposed
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Title"))
         compose.onAllNodesWithText("Title").assertCountEquals(1)
     }
 
@@ -153,7 +155,8 @@ class HomeScreenTest {
         assertEquals(2L, play?.id)
         compose.onNodeWithText("Road trip").performClick()
         assertEquals(2L, open)
-        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Your playlists"))
+        // scroll to the tile itself, not the section title (see above)
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Older"))
         compose.onAllNodesWithText("Road trip").assertCountEquals(1)
         compose.onAllNodesWithText("Older").assertCountEquals(1)
     }
