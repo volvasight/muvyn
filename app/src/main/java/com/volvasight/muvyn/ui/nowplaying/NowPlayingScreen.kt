@@ -1527,7 +1527,7 @@ private fun PosterView(
                                 onOpenArtist,
                             )
                         }
-                        Row(Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                             TranslateButton(translate, onTranslate)
                             LyricsStyleButton(lyricsStyle, onLyricsStyle)
                         }
