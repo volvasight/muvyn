@@ -385,7 +385,7 @@ fun NowPlayingContent(
                 m, state, lyrics, onRetryLyrics, position, sung, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onLyricsTranslate, lyricsStyle, onLyricsStyle, onSeek, onTrim, onQuality,
                 onToggle, onNext, onPrev, onShuffle, onRepeat, onMore, onMode, output, onOutput, saved, onPick, onSuggestionMore, onMove, onRemove, top, onOpenArtist,
                 chords, chordsOn, { chordsOn = it }, onRetryChords, savedAudioPath, art, downloadSong,
-                chordProvider, onChordProvider,
+                chordProvider, onChordProvider, spectrum = spectrum,
             )
         }
     }
@@ -826,6 +826,8 @@ private fun ModeView(
     art: com.volvasight.muvyn.data.NowPlayingArt = com.volvasight.muvyn.data.NowPlayingArt.Cover,
     downloadSong: suspend (com.volvasight.muvyn.data.source.Song, (Float) -> Unit) -> String? = { _, _ -> null },
     chordProvider: String? = null, onChordProvider: (String?) -> Unit = {},
+    /** The live spectrum tap, for auto-offset listening; null hides its Auto button. */
+    spectrum: com.volvasight.muvyn.player.SpectrumTap? = null,
 ) {
     val song = state.current ?: return
     val hider = remember(mode) { Hider() }

@@ -331,6 +331,9 @@ private fun RailwayMetro(
     BoxWithConstraints(modifier.then(tap)) {
         val w = maxWidth; val h = maxHeight
         val spacing = (w / maxOf(4, current.words.size)).coerceIn(64.dp, if (compact) 92.dp else 108.dp)
+        // a station this far past either edge is off show; named so the comparisons below
+        // read as comparisons, not as type arguments on the station's x
+        val offscreen = -spacing
         val midY = h * if (short) .42f else .46f
         val rise = if (short) 52.dp else 68.dp
         // every station on show: the line before above-left, this line through the middle,
@@ -355,7 +358,7 @@ private fun RailwayMetro(
             // sung track bright, track still to come dim
             for (i in 0 until stations.size - 1) {
                 val a = stations[i]; val b = stations[i + 1]
-                if (b.x < (-spacing) || a.x > w + spacing) continue
+                if (b.x < offscreen || a.x > w + spacing) continue
                 val path = Path().apply {
                     moveTo(px(a.x), px(a.y))
                     val bend = px(spacing) * .55f
@@ -365,7 +368,7 @@ private fun RailwayMetro(
                 drawPath(path, lineColor(b.line).copy(alpha = .28f + .72f * lit), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
             }
             stations.forEach { st ->
-                if (st.x < (-spacing) || st.x > w + spacing) return@forEach
+                if (st.x < offscreen || st.x > w + spacing) return@forEach
                 val c = Offset(px(st.x), px(st.y))
                 val colour = lineColor(st.line)
                 if (st.sung) {
@@ -382,7 +385,7 @@ private fun RailwayMetro(
             }
         }
         stations.forEach { st ->
-            if (st.x < (-spacing) || st.x > w + spacing) return@forEach
+            if (st.x < offscreen || st.x > w + spacing) return@forEach
             Text(
                 st.word,
                 Modifier.offset(x = st.x - 60.dp, y = st.y + 14.dp).width(120.dp),
