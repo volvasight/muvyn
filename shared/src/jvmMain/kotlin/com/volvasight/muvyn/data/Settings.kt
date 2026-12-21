@@ -34,6 +34,10 @@ enum class LyricsStyle(val label: String) {
     val centered: Boolean get() = this != Classic && this != NightGlass
 }
 
+/** How voice control is called: one tap of the mic per command (the default), or Full voice,
+ *  which keeps listening and runs each command as it is heard. Full voice is opt-in only. */
+enum class VoiceMode { Tap, Full }
+
 const val FIRST_LAUNCH_SEEN = "first_launch_seen"
 
 /**
@@ -423,6 +427,11 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
     val lyricsStyle: StateFlow<LyricsStyle> = _lyricsStyle
     fun setLyricsStyle(style: LyricsStyle) { _lyricsStyle.value = style; prefs.edit().putString(LYRICS_STYLE, style.name).apply() }
 
+    private val _voiceMode = MutableStateFlow(runCatching { VoiceMode.valueOf(prefs.getString(VOICE_MODE, null)!!) }.getOrDefault(VoiceMode.Tap))
+    /** Tap mic per command (default) or Full voice, always listening while the app is open. Chosen in Settings > Sound & playback. */
+    val voiceMode: StateFlow<VoiceMode> = _voiceMode
+    fun setVoiceMode(mode: VoiceMode) { _voiceMode.value = mode; prefs.edit().putString(VOICE_MODE, mode.name).apply() }
+
     private val _floatingLyrics = MutableStateFlow(prefs.getBoolean(FLOATING_LYRICS, false))
     /** The sung line in a pill over other apps. Off unless turned on in Settings > Lyrics (and Android allows drawing over apps). */
     val floatingLyrics: StateFlow<Boolean> = _floatingLyrics
@@ -526,6 +535,7 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
         const val LYRICS_WORD_SYNC = "lyrics_word_sync"
         const val LYRICS_STYLE = "lyrics_style"
         const val FLOATING_LYRICS = "floating_lyrics"
+        const val VOICE_MODE = "voice_mode"
         /** Followed by a song id. */
         const val LYRICS_SHIFT = "lyrics_shift_"
         const val LYRICS_PICK = "lyrics_pick_"

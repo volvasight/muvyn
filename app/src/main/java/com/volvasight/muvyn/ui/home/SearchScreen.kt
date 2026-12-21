@@ -61,7 +61,7 @@ import com.volvasight.muvyn.ui.components.SongRow
 import com.volvasight.muvyn.ui.voice.MicButton
 
 @Composable
-fun SearchScreen(vm: HomeViewModel, onMore: (Song) -> Unit, bottomInset: Dp, actions: PageActions, modifier: Modifier = Modifier, onMood: (Mood) -> Unit = {}, onVoice: (() -> Unit)? = null) {
+fun SearchScreen(vm: HomeViewModel, onMore: (Song) -> Unit, bottomInset: Dp, actions: PageActions, modifier: Modifier = Modifier, onMood: (Mood) -> Unit = {}, onVoice: (() -> Unit)? = null, voiceListening: Boolean = false) {
     val search by vm.search.collectAsStateWithLifecycle()
     val text by vm.queryText.collectAsStateWithLifecycle()
     val saved by vm.savedIds.collectAsStateWithLifecycle()
@@ -72,7 +72,7 @@ fun SearchScreen(vm: HomeViewModel, onMore: (Song) -> Unit, bottomInset: Dp, act
         text, vm::onQueryChanged, search, saved, history, local = local,
         onPlay = vm::playFromSearch, onRetry = vm::retry, onSubmit = vm::submit, onMore = onMore,
         onRemove = vm.recentSearches::remove, onClearHistory = vm.recentSearches::clear, onLoadMore = vm::loadMore,
-        modifier = modifier, bottomInset = bottomInset, type = type, onType = vm::onTypeChanged, actions = actions, onMood = onMood, onVoice = onVoice,
+        modifier = modifier, bottomInset = bottomInset, type = type, onType = vm::onTypeChanged, actions = actions, onMood = onMood, onVoice = onVoice, voiceListening = voiceListening,
     )
 }
 
@@ -87,6 +87,8 @@ fun SearchContent(
     type: SearchType = SearchType.SONGS, onType: (SearchType) -> Unit = {}, actions: PageActions = PageActions(), onMood: (Mood) -> Unit = {},
     /** The big mic beside the search box, for hands on the wheel; null hides it. */
     onVoice: (() -> Unit)? = null,
+    /** Full voice is listening: the mic stays lit in the accent. */
+    voiceListening: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     // the search itself waits for a pause in typing; what the box holds is what counts here
@@ -99,7 +101,7 @@ fun SearchContent(
                 Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
             ) {
                 SearchField(text, onText, onSubmit, Modifier.weight(1f))
-                if (onVoice != null) MicButton(onVoice)
+                if (onVoice != null) MicButton(onVoice, listening = voiceListening)
             }
             if (results) TypeRow(type, onType)
         }

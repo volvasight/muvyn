@@ -439,11 +439,35 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     }
     val goTo: (String) -> Unit = { r -> nav.goToTab(r) }
 
-    // voice search/control (drivers asked): the mic on Search and Now playing opens the
-    // listening sheet; understood commands land here. The microphone only ever runs
-    // inside that sheet, after the tap — no wake word, nothing in the background.
+    // voice search/control (drivers asked): in Tap mode (the default) the mic on Search and
+    // Now playing opens the listening sheet, one command per tap. In Full voice (opt-in in
+    // Settings) the session keeps listening while the app is open and the mic stays lit in
+    // the accent; tapping it stops the session, tapping again restarts it. Either way the
+    // microphone never runs without that lit mic or the sheet on screen.
     var voiceOrigin by remember { mutableStateOf<com.volvasight.muvyn.ui.voice.VoiceOrigin?>(null) }
     fun voiceSay(text: String) { snackbar.currentSnackbarData?.dismiss(); scope.launch { snackbar.showSnackbar(text) } }
+    val voiceMode by c.settings.voiceMode.collectAsStateWithLifecycle()
+    var fullVoiceOn by remember { mutableStateOf(false) }
+    val askFullMic = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) { fullVoiceOn = true; voiceSay("Full voice nyala, MUVYN mendengarkan") }
+        else voiceSay("Izin mikrofon ditolak, jadi Full voice tidak bisa jalan.")
+    }
+    fun micTapped(origin: com.volvasight.muvyn.ui.voice.VoiceOrigin) {
+        if (voiceMode != com.volvasight.muvyn.data.VoiceMode.Full) { voiceOrigin = origin; return }
+        if (fullVoiceOn) { fullVoiceOn = false; voiceSay("Full voice mati") }
+        else if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            fullVoiceOn = true; voiceSay("Full voice nyala, MUVYN mendengarkan")
+        } else askFullMic.launch(android.Manifest.permission.RECORD_AUDIO)
+    }
+    // switching to Full voice in Settings starts the session at once (the permission was
+    // asked there); switching back to Tap stops it. Reopening the app with Full voice kept
+    // also resumes it — the lit mic says so — but never asks for the permission unprompted.
+    LaunchedEffect(voiceMode) {
+        fullVoiceOn = voiceMode == com.volvasight.muvyn.data.VoiceMode.Full &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
     fun voicePlayTop(query: String) {
         voiceSay("Mencari “$query”…")
         scope.launch {
@@ -639,7 +663,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                         composable(Routes.SETTINGS_CHANGELOG) { com.volvasight.muvyn.ui.settings.ChangeLogSettings(c.updates, { nav.popBackStack() }, inset) }
                         composable(Routes.EQUALIZER) { com.volvasight.muvyn.ui.settings.EqualizerScreen(c.settings, c.spectrum, c.autoEq, player.isPlaying, { nav.popBackStack() }, inset) }
                         composable(Routes.STORAGE) { com.volvasight.muvyn.ui.settings.StorageScreen(settingsVm, { nav.popBackStack() }, inset, backup = backupActions) }
-                        composable(Routes.SEARCH) { SearchScreen(home, openMenu, inset, pageActions, onMood = { nav.navigate(Routes.mood(it)) { launchSingleTop = true } }, onVoice = { voiceOrigin = com.volvasight.muvyn.ui.voice.VoiceOrigin.Search }) }
+                        composable(Routes.SEARCH) { SearchScreen(home, openMenu, inset, pageActions, onMood = { nav.navigate(Routes.mood(it)) { launchSingleTop = true } }, onVoice = { micTapped(com.volvasight.muvyn.ui.voice.VoiceOrigin.Search) }, voiceListening = fullVoiceOn) }
                         composable(Routes.MOOD, listOf(navArgument("name") { type = NavType.StringType; defaultValue = "" })) { e ->
                             // a name no tile has (saved state after a rename): nothing to show, back to Search
                             val mood = MOODS.firstOrNull { it.name == e.arguments!!.getString("name") }
@@ -716,7 +740,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     lyricsStyle = lyricsStyle, onLyricsStyle = c.settings::setLyricsStyle,
                     chords = chords, onChordsToggle = npVm::onChordsToggled, onRetryChords = npVm::retryChords,
                     chordProvider = chordProvider, onChordProvider = c.settings::setChordProvider, spectrum = c.spectrum,
-                    onVoice = { voiceOrigin = com.volvasight.muvyn.ui.voice.VoiceOrigin.NowPlaying },
+                    onVoice = { micTapped(com.volvasight.muvyn.ui.voice.VoiceOrigin.NowPlaying) }, voiceListening = fullVoiceOn,
                     art = nowPlayingArt, onArt = c.settings::setNowPlayingArt,
                     savedAudioPath = { id -> c.db.songs().get(id)?.filePath },
                     downloadSong = { song, onProgress ->
@@ -779,6 +803,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                 Box(Modifier.fillMaxSize()) { SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) }
             }
             com.volvasight.muvyn.ui.voice.VoiceHost(voiceOrigin, { voiceOrigin = null }, ::runVoice)
+            com.volvasight.muvyn.ui.voice.FullVoiceHost(fullVoiceOn, { runVoice(it, com.volvasight.muvyn.ui.voice.VoiceOrigin.NowPlaying) }) { fullVoiceOn = false; voiceSay(it) }
             // after Now playing, so a picture made from its menu opens on top of it
             incoming?.let { got ->
                 ImportSharedPage(

@@ -31,6 +31,29 @@ sealed interface VoiceCommand {
     data class Unknown(val heard: String) : VoiceCommand
 }
 
+/**
+ * In Full voice the microphone hears the music too, so only a sentence that plainly asks
+ * for something runs: a control word, "putar …" or "cari …". Plain words — sung lyrics,
+ * conversation — are let go, never turned into a search nobody asked for.
+ */
+fun fullVoiceRuns(command: VoiceCommand): Boolean = when (command) {
+    is VoiceCommand.Unknown -> false
+    is VoiceCommand.SearchQuery -> command.explicit
+    else -> true
+}
+
+/**
+ * How long Full voice waits before listening again after [error] (a SpeechRecognizer
+ * error code), given [failures] errors in a row; null means stop for good (permission
+ * gone). The wait grows so a dead network or a silent car never becomes a tight loop
+ * burning battery: no-match and timeout are the normal quiet case and stay short.
+ */
+fun fullVoiceRetryMs(error: Int, failures: Int): Long? = when (error) {
+    9 -> null // ERROR_INSUFFICIENT_PERMISSIONS: the mic permission was taken away
+    7, 6 -> 600L // ERROR_NO_MATCH / ERROR_SPEECH_TIMEOUT: nobody said a command
+    else -> minOf(1_000L shl failures.coerceIn(0, 3), 8_000L)
+}
+
 /** Example commands shown when one is not understood, and under the listening sheet. */
 val VOICE_EXAMPLES = listOf(
     "“Putar Payung Teduh”",

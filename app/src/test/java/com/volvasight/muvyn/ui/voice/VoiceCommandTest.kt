@@ -1,6 +1,9 @@
 package com.volvasight.muvyn.ui.voice
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Every spoken command a driver might say, in Indonesian and English. */
@@ -82,5 +85,29 @@ class VoiceCommandTest {
         assertEquals(VoiceCommand.Unknown("volume"), parseVoiceCommand("volume"))
         assertEquals(VoiceCommand.Unknown("putar lagu"), parseVoiceCommand("putar lagu"))
         assertEquals(VoiceCommand.Unknown("cari"), parseVoiceCommand("cari"))
+    }
+
+    @Test fun fullVoiceOnlyRunsPlainCommands() {
+        // controls and explicit putar/cari run; plain words (sung lyrics, chat) never do
+        assertTrue(fullVoiceRuns(parseVoiceCommand("berikutnya")))
+        assertTrue(fullVoiceRuns(parseVoiceCommand("jeda")))
+        assertTrue(fullVoiceRuns(parseVoiceCommand("putar Payung Teduh")))
+        assertTrue(fullVoiceRuns(parseVoiceCommand("cari Payung Teduh")))
+        assertTrue(fullVoiceRuns(parseVoiceCommand("volume naik")))
+        assertFalse(fullVoiceRuns(parseVoiceCommand("Payung Teduh")))
+        assertFalse(fullVoiceRuns(parseVoiceCommand("ku ingin berdua denganmu")))
+        assertFalse(fullVoiceRuns(parseVoiceCommand("")))
+        assertFalse(fullVoiceRuns(parseVoiceCommand("volume")))
+    }
+
+    @Test fun fullVoiceRetryWaitsGrowAndPermissionStops() {
+        // SpeechRecognizer codes: 7 no-match, 6 speech-timeout, 9 insufficient permissions, 2 network
+        assertEquals(600L, fullVoiceRetryMs(7, 0))
+        assertEquals(600L, fullVoiceRetryMs(6, 5))
+        assertNull(fullVoiceRetryMs(9, 0))
+        assertEquals(1_000L, fullVoiceRetryMs(2, 0))
+        assertEquals(2_000L, fullVoiceRetryMs(2, 1))
+        assertEquals(8_000L, fullVoiceRetryMs(2, 3))
+        assertEquals(8_000L, fullVoiceRetryMs(2, 20))
     }
 }

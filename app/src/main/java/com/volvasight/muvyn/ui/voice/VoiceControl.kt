@@ -10,6 +10,7 @@ import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,16 +56,20 @@ enum class VoiceOrigin { Search, NowPlaying }
  * [plain] (no fill, like its neighbours) on Now playing.
  */
 @Composable
-fun MicButton(onClick: () -> Unit, modifier: Modifier = Modifier, plain: Boolean = false) {
+fun MicButton(onClick: () -> Unit, modifier: Modifier = Modifier, plain: Boolean = false, listening: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
+    // Full voice on: the mic fills with the accent and wears a ring, on Search and Now
+    // playing alike, so it is plain to see that MUVYN is listening; a tap stops the session
+    val filled = listening || !plain
     Box(
         modifier.size(56.dp).clip(CircleShape)
-            .let { if (plain) it else it.background(scheme.primary) }
+            .let { if (filled) it.background(scheme.primary) else it }
+            .let { if (listening) it.border(3.dp, scheme.onPrimary.copy(alpha = .55f), CircleShape) else it }
             .clickable(role = Role.Button, onClickLabel = "Voice search and control", onClick = onClick)
-            .semantics { contentDescription = "Voice search and control" },
+            .semantics { contentDescription = if (listening) "Full voice listening, tap to stop" else "Voice search and control" },
         Alignment.Center,
     ) {
-        Icon(Icons.Mic, null, Modifier.size(28.dp), tint = if (plain) scheme.onSurfaceVariant else scheme.onPrimary)
+        Icon(Icons.Mic, null, Modifier.size(28.dp), tint = if (filled) scheme.onPrimary else scheme.onSurfaceVariant)
     }
 }
 
@@ -201,12 +206,90 @@ fun VoiceHost(origin: VoiceOrigin?, onDismiss: () -> Unit, onCommand: (VoiceComm
                 "Mikrofon hanya menyala saat kamu mengetuk tombol mic. MUVYN tidak mendengarkan terus-menerus.",
                 color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
             )
-            Row(Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (state is VoiceUi.Unknown || (state is VoiceUi.Problem && state.canRetry)) {
                     Button(onClick = { attempt++ }) { Text("Coba lagi") }
                 }
                 TextButton(onDismiss) { Text(if (state is VoiceUi.Listening || state is VoiceUi.Heard) "Batal" else "Tutup") }
             }
+        }
+    }
+}
+
+/**
+ * Full voice: while [active], listen, run each understood command, listen again — no tap
+ * per command, for hands that stay on the wheel. It lives only inside the open app: the
+ * composition going away (app closed or swiped from recents) destroys the recognizer, and
+ * the accent-lit mic on Search/Now playing is the standing indicator. Plain words and
+ * unknown sentences are let go silently ([fullVoiceRuns]) because the music itself is
+ * audible to the recognizer. Errors retry after a growing pause ([fullVoiceRetryMs]);
+ * a fatal one — permission taken away, no recognizer on this phone — calls [onFatal]
+ * once with an honest message and stops.
+ */
+@Composable
+fun FullVoiceHost(active: Boolean, onCommand: (VoiceCommand) -> Unit, onFatal: (String) -> Unit) {
+    if (!active) return
+    val context = LocalContext.current
+    val command by androidx.compose.runtime.rememberUpdatedState(onCommand)
+    val fatal by androidx.compose.runtime.rememberUpdatedState(onFatal)
+    DisposableEffect(Unit) {
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            fatal("Pengenalan suara tidak tersedia di HP ini, jadi Full voice dimatikan.")
+            return@DisposableEffect onDispose {}
+        }
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        var stopped = false
+        var failures = 0
+        var usePhoneLanguage = false
+        fun intent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (usePhoneLanguage) Locale.getDefault().toLanguageTag() else "id-ID")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "id-ID")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        fun listen(delayMs: Long) {
+            if (stopped) return
+            handler.postDelayed({
+                if (!stopped) runCatching { recognizer.startListening(intent()) }
+                    .onFailure { if (!stopped) { stopped = true; fatal("Pengenalan suara tidak bisa dimulai di HP ini, jadi Full voice dimatikan.") } }
+            }, delayMs)
+        }
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onResults(results: Bundle?) {
+                failures = 0
+                val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                val parsed = parseVoiceCommand(heard)
+                if (fullVoiceRuns(parsed)) command(parsed)
+                listen(350)
+            }
+            override fun onError(error: Int) {
+                if (stopped) return
+                // 12/13: Indonesian not supported on this phone — carry on in the phone's own language
+                if ((error == 12 || error == 13) && !usePhoneLanguage) { usePhoneLanguage = true; failures = 0; listen(350); return }
+                val wait = fullVoiceRetryMs(error, failures)
+                if (wait == null) {
+                    stopped = true
+                    fatal("Izin mikrofon dicabut, jadi Full voice dimatikan. Nyalakan lagi lewat tombol mic atau Settings.")
+                    return
+                }
+                if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) failures++
+                listen(wait)
+            }
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        listen(0)
+        onDispose {
+            stopped = true
+            handler.removeCallbacksAndMessages(null)
+            runCatching { recognizer.cancel() }
+            recognizer.destroy()
         }
     }
 }

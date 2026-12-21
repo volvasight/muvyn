@@ -81,6 +81,16 @@ fun SoundSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, on
     val eqOn by s.eqOn.collectAsStateWithLifecycle()
     val eqPreset by s.eqPreset.collectAsStateWithLifecycle()
     val tune by s.tune.collectAsStateWithLifecycle()
+    val voiceMode by s.voiceMode.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var voiceNote by remember { mutableStateOf<String?>(null) }
+    // Full voice asks for the microphone the moment it is picked; refused, the choice stays Tap
+    val askVoiceMic = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) { s.setVoiceMode(com.volvasight.muvyn.data.VoiceMode.Full); voiceNote = null }
+        else voiceNote = "Izin mikrofon ditolak, jadi tetap Tap mic. Izin bisa diberikan lagi lewat pilihan ini atau pengaturan HP."
+    }
     Page("Sound & playback", onBack, bottomInset) {
         Group("Quality") {
             SwitchItem("Data saver", "Lower quality on mobile data. Wi-Fi stays high.", dataSaver, s::setDataSaver)
@@ -103,6 +113,28 @@ fun SoundSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, on
             if (fade > 0) Item("Transition", "How one song runs into the next. Auto picks for each pair.", below = true) {
                 Segments(com.volvasight.muvyn.player.TransitionStyle.entries.map { it.label.substringBefore(' ') }, transition, Modifier.fillMaxWidth(), fill = true) { s.setTransition(it) }
             }
+        }
+        Group("Voice control") {
+            Item(
+                "Voice control",
+                when (voiceMode) {
+                    com.volvasight.muvyn.data.VoiceMode.Tap -> "Tap mic: ketuk tombol mic, lalu bilang perintahnya. Mikrofon hanya menyala saat itu."
+                    com.volvasight.muvyn.data.VoiceMode.Full -> "Full voice: MUVYN terus mendengarkan selama app terbuka, tanpa ketuk. Ketuk tombol mic yang menyala untuk berhenti."
+                },
+                below = true,
+            ) {
+                Segments(listOf("Tap mic", "Full voice"), voiceMode.ordinal, Modifier.fillMaxWidth(), fill = true) { pick ->
+                    if (pick == 0) { s.setVoiceMode(com.volvasight.muvyn.data.VoiceMode.Tap); voiceNote = null }
+                    else if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        s.setVoiceMode(com.volvasight.muvyn.data.VoiceMode.Full); voiceNote = null
+                    } else askVoiceMic.launch(android.Manifest.permission.RECORD_AUDIO)
+                }
+            }
+            Item(
+                "Tentang Full voice",
+                "Full voice memakai mikrofon terus-menerus, jadi baterai lebih boros. Suaramu diubah jadi teks oleh layanan pengenalan suara HP-mu, dan musik yang sedang main bisa ikut terdengar olehnya — karena itu hanya perintah jelas yang dijalankan (\"putar …\", \"berikutnya\", \"jeda\"), kata biasa diabaikan. Sesi berhenti saat app ditutup. Default-nya tetap Tap mic.",
+            )
+            voiceNote?.let { Item("Izin mikrofon", it) }
         }
         Group("Headphones") {
             SwitchItem("Mono audio", "Left and right mixed into one. For one earbud or hearing in one ear.", mono, s::setMono)
