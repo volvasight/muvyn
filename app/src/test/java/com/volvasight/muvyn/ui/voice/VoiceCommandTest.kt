@@ -164,9 +164,11 @@ class VoiceCommandTest {
 
     @Test fun fullVoiceRetryWaitsGrowAndPermissionStops() {
         // SpeechRecognizer codes: 7 no-match, 6 speech-timeout, 9 insufficient permissions, 2 network
-        // quiet retries wait long enough that restarts stop pausing the music
-        assertEquals(1_800L, fullVoiceRetryMs(7, 0))
-        assertEquals(1_800L, fullVoiceRetryMs(6, 5))
+        // quiet retries stay short enough that a call spoken into the restart
+        // gap is not answered seconds late; the focus shield, not this wait,
+        // is what stops restarts pausing the music
+        assertEquals(900L, fullVoiceRetryMs(7, 0))
+        assertEquals(900L, fullVoiceRetryMs(6, 5))
         assertNull(fullVoiceRetryMs(9, 0))
         assertEquals(1_000L, fullVoiceRetryMs(2, 0))
         assertEquals(2_000L, fullVoiceRetryMs(2, 1))
@@ -197,5 +199,32 @@ class VoiceCommandTest {
         // and without the call a partial is still just the song singing
         assertNull(fullVoicePartialAction("berikutnya"))
         assertNull(fullVoicePartialAction("jeda dulu sayang"))
+    }
+
+    @Test fun wakeGlowLightsOnTheFirstPartialWithTheCall() {
+        // the marker must answer the moment a partial begins with the call,
+        // before the sentence settles or ends (Kyra, v0.1.57: far too late)
+        assertTrue(fullVoiceWakeHeard("hey muvyn"))
+        assertTrue(fullVoiceWakeHeard("hey muvyn berikutnya"))
+        assertTrue(fullVoiceWakeHeard("hai muvin putar Payung"))
+        assertTrue(fullVoiceWakeHeard("halo muvyn"))
+        // half a call is not a call yet, and the words mid-lyric light nothing
+        assertFalse(fullVoiceWakeHeard("hey"))
+        assertFalse(fullVoiceWakeHeard("dia bilang hey muvyn berikutnya"))
+        assertFalse(fullVoiceWakeHeard("berikutnya"))
+        assertFalse(fullVoiceWakeHeard(""))
+        // a custom call replaces the default here too
+        val own = mapOf("wake" to "hei bro")
+        assertTrue(fullVoiceWakeHeard("hei bro next", own))
+        assertFalse(fullVoiceWakeHeard("hey muvyn next", own))
+    }
+
+    @Test fun fullVoiceAnswersFastWithoutLosingTheShield() {
+        // settle and silence hints are the fast values, not v0.1.57's slow ones
+        assertEquals(250L, FULL_VOICE_PARTIAL_SETTLE_MS)
+        assertTrue(FULL_VOICE_COMPLETE_SILENCE_MS < 4_000L)
+        assertTrue(FULL_VOICE_POSSIBLY_COMPLETE_SILENCE_MS < 4_000L)
+        // and the music shield is untouched by the speed-up
+        assertFalse(playerHandlesAudioFocus(fullVoiceListening = true))
     }
 }

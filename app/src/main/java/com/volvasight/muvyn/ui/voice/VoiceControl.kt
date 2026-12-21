@@ -309,13 +309,15 @@ fun VoiceHost(origin: VoiceOrigin?, phrases: Map<String, String> = emptyMap(), o
  * a fatal one — permission taken away, no recognizer on this phone — calls [onFatal]
  * once with an honest message and stops.
  *
- * Restarts are kept rare and quiet: each one can beep and ask the phone for audio
- * focus, which paused Kyra's music over and over in v0.1.55. So one listening
- * session is asked to run long (silence extras, partial results on), an exact
- * control command runs from a settled partial instead of waiting for the session
- * to end, quiet retries wait longer, and the player shields the music from focus
- * loss while the session runs (see playerHandlesAudioFocus). How much of this a
- * phone honours is up to its speech service.
+ * Restarts can beep and ask the phone for audio focus, which paused Kyra's music
+ * over and over in v0.1.55 — the player shields the music from focus loss while
+ * the session runs (see playerHandlesAudioFocus), and that shield, not a long
+ * silence, is what keeps the song playing now. So the session answers fast: the
+ * glow lights on the first partial that begins with the call, an exact control
+ * command runs from a briefly settled partial, and the silence hints end a
+ * sentence about a second after the voice stops instead of four (v0.1.57 felt
+ * ignored with the mic close). How much of this a phone honours is up to its
+ * speech service.
  */
 @Composable
 fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), onAwaiting: (Boolean) -> Unit = {}, onWake: () -> Unit = {}, onCommand: (VoiceCommand) -> Unit, onFatal: (String) -> Unit) {
@@ -336,7 +338,12 @@ fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), on
         var stopped = false
         var failures = 0
         var wakeUntil = 0L
-        val closeWindow = Runnable { if (!stopped) awaiting(false) }
+        // the glow already pulsed for the call being spoken: a partial, the window
+        // opening and the final result can all report the same call, pulse once.
+        // Reset when a fresh session starts or the window closes unused, so the
+        // next call pulses again.
+        var wakePulseShown = false
+        val closeWindow = Runnable { if (!stopped) { wakePulseShown = false; awaiting(false) } }
         var usePhoneLanguage = false
         // one restart at a time: a result, an error and a settled partial can all
         // ask for the next session, and two starts in a row beep and grab focus twice
@@ -346,19 +353,21 @@ fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), on
         var swallowCallback = false
         var lastPartial = ""
         var confirmPartial: Runnable? = null
+        fun pulseWake() { if (!wakePulseShown) { wakePulseShown = true; wakeHeard() } }
         fun intent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (usePhoneLanguage) Locale.getDefault().toLanguageTag() else "id-ID")
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "id-ID")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            // one long session instead of restart after restart: every restart can
-            // beep and ask for audio focus, and the music paused each time. These
-            // are hints — each phone's speech service honours them its own way —
-            // and exact control commands still run promptly from partials below.
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 8_000L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4_000L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 4_000L)
+            // short silence hints so a finished sentence ends about a second
+            // after the voice stops, not four: at 4 s the call answered far too
+            // late (Kyra, v0.1.57). Restarts come a little more often and can
+            // beep, but the focus shield keeps them from pausing the music.
+            // Hints only — each phone's speech service honours them its own way.
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, FULL_VOICE_MIN_LENGTH_MS)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, FULL_VOICE_COMPLETE_SILENCE_MS)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, FULL_VOICE_POSSIBLY_COMPLETE_SILENCE_MS)
         }
         fun listen(delayMs: Long) {
             if (stopped || restartQueued) return
@@ -368,13 +377,15 @@ fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), on
                 // the stopped sentence never called back: its swallow must not eat
                 // the next session's first result
                 swallowCallback = false
+                // a fresh session outside the wake window may pulse for its call;
+                // inside the window the call already pulsed and must not again
+                if (System.currentTimeMillis() >= wakeUntil) wakePulseShown = false
                 if (!stopped) runCatching { recognizer.startListening(intent()) }
                     .onFailure { if (!stopped) { stopped = true; fatal("Pengenalan suara tidak bisa dimulai di HP ini, jadi Full voice dimatikan.") } }
             }, delayMs)
         }
         fun openWindow() {
-            // a partial and its final can both report the lone call: pulse once
-            if (System.currentTimeMillis() >= wakeUntil) wakeHeard()
+            pulseWake()
             wakeUntil = System.currentTimeMillis() + WAKE_WINDOW_MS
             awaiting(true)
             handler.removeCallbacks(closeWindow)
@@ -384,9 +395,9 @@ fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), on
             when (result) {
                 FullVoiceResult.WakeOnly -> openWindow()
                 is FullVoiceResult.Run -> {
-                    // call and command in one sentence: the call was just heard, so
-                    // the marker pulses now; inside the window it already pulsed
-                    if (System.currentTimeMillis() >= wakeUntil) wakeHeard()
+                    // call and command in one sentence: pulse now unless the
+                    // partial already did, or the window's call did
+                    if (System.currentTimeMillis() >= wakeUntil) pulseWake()
                     wakeUntil = 0L
                     handler.removeCallbacks(closeWindow)
                     awaiting(false)
@@ -409,6 +420,10 @@ fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), on
                     ?.firstOrNull()?.trim().orEmpty()
                 if (heard.isEmpty() || heard == lastPartial) return
                 lastPartial = heard
+                // the marker answers at once: the first partial that begins with
+                // the call lights the glow, no waiting for the sentence to settle
+                // or end — that wait is what felt like being ignored (v0.1.57)
+                if (fullVoiceWakeHeard(heard, ownPhrases)) pulseWake()
                 confirmPartial?.let { handler.removeCallbacks(it) }
                 val action = fullVoicePartialAction(heard, ownPhrases, awaiting = System.currentTimeMillis() < wakeUntil) ?: return
                 if (action == FullVoiceResult.WakeOnly) { openWindow(); return }
@@ -421,10 +436,10 @@ fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), on
                     failures = 0
                     runResult(action)
                     runCatching { recognizer.stopListening() }
-                    listen(700)
+                    listen(350)
                 }
                 confirmPartial = confirm
-                handler.postDelayed(confirm, 600)
+                handler.postDelayed(confirm, FULL_VOICE_PARTIAL_SETTLE_MS)
             }
             override fun onResults(results: Bundle?) {
                 confirmPartial?.let { handler.removeCallbacks(it) }
@@ -433,7 +448,7 @@ fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), on
                 failures = 0
                 val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                 runResult(parseFullVoice(heard, ownPhrases, awaiting = System.currentTimeMillis() < wakeUntil))
-                listen(700)
+                listen(350)
             }
             override fun onError(error: Int) {
                 confirmPartial?.let { handler.removeCallbacks(it) }
@@ -441,7 +456,7 @@ fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), on
                 if (swallowCallback) { swallowCallback = false; return }
                 if (stopped) return
                 // 12/13: Indonesian not supported on this phone — carry on in the phone's own language
-                if ((error == 12 || error == 13) && !usePhoneLanguage) { usePhoneLanguage = true; failures = 0; listen(700); return }
+                if ((error == 12 || error == 13) && !usePhoneLanguage) { usePhoneLanguage = true; failures = 0; listen(350); return }
                 val wait = fullVoiceRetryMs(error, failures)
                 if (wait == null) {
                     stopped = true

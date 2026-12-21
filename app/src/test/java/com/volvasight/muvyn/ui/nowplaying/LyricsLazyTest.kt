@@ -141,6 +141,25 @@ class LyricsLazyTest {
         assertEquals(before, asked.size)
     }
 
+    @Test fun posterShownLooksLyricsUpAtOnceFollowsSongsAndNeverAsksTwice() {
+        val player = FakePlayer(one)
+        val vm = viewModel(player)
+        // Poster portrait before any tap: showing it is the ask (Kyra, v0.1.57:
+        // no lyrics until she tapped, because only Lyrics mode triggered lookup)
+        vm.onPosterShown()
+        awaitLine(vm, "line of Title One")
+        assertTrue(asked.isNotEmpty())
+        // recompositions and re-entering Poster ask nothing again
+        val before = asked.size
+        vm.onPosterShown()
+        vm.onPosterShown()
+        Thread.sleep(400)
+        assertEquals(before, asked.size)
+        // a song change while already in Poster is followed at once
+        player.play(two)
+        awaitLine(vm, "line of Title Two")
+    }
+
     @Test fun radioLyricsOnlyWhileThePanelIsOpenAndPlain() {
         val station = Song("radio:hits", "Hits FM", "", 0, null, streamUrl = "https://example.com/live.mp3")
         val player = FakePlayer(station)

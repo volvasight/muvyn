@@ -108,6 +108,21 @@ class NowPlayingViewModel(
     }
 
     /**
+     * The Poster layout is showing: its whole lower half is lyrics, so showing it
+     * is asking for them exactly as opening the lyrics panel is — look the current
+     * song up at once, and follow song changes from then on (the flow above).
+     * Idempotent on purpose: recompositions and re-entering Poster must not ask
+     * again (the source cache would answer, but the ask itself is waste), unlike
+     * [onLyricsOpened] where reopening the panel deliberately retries a miss.
+     * Kyra, v0.1.57: Poster portrait showed no lyrics until she tapped, because
+     * only the Lyrics mode ever called [onLyricsOpened] and Poster is a layout
+     * inside Cover mode, not a mode of its own.
+     */
+    fun onPosterShown() {
+        if (!lyricsOpened.value) lyricsOpened.value = true
+    }
+
+    /**
      * Whether the lyrics panel itself is open right now. A live station's song is looked up only
      * while it is: radio songs change on their own, and merely leaving the station playing must not
      * broadcast each one to the lyrics sites the way the prefetch after a first opening does for

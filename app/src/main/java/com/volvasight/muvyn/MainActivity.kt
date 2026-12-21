@@ -338,10 +338,19 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     var picture by remember { mutableStateOf<ShareTarget?>(null) }
     var incoming by remember { mutableStateOf<ShareText.Shared?>(null) }
     LaunchedEffect(showPlayer) { if (!showPlayer) npModeName = com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Cover.name }
-    LaunchedEffect(npMode) {
-        // a live station's song is looked up only while the panel is open (see NowPlayingViewModel)
-        npVm.onLyricsPanel(npMode == com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Lyrics)
+    // Poster is a layout inside Cover mode, not a mode: its lower half is lyrics,
+    // so showing it must ask for them just as opening the panel does (v0.1.57
+    // showed none until a tap). Keyed on visibility, not recomposition, and
+    // onPosterShown is idempotent; song changes while in Poster are followed by
+    // the view model's flow once lyrics are opened.
+    val posterShown = showPlayer && npMode == com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Cover &&
+        nowPlayingArt == com.volvasight.muvyn.data.NowPlayingArt.Poster
+    LaunchedEffect(npMode, posterShown) {
+        // a live station's song is looked up only while a lyrics surface is open
+        // (the panel, or Poster showing its lyrics — see NowPlayingViewModel)
+        npVm.onLyricsPanel(npMode == com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Lyrics || posterShown)
         if (npMode == com.volvasight.muvyn.ui.nowplaying.NowPlayingMode.Lyrics) npVm.onLyricsOpened()
+        if (posterShown) npVm.onPosterShown()
     }
     val haze = remember { HazeState() }
     val snackbar = remember { SnackbarHostState() }

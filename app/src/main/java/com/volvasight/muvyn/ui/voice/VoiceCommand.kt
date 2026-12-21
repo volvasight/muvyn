@@ -55,6 +55,29 @@ sealed interface FullVoiceResult {
 const val WAKE_WINDOW_MS = 6_000L
 
 /**
+ * How long an exact control command in a partial must stay unchanged before it runs.
+ * Short on purpose (Kyra, v0.1.57: the call answered far too late with the mic
+ * close): 600 ms of settle on top of the recognizer's own lag felt like being
+ * ignored. 250 ms still lets a growing sentence ("volume naik" on its way to
+ * "volume naik 3") change its mind, because any new partial restarts the wait.
+ */
+const val FULL_VOICE_PARTIAL_SETTLE_MS = 250L
+
+/**
+ * Silence hints for one Full voice listening session, in milliseconds: how long
+ * the recognizer is asked to wait after speech before ending the sentence.
+ * v0.1.56 asked for 4 s so restarts (and their beeps) stayed rare, but song
+ * requests and anything the partial path cannot run then waited those 4 s —
+ * Kyra's "telat banget". These shorter hints end a sentence about 1–1.5 s after
+ * the voice stops; restarts come a little more often, and the audio-focus
+ * shield (see [playerHandlesAudioFocus]) is what keeps them from pausing the
+ * music now, not the long silence. Hints only: each phone honours them its way.
+ */
+const val FULL_VOICE_MIN_LENGTH_MS = 1_000L
+const val FULL_VOICE_COMPLETE_SILENCE_MS = 1_500L
+const val FULL_VOICE_POSSIBLY_COMPLETE_SILENCE_MS = 1_000L
+
+/**
  * One Full voice sentence. Without the wake call at its start — and outside the window a
  * lone call opened ([awaiting]) — everything is ignored, lyrics and conversation alike,
  * even when they contain command words. "hey muvyn, next" runs at once; "hey muvyn" alone
@@ -84,6 +107,19 @@ fun parseFullVoice(raw: String, custom: Map<String, String> = emptyMap(), awaiti
     }
 }
 
+/**
+ * Whether a still-being-spoken partial already begins with the wake call, so the
+ * glow can light the moment the call is heard instead of after the sentence
+ * settles or ends (Kyra, v0.1.57: the marker existed but answered far too late).
+ * The call must lead the sentence, exactly as in [parseFullVoice]: a lyric that
+ * merely contains the words mid-line lights nothing and runs nothing.
+ */
+fun fullVoiceWakeHeard(raw: String, custom: Map<String, String> = emptyMap()): Boolean {
+    val tokens = voiceTokens(raw.trim()).map { it.word }
+    if (tokens.isEmpty()) return false
+    return wakePhrases(custom).any { phrase -> tokens.size >= phrase.size && tokens.take(phrase.size) == phrase }
+}
+
 /** The wake call as word lists: the listener's own phrases, or the default in its variants. */
 private fun wakePhrases(custom: Map<String, String>): List<List<String>> {
     val own = customPhrases(custom, "wake")
@@ -102,10 +138,12 @@ private fun wakePhrases(custom: Map<String, String>): List<List<String>> {
 fun fullVoiceRetryMs(error: Int, failures: Int): Long? = when (error) {
     9 -> null // ERROR_INSUFFICIENT_PERMISSIONS: the mic permission was taken away
     // ERROR_NO_MATCH / ERROR_SPEECH_TIMEOUT: nobody said a command. The wait is
-    // deliberately not short: every recognizer restart can beep and ask the phone
-    // for audio focus, and Kyra's phone paused the music as if someone kept
-    // calling. A quieter restart rhythm disturbs the song far less.
-    7, 6 -> 1_800L
+    // a balance: every recognizer restart can beep, but while it waits MUVYN is
+    // deaf, and at 1.8 s a call spoken into that gap answered seconds late
+    // (Kyra, v0.1.57). The focus shield keeps restarts from pausing the music,
+    // so the gap can be shorter than v0.1.56 dared; it is still not zero, so a
+    // silent car never becomes a tight restart loop.
+    7, 6 -> 900L
     else -> minOf(1_000L shl failures.coerceIn(0, 3), 8_000L)
 }
 
