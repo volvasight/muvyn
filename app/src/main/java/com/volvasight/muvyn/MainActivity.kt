@@ -448,6 +448,8 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     fun voiceSay(text: String) { snackbar.currentSnackbarData?.dismiss(); scope.launch { snackbar.showSnackbar(text) } }
     val voiceMode by c.settings.voiceMode.collectAsStateWithLifecycle()
     var fullVoiceOn by remember { mutableStateOf(false) }
+    var fullVoiceAwaiting by remember { mutableStateOf(false) }
+    val voicePhrases by c.settings.voicePhrases.collectAsStateWithLifecycle()
     val askFullMic = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -663,7 +665,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                         composable(Routes.SETTINGS_CHANGELOG) { com.volvasight.muvyn.ui.settings.ChangeLogSettings(c.updates, { nav.popBackStack() }, inset) }
                         composable(Routes.EQUALIZER) { com.volvasight.muvyn.ui.settings.EqualizerScreen(c.settings, c.spectrum, c.autoEq, player.isPlaying, { nav.popBackStack() }, inset) }
                         composable(Routes.STORAGE) { com.volvasight.muvyn.ui.settings.StorageScreen(settingsVm, { nav.popBackStack() }, inset, backup = backupActions) }
-                        composable(Routes.SEARCH) { SearchScreen(home, openMenu, inset, pageActions, onMood = { nav.navigate(Routes.mood(it)) { launchSingleTop = true } }, onVoice = { micTapped(com.volvasight.muvyn.ui.voice.VoiceOrigin.Search) }, voiceListening = fullVoiceOn) }
+                        composable(Routes.SEARCH) { SearchScreen(home, openMenu, inset, pageActions, onMood = { nav.navigate(Routes.mood(it)) { launchSingleTop = true } }, onVoice = { micTapped(com.volvasight.muvyn.ui.voice.VoiceOrigin.Search) }, voiceListening = fullVoiceOn, voiceAwaiting = fullVoiceAwaiting) }
                         composable(Routes.MOOD, listOf(navArgument("name") { type = NavType.StringType; defaultValue = "" })) { e ->
                             // a name no tile has (saved state after a rename): nothing to show, back to Search
                             val mood = MOODS.firstOrNull { it.name == e.arguments!!.getString("name") }
@@ -740,7 +742,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     lyricsStyle = lyricsStyle, onLyricsStyle = c.settings::setLyricsStyle,
                     chords = chords, onChordsToggle = npVm::onChordsToggled, onRetryChords = npVm::retryChords,
                     chordProvider = chordProvider, onChordProvider = c.settings::setChordProvider, spectrum = c.spectrum,
-                    onVoice = { micTapped(com.volvasight.muvyn.ui.voice.VoiceOrigin.NowPlaying) }, voiceListening = fullVoiceOn,
+                    onVoice = { micTapped(com.volvasight.muvyn.ui.voice.VoiceOrigin.NowPlaying) }, voiceListening = fullVoiceOn, voiceAwaiting = fullVoiceAwaiting,
                     art = nowPlayingArt, onArt = c.settings::setNowPlayingArt,
                     savedAudioPath = { id -> c.db.songs().get(id)?.filePath },
                     downloadSong = { song, onProgress ->
@@ -802,8 +804,8 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                 // the app's own snackbar sits under Now playing; this one shows the same message on top of it
                 Box(Modifier.fillMaxSize()) { SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) }
             }
-            com.volvasight.muvyn.ui.voice.VoiceHost(voiceOrigin, { voiceOrigin = null }, ::runVoice)
-            com.volvasight.muvyn.ui.voice.FullVoiceHost(fullVoiceOn, { runVoice(it, com.volvasight.muvyn.ui.voice.VoiceOrigin.NowPlaying) }) { fullVoiceOn = false; voiceSay(it) }
+            com.volvasight.muvyn.ui.voice.VoiceHost(voiceOrigin, voicePhrases, { voiceOrigin = null }, ::runVoice)
+            com.volvasight.muvyn.ui.voice.FullVoiceHost(fullVoiceOn, voicePhrases, { fullVoiceAwaiting = it }, { runVoice(it, com.volvasight.muvyn.ui.voice.VoiceOrigin.NowPlaying) }) { fullVoiceOn = false; fullVoiceAwaiting = false; voiceSay(it) }
             // after Now playing, so a picture made from its menu opens on top of it
             incoming?.let { got ->
                 ImportSharedPage(

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
@@ -82,6 +84,8 @@ fun SoundSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, on
     val eqPreset by s.eqPreset.collectAsStateWithLifecycle()
     val tune by s.tune.collectAsStateWithLifecycle()
     val voiceMode by s.voiceMode.collectAsStateWithLifecycle()
+    val voicePhrases by s.voicePhrases.collectAsStateWithLifecycle()
+    var editVoice by remember { mutableStateOf<Map<String, String>?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var voiceNote by remember { mutableStateOf<String?>(null) }
     // Full voice asks for the microphone the moment it is picked; refused, the choice stays Tap
@@ -119,7 +123,7 @@ fun SoundSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, on
                 "Voice control",
                 when (voiceMode) {
                     com.volvasight.muvyn.data.VoiceMode.Tap -> "Tap mic: ketuk tombol mic, lalu bilang perintahnya. Mikrofon hanya menyala saat itu."
-                    com.volvasight.muvyn.data.VoiceMode.Full -> "Full voice: MUVYN terus mendengarkan selama app terbuka, tanpa ketuk. Ketuk tombol mic yang menyala untuk berhenti."
+                    com.volvasight.muvyn.data.VoiceMode.Full -> "Full voice: panggil dulu \"hey muvyn\" (atau panggilanmu sendiri), baru perintahnya jalan — musik dan obrolan tanpa panggilan diabaikan. Ketuk tombol mic yang menyala untuk berhenti."
                 },
                 below = true,
             ) {
@@ -131,8 +135,13 @@ fun SoundSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, on
                 }
             }
             Item(
+                "Perintah saya",
+                "Panggilan \"${voicePhrases["wake"] ?: "hey muvyn"}\" dan frasa perintah versimu sendiri, bahasa apa pun. Perintah bawaan tetap jalan.",
+                onClick = { editVoice = voicePhrases },
+            ) { Chevron() }
+            Item(
                 "Tentang Full voice",
-                "Full voice memakai mikrofon terus-menerus, jadi baterai lebih boros. Suaramu diubah jadi teks oleh layanan pengenalan suara HP-mu, dan musik yang sedang main bisa ikut terdengar olehnya — karena itu hanya perintah jelas yang dijalankan (\"putar …\", \"berikutnya\", \"jeda\"), kata biasa diabaikan. Sesi berhenti saat app ditutup. Default-nya tetap Tap mic.",
+                "Full voice memakai mikrofon terus-menerus, jadi baterai lebih boros. Suaramu diubah jadi teks oleh layanan pengenalan suara HP-mu, dan musik yang sedang main bisa ikut terdengar olehnya — karena itu perintah hanya jalan sesudah panggilanmu (\"hey muvyn, berikutnya\" dalam satu kalimat, atau panggilan saja lalu perintahnya dalam 6 detik; cincin mic menebal saat menunggu). Tanpa panggilan, lirik dan obrolan diabaikan. Sesi berhenti saat app ditutup. Default-nya tetap Tap mic.",
             )
             voiceNote?.let { Item("Izin mikrofon", it) }
         }
@@ -147,6 +156,41 @@ fun SoundSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, on
                 }
             }
         }
+    }
+    editVoice?.let { draft ->
+        val labels = listOf(
+            "wake" to "Panggilan (wake word)", "play" to "Putar lagu", "search" to "Cari lagu",
+            "pause" to "Jeda", "resume" to "Lanjut", "next" to "Berikutnya", "previous" to "Sebelumnya",
+            "volume_up" to "Volume naik", "volume_down" to "Volume turun", "shuffle" to "Acak", "repeat" to "Ulangi",
+        )
+        AlertDialog(
+            onDismissRequest = { editVoice = null },
+            title = { Text("Perintah saya") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        "Isi frasa versimu sendiri, bahasa apa pun; beberapa frasa dipisah koma. Kosongkan untuk memakai bawaan Indonesia/Inggris, yang tetap jalan di samping frasamu. Frasamu menang kalau bentrok.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    labels.forEach { (key, label) ->
+                        androidx.compose.material3.OutlinedTextField(
+                            value = draft[key].orEmpty(),
+                            onValueChange = { editVoice = draft + (key to it.replace('\n', ' ')) },
+                            label = { Text(label) },
+                            placeholder = { Text(if (key == "wake") "hey muvyn" else "mis. sabanjure, gas") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    TextButton(onClick = { s.resetVoicePhrases(); editVoice = null }) { Text("Reset ke bawaan") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { s.setVoicePhrases(draft); editVoice = null }) { Text("Simpan") } },
+            dismissButton = { TextButton(onClick = { editVoice = null }) { Text("Batal") } },
+        )
     }
 }
 

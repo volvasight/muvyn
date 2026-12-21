@@ -32,14 +32,65 @@ sealed interface VoiceCommand {
 }
 
 /**
- * In Full voice the microphone hears the music too, so only a sentence that plainly asks
- * for something runs: a control word, "putar …" or "cari …". Plain words — sung lyrics,
- * conversation — are let go, never turned into a search nobody asked for.
+ * In Full voice the microphone hears the music too — Kyra's phone proved a sung line can
+ * flip it on and off — so nothing runs until the wake call is heard ("hey muvyn", or the
+ * listener's own phrase). After the call, only a sentence that plainly asks for something
+ * runs; plain words after the call are a song request, because the call already said intent.
  */
 fun fullVoiceRuns(command: VoiceCommand): Boolean = when (command) {
     is VoiceCommand.Unknown -> false
     is VoiceCommand.SearchQuery -> command.explicit
     else -> true
+}
+
+/** What one Full voice sentence did: ignored (no wake call), the call alone opening the
+ *  command window, or a command to run. */
+sealed interface FullVoiceResult {
+    data object Ignored : FullVoiceResult
+    data object WakeOnly : FullVoiceResult
+    data class Run(val command: VoiceCommand) : FullVoiceResult
+}
+
+/** How long the command window stays open after the wake call alone. */
+const val WAKE_WINDOW_MS = 6_000L
+
+/**
+ * One Full voice sentence. Without the wake call at its start — and outside the window a
+ * lone call opened ([awaiting]) — everything is ignored, lyrics and conversation alike,
+ * even when they contain command words. "hey muvyn, next" runs at once; "hey muvyn" alone
+ * opens the window for the next sentence. The default call is heard in its natural
+ * variants (hai/hei/hey/halo + muvyn/muvin); a custom call matches as written.
+ */
+fun parseFullVoice(raw: String, custom: Map<String, String> = emptyMap(), awaiting: Boolean = false): FullVoiceResult {
+    val heard = raw.trim()
+    if (heard.isEmpty()) return FullVoiceResult.Ignored
+    val tokens = voiceTokens(heard)
+    if (tokens.isEmpty()) return FullVoiceResult.Ignored
+    val wake = wakePhrases(custom).maxByOrNull { phrase ->
+        val n = phrase.size
+        if (tokens.size >= n && tokens.take(n).map { it.word } == phrase) n else 0
+    }
+    val wakeWords = wake?.size ?: 0
+    val called = wakeWords > 0 && tokens.take(wakeWords).map { it.word } == wake
+    if (!called && !awaiting) return FullVoiceResult.Ignored
+    val rest = if (called) heard.substring(tokens[wakeWords - 1].end).trim().trim('.', ',', '!', '?', ':', ';').trim() else heard
+    if (rest.isEmpty()) return FullVoiceResult.WakeOnly
+    val command = parseVoiceCommand(rest, custom)
+    return when {
+        command is VoiceCommand.Unknown -> FullVoiceResult.Ignored
+        // the call already said intent: plain words after it are the song they want
+        command is VoiceCommand.SearchQuery && !command.explicit -> FullVoiceResult.Run(VoiceCommand.PlayQuery(command.query))
+        else -> FullVoiceResult.Run(command)
+    }
+}
+
+/** The wake call as word lists: the listener's own phrases, or the default in its variants. */
+private fun wakePhrases(custom: Map<String, String>): List<List<String>> {
+    val own = customPhrases(custom, "wake")
+    if (own.isNotEmpty() && own != listOf(listOf("hey", "muvyn"))) return own
+    return listOf("hai", "hei", "hey", "halo").flatMap { greeting ->
+        listOf("muvyn", "muvin").map { name -> listOf(greeting, name) }
+    }
 }
 
 /**
@@ -56,6 +107,7 @@ fun fullVoiceRetryMs(error: Int, failures: Int): Long? = when (error) {
 
 /** Example commands shown when one is not understood, and under the listening sheet. */
 val VOICE_EXAMPLES = listOf(
+    "“Hey MUVYN, berikutnya” (Full voice)",
     "“Putar Payung Teduh”",
     "“Berikutnya” · “Jeda” · “Lanjut”",
     "“Volume naik” · “Volume 50”",
@@ -68,13 +120,19 @@ val VOICE_EXAMPLES = listOf(
  * itself contains a command word — "putar Berhenti di Sini", "play Next to You" —
  * still searches for the title, because the leading verb wins.
  */
-fun parseVoiceCommand(raw: String): VoiceCommand {
+fun parseVoiceCommand(raw: String, custom: Map<String, String> = emptyMap()): VoiceCommand {
     val heard = raw.trim()
     if (heard.isEmpty()) return VoiceCommand.Unknown(heard)
     // words for matching; the query is cut from the original text so its spelling survives
     val words = heard.lowercase().replace(Regex("[^\\p{L}\\p{N}% ]"), " ").split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (words.isEmpty()) return VoiceCommand.Unknown(heard)
     val plain = words.joinToString(" ")
+
+    // the listener's own phrases first, in their own language: they win over the built-ins,
+    // so "jeda" can mean next if that is what they set. Longest phrase first, so a two-word
+    // phrase is not shadowed by a one-word one. Tap mode needs no wake call — the tap is it —
+    // and a title containing the wake words stays a title ("putar Hey Muvyn").
+    customCommand(heard, words, custom)?.let { return it }
 
     // "putar …" / "play …" with something after it is always a song request
     if (words[0] in PLAY_VERBS) {
@@ -113,6 +171,83 @@ fun parseVoiceCommand(raw: String): VoiceCommand {
 
     // plain words: search for them, exactly as heard
     return VoiceCommand.SearchQuery(heard.trim('.', ',', '!', '?'))
+}
+
+private data class VoiceToken(val word: String, val end: Int)
+
+/** Matching words with where each ends in the original text, so a query keeps its spelling. */
+private fun voiceTokens(heard: String): List<VoiceToken> =
+    Regex("[\\p{L}\\p{N}%]+").findAll(heard).map { VoiceToken(it.value.lowercase(), it.range.last + 1) }.toList()
+
+private fun phraseWords(phrase: String): List<String> =
+    phrase.lowercase().replace(Regex("[^\\p{L}\\p{N}% ]"), " ").split(Regex("\\s+")).filter { it.isNotEmpty() }
+
+/** The listener's phrases for one action, as word lists; comma-separated in Settings. */
+private fun customPhrases(custom: Map<String, String>, action: String): List<List<String>> =
+    custom[action].orEmpty().split(',').map(::phraseWords).filter { it.isNotEmpty() }
+
+/**
+ * A custom phrase match, or null. Play/search phrases lead a query; the rest are whole
+ * commands (volume phrases may carry a step count, shuffle/repeat an on/off tail).
+ */
+private fun customCommand(heard: String, words: List<String>, custom: Map<String, String>): VoiceCommand? {
+    if (custom.isEmpty()) return null
+    val tokens = voiceTokens(heard)
+    val core = words.filter { it !in FILLER }
+    data class Candidate(val action: String, val phrase: List<String>)
+    val candidates = listOf("play", "search", "pause", "resume", "next", "previous", "volume_up", "volume_down", "shuffle", "repeat")
+        .flatMap { action -> customPhrases(custom, action).map { Candidate(action, it) } }
+        .sortedByDescending { it.phrase.size }
+    for ((action, phrase) in candidates) {
+        val n = phrase.size
+        when (action) {
+            "play", "search" -> if (words.size >= n && words.take(n) == phrase) {
+                val query = heard.substring(tokens[n - 1].end).trim().trim('.', ',', '!', '?')
+                return when {
+                    query.isEmpty() && action == "play" -> VoiceCommand.Resume
+                    query.isEmpty() || query.lowercase() in GENERIC -> VoiceCommand.Unknown(heard)
+                    action == "play" -> VoiceCommand.PlayQuery(query)
+                    else -> VoiceCommand.SearchQuery(query, explicit = true)
+                }
+            }
+            "pause", "resume", "next", "previous" -> if (core == phrase) return when (action) {
+                "pause" -> VoiceCommand.Pause
+                "resume" -> VoiceCommand.Resume
+                "next" -> VoiceCommand.Next
+                else -> VoiceCommand.Previous
+            }
+            "volume_up", "volume_down" -> {
+                val rest = when {
+                    words.take(n) == phrase -> words.drop(n)
+                    words.takeLast(n) == phrase -> words.dropLast(n)
+                    else -> null
+                }
+                if (rest != null) {
+                    val steps = rest.firstOrNull { it.removeSuffix("%").toIntOrNull() != null }
+                        ?.removeSuffix("%")?.toInt()?.coerceIn(1, 10) ?: 1
+                    if (rest.all { it.removeSuffix("%").toIntOrNull() != null || it in FILLER })
+                        return VoiceCommand.VolumeSteps(if (action == "volume_up") steps else -steps)
+                }
+            }
+            "shuffle", "repeat" -> if (words.take(n) == phrase) {
+                val rest = words.drop(n).filter { it !in FILLER }
+                val command = when {
+                    rest.isEmpty() -> if (action == "shuffle") VoiceCommand.Shuffle(null) else VoiceCommand.Repeat(null)
+                    rest.all { it in ON_WORDS } ->
+                        if (action == "shuffle") VoiceCommand.Shuffle(true) else VoiceCommand.Repeat(VoiceCommand.Repeat.Mode.ALL)
+                    rest.all { it in OFF_WORDS } ->
+                        if (action == "shuffle") VoiceCommand.Shuffle(false) else VoiceCommand.Repeat(VoiceCommand.Repeat.Mode.OFF)
+                    action == "repeat" && rest.all { it == "satu" || it == "one" || it == "1" } ->
+                        VoiceCommand.Repeat(VoiceCommand.Repeat.Mode.ONE)
+                    action == "repeat" && rest.all { it == "semua" || it == "all" } ->
+                        VoiceCommand.Repeat(VoiceCommand.Repeat.Mode.ALL)
+                    else -> null
+                }
+                if (command != null) return command
+            }
+        }
+    }
+    return null
 }
 
 private val PLAY_VERBS = setOf("putar", "play", "mainkan", "setel")

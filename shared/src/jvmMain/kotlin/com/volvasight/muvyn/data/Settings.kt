@@ -38,6 +38,39 @@ enum class LyricsStyle(val label: String) {
  *  which keeps listening and runs each command as it is heard. Full voice is opt-in only. */
 enum class VoiceMode { Tap, Full }
 
+/** The voice actions a listener can give their own phrases, in Settings order. "wake" is the
+ *  Full voice call ("hey muvyn"); the rest name player commands. Values are comma-separated
+ *  phrases in any language, so a driver can speak the way they actually talk. */
+val VOICE_PHRASE_KEYS = listOf(
+    "wake", "play", "search", "pause", "resume", "next", "previous",
+    "volume_up", "volume_down", "shuffle", "repeat",
+)
+const val DEFAULT_WAKE_PHRASE = "hey muvyn"
+const val VOICE_PHRASE_MAX_COUNT = 8
+const val VOICE_PHRASE_MAX_LENGTH = 48
+
+/** [raw] made safe to store and match: known actions only, at most [VOICE_PHRASE_MAX_COUNT]
+ *  phrases each, each cut to [VOICE_PHRASE_MAX_LENGTH] characters, no line breaks. A blank
+ *  wake phrase falls back to the default — Full voice always needs its call. */
+fun cleanVoicePhrases(raw: Map<String, String>): Map<String, String> {
+    val cleaned = VOICE_PHRASE_KEYS.mapNotNull { key ->
+        val phrases = raw[key].orEmpty().split(',').map { it.replace(Regex("[\t\n\r]"), " ").trim().take(VOICE_PHRASE_MAX_LENGTH).trim() }
+            .filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(VOICE_PHRASE_MAX_COUNT)
+        if (phrases.isEmpty()) null else key to phrases.joinToString(", ")
+    }.toMap()
+    return if ("wake" in cleaned) cleaned else cleaned + ("wake" to DEFAULT_WAKE_PHRASE)
+}
+
+fun encodeVoicePhrases(phrases: Map<String, String>): String =
+    cleanVoicePhrases(phrases).entries.joinToString("\n") { (k, v) -> "$k=$v" }
+
+fun decodeVoicePhrases(raw: String?): Map<String, String> = cleanVoicePhrases(
+    raw.orEmpty().lines().mapNotNull { line ->
+        val i = line.indexOf('=')
+        if (i <= 0) null else line.substring(0, i).trim() to line.substring(i + 1)
+    }.toMap(),
+)
+
 const val FIRST_LAUNCH_SEEN = "first_launch_seen"
 
 /**
@@ -432,6 +465,21 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
     val voiceMode: StateFlow<VoiceMode> = _voiceMode
     fun setVoiceMode(mode: VoiceMode) { _voiceMode.value = mode; prefs.edit().putString(VOICE_MODE, mode.name).apply() }
 
+    private val _voicePhrases = MutableStateFlow(decodeVoicePhrases(prefs.getString(VOICE_PHRASES, null)))
+    /** The listener's own voice phrases by action (see [VOICE_PHRASE_KEYS]); the wake call is
+     *  always present, defaulting to "hey muvyn". Chosen in Settings > Voice control. */
+    val voicePhrases: StateFlow<Map<String, String>> = _voicePhrases
+    fun setVoicePhrases(phrases: Map<String, String>) {
+        val cleaned = cleanVoicePhrases(phrases)
+        _voicePhrases.value = cleaned
+        prefs.edit().putString(VOICE_PHRASES, encodeVoicePhrases(cleaned)).apply()
+    }
+    /** Back to the built-in Indonesian/English commands and the "hey muvyn" call. */
+    fun resetVoicePhrases() {
+        _voicePhrases.value = cleanVoicePhrases(emptyMap())
+        prefs.edit().remove(VOICE_PHRASES).apply()
+    }
+
     private val _floatingLyrics = MutableStateFlow(prefs.getBoolean(FLOATING_LYRICS, false))
     /** The sung line in a pill over other apps. Off unless turned on in Settings > Lyrics (and Android allows drawing over apps). */
     val floatingLyrics: StateFlow<Boolean> = _floatingLyrics
@@ -536,6 +584,7 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
         const val LYRICS_STYLE = "lyrics_style"
         const val FLOATING_LYRICS = "floating_lyrics"
         const val VOICE_MODE = "voice_mode"
+        const val VOICE_PHRASES = "voice_phrases"
         /** Followed by a song id. */
         const val LYRICS_SHIFT = "lyrics_shift_"
         const val LYRICS_PICK = "lyrics_pick_"

@@ -56,17 +56,19 @@ enum class VoiceOrigin { Search, NowPlaying }
  * [plain] (no fill, like its neighbours) on Now playing.
  */
 @Composable
-fun MicButton(onClick: () -> Unit, modifier: Modifier = Modifier, plain: Boolean = false, listening: Boolean = false) {
+fun MicButton(onClick: () -> Unit, modifier: Modifier = Modifier, plain: Boolean = false, listening: Boolean = false, awaiting: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     // Full voice on: the mic fills with the accent and wears a ring, on Search and Now
-    // playing alike, so it is plain to see that MUVYN is listening; a tap stops the session
+    // playing alike, so it is plain to see that MUVYN is listening; a tap stops the session.
+    // In the wake window ([awaiting]) the ring turns thick and pale: MUVYN heard its name
+    // and is waiting for the command itself, a state no one should have to guess at.
     val filled = listening || !plain
     Box(
         modifier.size(56.dp).clip(CircleShape)
             .let { if (filled) it.background(scheme.primary) else it }
-            .let { if (listening) it.border(3.dp, scheme.onPrimary.copy(alpha = .55f), CircleShape) else it }
+            .let { if (awaiting) it.border(6.dp, scheme.onPrimary, CircleShape) else if (listening) it.border(3.dp, scheme.onPrimary.copy(alpha = .55f), CircleShape) else it }
             .clickable(role = Role.Button, onClickLabel = "Voice search and control", onClick = onClick)
-            .semantics { contentDescription = if (listening) "Full voice listening, tap to stop" else "Voice search and control" },
+            .semantics { contentDescription = when { awaiting -> "MUVYN heard its name, waiting for your command"; listening -> "Full voice listening, tap to stop"; else -> "Voice search and control" } },
         Alignment.Center,
     ) {
         Icon(Icons.Mic, null, Modifier.size(28.dp), tint = if (filled) scheme.onPrimary else scheme.onSurfaceVariant)
@@ -88,7 +90,7 @@ private sealed interface VoiceUi {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VoiceHost(origin: VoiceOrigin?, onDismiss: () -> Unit, onCommand: (VoiceCommand, VoiceOrigin) -> Unit) {
+fun VoiceHost(origin: VoiceOrigin?, phrases: Map<String, String> = emptyMap(), onDismiss: () -> Unit, onCommand: (VoiceCommand, VoiceOrigin) -> Unit) {
     if (origin == null) return
     val context = LocalContext.current
     var ui by remember(origin) { mutableStateOf<VoiceUi>(VoiceUi.Listening) }
@@ -118,7 +120,7 @@ fun VoiceHost(origin: VoiceOrigin?, onDismiss: () -> Unit, onCommand: (VoiceComm
             }
             override fun onResults(results: Bundle?) {
                 val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                when (val command = parseVoiceCommand(heard)) {
+                when (val command = parseVoiceCommand(heard, phrases)) {
                     is VoiceCommand.Unknown -> ui = VoiceUi.Unknown(command.heard)
                     else -> { onCommand(command, origin); onDismiss() }
                 }
@@ -220,18 +222,22 @@ fun VoiceHost(origin: VoiceOrigin?, onDismiss: () -> Unit, onCommand: (VoiceComm
  * Full voice: while [active], listen, run each understood command, listen again — no tap
  * per command, for hands that stay on the wheel. It lives only inside the open app: the
  * composition going away (app closed or swiped from recents) destroys the recognizer, and
- * the accent-lit mic on Search/Now playing is the standing indicator. Plain words and
- * unknown sentences are let go silently ([fullVoiceRuns]) because the music itself is
- * audible to the recognizer. Errors retry after a growing pause ([fullVoiceRetryMs]);
+ * the accent-lit mic on Search/Now playing is the standing indicator. Nothing runs
+ * without the wake call ("hey muvyn" or the listener's own phrase, [parseFullVoice]):
+ * the music itself is audible to the recognizer, and a sung command word must not flip
+ * the player. The call alone opens a [WAKE_WINDOW_MS] window for the next sentence, shown
+ * by the mic's thick pale ring via [onAwaiting]. Errors retry after a growing pause ([fullVoiceRetryMs]);
  * a fatal one — permission taken away, no recognizer on this phone — calls [onFatal]
  * once with an honest message and stops.
  */
 @Composable
-fun FullVoiceHost(active: Boolean, onCommand: (VoiceCommand) -> Unit, onFatal: (String) -> Unit) {
+fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), onAwaiting: (Boolean) -> Unit = {}, onCommand: (VoiceCommand) -> Unit, onFatal: (String) -> Unit) {
     if (!active) return
     val context = LocalContext.current
     val command by androidx.compose.runtime.rememberUpdatedState(onCommand)
     val fatal by androidx.compose.runtime.rememberUpdatedState(onFatal)
+    val awaiting by androidx.compose.runtime.rememberUpdatedState(onAwaiting)
+    val ownPhrases by androidx.compose.runtime.rememberUpdatedState(phrases)
     DisposableEffect(Unit) {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             fatal("Pengenalan suara tidak tersedia di HP ini, jadi Full voice dimatikan.")
@@ -241,6 +247,8 @@ fun FullVoiceHost(active: Boolean, onCommand: (VoiceCommand) -> Unit, onFatal: (
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         var stopped = false
         var failures = 0
+        var wakeUntil = 0L
+        val closeWindow = Runnable { if (!stopped) awaiting(false) }
         var usePhoneLanguage = false
         fun intent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -265,8 +273,24 @@ fun FullVoiceHost(active: Boolean, onCommand: (VoiceCommand) -> Unit, onFatal: (
             override fun onResults(results: Bundle?) {
                 failures = 0
                 val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                val parsed = parseVoiceCommand(heard)
-                if (fullVoiceRuns(parsed)) command(parsed)
+                val inWindow = System.currentTimeMillis() < wakeUntil
+                when (val result = parseFullVoice(heard, ownPhrases, awaiting = inWindow)) {
+                    FullVoiceResult.WakeOnly -> {
+                        wakeUntil = System.currentTimeMillis() + WAKE_WINDOW_MS
+                        awaiting(true)
+                        handler.removeCallbacks(closeWindow)
+                        handler.postDelayed(closeWindow, WAKE_WINDOW_MS)
+                    }
+                    is FullVoiceResult.Run -> {
+                        wakeUntil = 0L
+                        handler.removeCallbacks(closeWindow)
+                        awaiting(false)
+                        command(result.command)
+                    }
+                    // no wake call: lyrics, conversation, the song itself — let go silently.
+                    // Inside the window an ununderstood sentence leaves the window open.
+                    FullVoiceResult.Ignored -> Unit
+                }
                 listen(350)
             }
             override fun onError(error: Int) {
@@ -287,6 +311,7 @@ fun FullVoiceHost(active: Boolean, onCommand: (VoiceCommand) -> Unit, onFatal: (
         listen(0)
         onDispose {
             stopped = true
+            awaiting(false)
             handler.removeCallbacksAndMessages(null)
             runCatching { recognizer.cancel() }
             recognizer.destroy()

@@ -100,6 +100,68 @@ class VoiceCommandTest {
         assertFalse(fullVoiceRuns(parseVoiceCommand("volume")))
     }
 
+    @Test fun fullVoiceNeedsTheWakeCall() {
+        // the song itself, lyrics and chat are ignored without the call, command words included
+        assertEquals(FullVoiceResult.Ignored, parseFullVoice("berikutnya"))
+        assertEquals(FullVoiceResult.Ignored, parseFullVoice("jeda dulu sayang"))
+        assertEquals(FullVoiceResult.Ignored, parseFullVoice("putar Payung Teduh"))
+        assertEquals(FullVoiceResult.Ignored, parseFullVoice("dia bilang hey muvyn berikutnya"))
+        // call + command in one sentence runs at once, in every natural variant of the call
+        for (call in listOf("hey muvyn", "hai muvyn", "hei muvin", "halo muvyn", "Hey MUVYN,"))
+            assertEquals(call, FullVoiceResult.Run(VoiceCommand.Next), parseFullVoice("$call berikutnya"))
+        assertEquals(FullVoiceResult.Run(VoiceCommand.PlayQuery("Payung Teduh")), parseFullVoice("hey muvyn putar Payung Teduh"))
+        assertEquals(FullVoiceResult.Run(VoiceCommand.VolumeSteps(1)), parseFullVoice("halo muvin, volume naik"))
+        // plain words after the call are the song they want
+        assertEquals(FullVoiceResult.Run(VoiceCommand.PlayQuery("Payung Teduh")), parseFullVoice("hey muvyn Payung Teduh"))
+    }
+
+    @Test fun wakeAloneOpensTheWindowForTheNextSentence() {
+        assertEquals(FullVoiceResult.WakeOnly, parseFullVoice("hey muvyn"))
+        assertEquals(FullVoiceResult.WakeOnly, parseFullVoice("Halo Muvin."))
+        // inside the window the next sentence needs no call
+        assertEquals(FullVoiceResult.Run(VoiceCommand.Next), parseFullVoice("berikutnya", awaiting = true))
+        assertEquals(FullVoiceResult.Run(VoiceCommand.Pause), parseFullVoice("jeda", awaiting = true))
+        // outside it, the same sentence is ignored again
+        assertEquals(FullVoiceResult.Ignored, parseFullVoice("berikutnya", awaiting = false))
+    }
+
+    @Test fun customPhrasesInAnyLanguage() {
+        val jawa = mapOf("next" to "sabanjure, gas", "pause" to "mandheg", "play" to "setelno", "volume_up" to "banterno")
+        assertEquals(VoiceCommand.Next, parseVoiceCommand("sabanjure", jawa))
+        assertEquals(VoiceCommand.Next, parseVoiceCommand("gas", jawa))
+        assertEquals(VoiceCommand.Pause, parseVoiceCommand("mandheg", jawa))
+        assertEquals(VoiceCommand.PlayQuery("Payung Teduh"), parseVoiceCommand("setelno Payung Teduh", jawa))
+        assertEquals(VoiceCommand.VolumeSteps(2), parseVoiceCommand("banterno 2", jawa))
+        // built-ins keep working beside the custom phrases
+        assertEquals(VoiceCommand.Next, parseVoiceCommand("berikutnya", jawa))
+        assertEquals(VoiceCommand.Pause, parseVoiceCommand("jeda", jawa))
+        // and custom phrases work after the wake call too
+        assertEquals(FullVoiceResult.Run(VoiceCommand.Next), parseFullVoice("hey muvyn sabanjure", jawa))
+    }
+
+    @Test fun customPhraseBeatsTheBuiltIn() {
+        val swapped = mapOf("next" to "jeda")
+        assertEquals(VoiceCommand.Next, parseVoiceCommand("jeda", swapped))
+        // a longer custom phrase is not shadowed by a shorter one
+        val longer = mapOf("pause" to "gas", "next" to "gas terus")
+        assertEquals(VoiceCommand.Next, parseVoiceCommand("gas terus", longer))
+        assertEquals(VoiceCommand.Pause, parseVoiceCommand("gas", longer))
+    }
+
+    @Test fun customWakeCallReplacesTheDefault() {
+        val own = mapOf("wake" to "hei bro")
+        assertEquals(FullVoiceResult.Run(VoiceCommand.Next), parseFullVoice("hei bro berikutnya", own))
+        assertEquals(FullVoiceResult.WakeOnly, parseFullVoice("hei bro", own))
+        assertEquals(FullVoiceResult.Ignored, parseFullVoice("hey muvyn berikutnya", own))
+    }
+
+    @Test fun tapModeNeedsNoWakeCallAndTitlesStayTitles() {
+        // the tap is the call: a title containing the wake words is still just a title
+        assertEquals(VoiceCommand.PlayQuery("Hey Muvyn"), parseVoiceCommand("putar Hey Muvyn"))
+        assertEquals(VoiceCommand.SearchQuery("hey muvyn"), parseVoiceCommand("hey muvyn"))
+        assertEquals(VoiceCommand.Next, parseVoiceCommand("berikutnya"))
+    }
+
     @Test fun fullVoiceRetryWaitsGrowAndPermissionStops() {
         // SpeechRecognizer codes: 7 no-match, 6 speech-timeout, 9 insufficient permissions, 2 network
         assertEquals(600L, fullVoiceRetryMs(7, 0))
