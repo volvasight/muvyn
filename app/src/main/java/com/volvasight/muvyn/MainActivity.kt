@@ -449,6 +449,9 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     val voiceMode by c.settings.voiceMode.collectAsStateWithLifecycle()
     var fullVoiceOn by remember { mutableStateOf(false) }
     var fullVoiceAwaiting by remember { mutableStateOf(false) }
+    // counts heard wake calls; each new count pulses the edge glow once (WakeGlow)
+    var wakePulse by remember { mutableStateOf(0) }
+    val voiceGlow by c.settings.voiceGlow.collectAsStateWithLifecycle()
     val voicePhrases by c.settings.voicePhrases.collectAsStateWithLifecycle()
     val askFullMic = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
@@ -810,7 +813,9 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                 Box(Modifier.fillMaxSize()) { SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) }
             }
             com.volvasight.muvyn.ui.voice.VoiceHost(voiceOrigin, voicePhrases, { voiceOrigin = null }, ::runVoice)
-            com.volvasight.muvyn.ui.voice.FullVoiceHost(fullVoiceOn, voicePhrases, { fullVoiceAwaiting = it }, { runVoice(it, com.volvasight.muvyn.ui.voice.VoiceOrigin.NowPlaying) }) { fullVoiceOn = false; fullVoiceAwaiting = false; voiceSay(it) }
+            com.volvasight.muvyn.ui.voice.FullVoiceHost(fullVoiceOn, voicePhrases, { fullVoiceAwaiting = it }, { wakePulse++ }, { runVoice(it, com.volvasight.muvyn.ui.voice.VoiceOrigin.NowPlaying) }) { fullVoiceOn = false; fullVoiceAwaiting = false; voiceSay(it) }
+            // over every screen, under nothing that matters: purely visual, takes no touches
+            com.volvasight.muvyn.ui.voice.WakeGlow(wakePulse, fullVoiceAwaiting, voiceGlow)
             // after Now playing, so a picture made from its menu opens on top of it
             incoming?.let { got ->
                 ImportSharedPage(

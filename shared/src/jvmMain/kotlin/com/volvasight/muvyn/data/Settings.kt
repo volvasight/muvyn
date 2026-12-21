@@ -465,6 +465,11 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
     val voiceMode: StateFlow<VoiceMode> = _voiceMode
     fun setVoiceMode(mode: VoiceMode) { _voiceMode.value = mode; prefs.edit().putString(VOICE_MODE, mode.name).apply() }
 
+    private val _voiceGlow = MutableStateFlow(prefs.getBoolean(VOICE_GLOW, true))
+    /** The lime edge glow + mic pulse when the wake call is heard. On unless turned off in Settings > Voice control. Purely visual: it never touches the music. */
+    val voiceGlow: StateFlow<Boolean> = _voiceGlow
+    fun setVoiceGlow(on: Boolean) { _voiceGlow.value = on; prefs.edit().putBoolean(VOICE_GLOW, on).apply() }
+
     private val _voicePhrases = MutableStateFlow(decodeVoicePhrases(prefs.getString(VOICE_PHRASES, null)))
     /** The listener's own voice phrases by action (see [VOICE_PHRASE_KEYS]); the wake call is
      *  always present, defaulting to "hey muvyn". Chosen in Settings > Voice control. */
@@ -585,6 +590,7 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
         const val FLOATING_LYRICS = "floating_lyrics"
         const val VOICE_MODE = "voice_mode"
         const val VOICE_PHRASES = "voice_phrases"
+        const val VOICE_GLOW = "voice_glow"
         /** Followed by a song id. */
         const val LYRICS_SHIFT = "lyrics_shift_"
         const val LYRICS_PICK = "lyrics_pick_"

@@ -9,6 +9,13 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +23,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,8 +45,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -63,8 +76,18 @@ fun MicButton(onClick: () -> Unit, modifier: Modifier = Modifier, plain: Boolean
     // In the wake window ([awaiting]) the ring turns thick and pale: MUVYN heard its name
     // and is waiting for the command itself, a state no one should have to guess at.
     val filled = listening || !plain
+    // the wake window breathes: the whole mic swells gently, so "I heard you" reads
+    // from the corner of an eye without a sound touching the music
+    // only while awaiting: an always-running transition would recompose forever
+    val swell = if (awaiting) {
+        val pulse = rememberInfiniteTransition(label = "micPulse")
+        pulse.animateFloat(
+            initialValue = 1f, targetValue = 1.12f,
+            animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "micSwell",
+        ).value
+    } else 1f
     Box(
-        modifier.size(56.dp).clip(CircleShape)
+        modifier.size(56.dp).graphicsLayer { scaleX = swell; scaleY = swell }.clip(CircleShape)
             .let { if (filled) it.background(scheme.primary) else it }
             .let { if (awaiting) it.border(6.dp, scheme.onPrimary, CircleShape) else if (listening) it.border(3.dp, scheme.onPrimary.copy(alpha = .55f), CircleShape) else it }
             .clickable(role = Role.Button, onClickLabel = "Voice search and control", onClick = onClick)
@@ -72,6 +95,49 @@ fun MicButton(onClick: () -> Unit, modifier: Modifier = Modifier, plain: Boolean
         Alignment.Center,
     ) {
         Icon(Icons.Mic, null, Modifier.size(28.dp), tint = if (filled) scheme.onPrimary else scheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * The wake marker Kyra picked: a lime glow around the screen edge that pulses once
+ * (~600 ms) when the call is heard, then breathes softly while the command window
+ * is open, and is gone the moment the command runs or the window closes. Purely
+ * visual — no sound, no audio focus, nothing that pauses or ducks the music — and
+ * it never takes touches or screen-reader focus, so it can sit over every screen,
+ * portrait and landscape alike. [pulse] counts heard calls; each new count pulses.
+ */
+@Composable
+fun WakeGlow(pulse: Int, awaiting: Boolean, enabled: Boolean) {
+    if (!enabled) return
+    val accent = MaterialTheme.colorScheme.primary
+    val flash = remember { Animatable(0f) }
+    LaunchedEffect(pulse) {
+        if (pulse > 0) {
+            flash.snapTo(0f)
+            flash.animateTo(1f, tween(180))
+            flash.animateTo(0f, tween(420))
+        }
+    }
+    val breathing = if (awaiting) {
+        val breath = rememberInfiniteTransition(label = "wakeGlow")
+        breath.animateFloat(
+            initialValue = .30f, targetValue = .60f,
+            animationSpec = infiniteRepeatable(tween(1_100), RepeatMode.Reverse), label = "wakeBreath",
+        ).value
+    } else 0f
+    val strength = maxOf(flash.value, breathing)
+    if (strength <= 0f) return
+    Canvas(Modifier.fillMaxSize().clearAndSetSemantics {}) {
+        // layered strokes: a soft halo melting inward, brightest at the very edge
+        listOf(36.dp to .10f, 20.dp to .16f, 10.dp to .26f, 4.dp to .55f).forEach { (width, alpha) ->
+            val w = width.toPx()
+            drawRect(
+                color = accent.copy(alpha = alpha * strength),
+                topLeft = Offset(w / 2, w / 2),
+                size = Size(size.width - w, size.height - w),
+                style = Stroke(w),
+            )
+        }
     }
 }
 
@@ -181,7 +247,20 @@ fun VoiceHost(origin: VoiceOrigin?, phrases: Map<String, String> = emptyMap(), o
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Box(Modifier.size(88.dp).clip(CircleShape).background(scheme.primary), Alignment.Center) {
+            // Tap mode's marker is this mic swelling gently while it listens; the
+            // edge glow is Full voice's, so the two never double up
+            val sheetSwell = if (state is VoiceUi.Listening || state is VoiceUi.Heard) {
+                val sheetPulse = rememberInfiniteTransition(label = "sheetMic")
+                sheetPulse.animateFloat(
+                    initialValue = 1f, targetValue = 1.10f,
+                    animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "sheetMicSwell",
+                ).value
+            } else 1f
+            Box(
+                Modifier.size(88.dp).graphicsLayer { scaleX = sheetSwell; scaleY = sheetSwell }
+                    .clip(CircleShape).background(scheme.primary),
+                Alignment.Center,
+            ) {
                 Icon(Icons.Mic, null, Modifier.size(44.dp), tint = scheme.onPrimary)
             }
             when (state) {
@@ -239,12 +318,13 @@ fun VoiceHost(origin: VoiceOrigin?, phrases: Map<String, String> = emptyMap(), o
  * phone honours is up to its speech service.
  */
 @Composable
-fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), onAwaiting: (Boolean) -> Unit = {}, onCommand: (VoiceCommand) -> Unit, onFatal: (String) -> Unit) {
+fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), onAwaiting: (Boolean) -> Unit = {}, onWake: () -> Unit = {}, onCommand: (VoiceCommand) -> Unit, onFatal: (String) -> Unit) {
     if (!active) return
     val context = LocalContext.current
     val command by androidx.compose.runtime.rememberUpdatedState(onCommand)
     val fatal by androidx.compose.runtime.rememberUpdatedState(onFatal)
     val awaiting by androidx.compose.runtime.rememberUpdatedState(onAwaiting)
+    val wakeHeard by androidx.compose.runtime.rememberUpdatedState(onWake)
     val ownPhrases by androidx.compose.runtime.rememberUpdatedState(phrases)
     DisposableEffect(Unit) {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
@@ -293,6 +373,8 @@ fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), on
             }, delayMs)
         }
         fun openWindow() {
+            // a partial and its final can both report the lone call: pulse once
+            if (System.currentTimeMillis() >= wakeUntil) wakeHeard()
             wakeUntil = System.currentTimeMillis() + WAKE_WINDOW_MS
             awaiting(true)
             handler.removeCallbacks(closeWindow)
@@ -302,6 +384,9 @@ fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), on
             when (result) {
                 FullVoiceResult.WakeOnly -> openWindow()
                 is FullVoiceResult.Run -> {
+                    // call and command in one sentence: the call was just heard, so
+                    // the marker pulses now; inside the window it already pulsed
+                    if (System.currentTimeMillis() >= wakeUntil) wakeHeard()
                     wakeUntil = 0L
                     handler.removeCallbacks(closeWindow)
                     awaiting(false)
