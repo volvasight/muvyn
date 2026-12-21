@@ -164,12 +164,38 @@ class VoiceCommandTest {
 
     @Test fun fullVoiceRetryWaitsGrowAndPermissionStops() {
         // SpeechRecognizer codes: 7 no-match, 6 speech-timeout, 9 insufficient permissions, 2 network
-        assertEquals(600L, fullVoiceRetryMs(7, 0))
-        assertEquals(600L, fullVoiceRetryMs(6, 5))
+        // quiet retries wait long enough that restarts stop pausing the music
+        assertEquals(1_800L, fullVoiceRetryMs(7, 0))
+        assertEquals(1_800L, fullVoiceRetryMs(6, 5))
         assertNull(fullVoiceRetryMs(9, 0))
         assertEquals(1_000L, fullVoiceRetryMs(2, 0))
         assertEquals(2_000L, fullVoiceRetryMs(2, 1))
         assertEquals(8_000L, fullVoiceRetryMs(2, 3))
         assertEquals(8_000L, fullVoiceRetryMs(2, 20))
+    }
+
+    @Test fun fullVoiceShieldsMusicFromRecognizerFocus() {
+        // while the session listens, the speech service's focus requests at every
+        // recognizer restart must not pause or duck the song; outside it, focus
+        // behaves as always so calls and other apps take over normally
+        assertFalse(playerHandlesAudioFocus(fullVoiceListening = true))
+        assertTrue(playerHandlesAudioFocus(fullVoiceListening = false))
+    }
+
+    @Test fun partialRunsExactControlsButNeverSongRequests() {
+        // an exact control after the call may run from a settled partial, so a
+        // long listening session never makes "next" wait for its silence timeout
+        assertEquals(FullVoiceResult.Run(VoiceCommand.Next), fullVoicePartialAction("hey muvyn berikutnya"))
+        assertEquals(FullVoiceResult.Run(VoiceCommand.Pause), fullVoicePartialAction("jeda", awaiting = true))
+        assertEquals(FullVoiceResult.Run(VoiceCommand.VolumeSteps(1)), fullVoicePartialAction("halo muvin volume naik"))
+        // the call alone opens the window early
+        assertEquals(FullVoiceResult.WakeOnly, fullVoicePartialAction("hey muvyn"))
+        // song requests wait for the final sentence: the query may still grow
+        assertNull(fullVoicePartialAction("hey muvyn putar Payung"))
+        assertNull(fullVoicePartialAction("hey muvyn Payung Teduh"))
+        assertNull(fullVoicePartialAction("hey muvyn cari Payung"))
+        // and without the call a partial is still just the song singing
+        assertNull(fullVoicePartialAction("berikutnya"))
+        assertNull(fullVoicePartialAction("jeda dulu sayang"))
     }
 }

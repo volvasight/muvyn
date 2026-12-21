@@ -141,7 +141,7 @@ fun SoundSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, on
             ) { Chevron() }
             Item(
                 "Tentang Full voice",
-                "Full voice memakai mikrofon terus-menerus, jadi baterai lebih boros. Suaramu diubah jadi teks oleh layanan pengenalan suara HP-mu, dan musik yang sedang main bisa ikut terdengar olehnya — karena itu perintah hanya jalan sesudah panggilanmu (\"hey muvyn, berikutnya\" dalam satu kalimat, atau panggilan saja lalu perintahnya dalam 6 detik; cincin mic menebal saat menunggu). Tanpa panggilan, lirik dan obrolan diabaikan. Sesi berhenti saat app ditutup. Default-nya tetap Tap mic.",
+                "Full voice memakai mikrofon terus-menerus, jadi baterai lebih boros. Suaramu diubah jadi teks oleh layanan pengenalan suara HP-mu, dan musik yang sedang main bisa ikut terdengar olehnya — karena itu perintah hanya jalan sesudah panggilanmu (\"hey muvyn, berikutnya\" dalam satu kalimat, atau panggilan saja lalu perintahnya dalam 6 detik; cincin mic menebal saat menunggu). Tanpa panggilan, lirik dan obrolan diabaikan. Selama sesi jalan, musik tidak lagi dijeda atau dikecilkan oleh layanan suara HP; perilaku bunyi bip dan dengarnya bisa beda-beda tiap HP. Sesi berhenti saat app ditutup. Default-nya tetap Tap mic.",
             )
             voiceNote?.let { Item("Izin mikrofon", it) }
         }

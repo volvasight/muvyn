@@ -177,6 +177,19 @@ class PlaybackService : MediaSessionService() {
                 .setPrioritizeTimeOverSizeThresholds(true).build())
             .build()
         player.preloadConfiguration = ExoPlayer.PreloadConfiguration(10_000_000L)
+        // Full voice listening: the phone's speech service asks for audio focus at
+        // every recognizer restart, and with focus handling on the music paused or
+        // ducked each time, as if someone kept calling (Kyra's phone, v0.1.55).
+        // While the session runs the player ignores focus loss; the moment it ends
+        // normal focus handling returns, so calls and other apps take over as always.
+        scope.launch {
+            c.fullVoiceListening.collect { listening ->
+                player.setAudioAttributes(
+                    AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+                    com.volvasight.muvyn.ui.voice.playerHandlesAudioFocus(listening),
+                )
+            }
+        }
         c.sleepTimer.attach(player)
         c.audioTap.attach(player)
         c.audioTap.gainDb = { if (loudness.enabled) loudness.leveler.currentGainDb else null }

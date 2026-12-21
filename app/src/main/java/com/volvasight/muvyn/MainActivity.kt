@@ -470,6 +470,11 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
         fullVoiceOn = voiceMode == com.volvasight.muvyn.data.VoiceMode.Full &&
             androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
     }
+    // while the session listens, the player shields the music from the speech
+    // service's audio-focus requests (see playerHandlesAudioFocus); the shield
+    // ends with the session, and with the app
+    LaunchedEffect(fullVoiceOn) { c.fullVoiceListening.value = fullVoiceOn }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { c.fullVoiceListening.value = false } }
     fun voicePlayTop(query: String) {
         voiceSay("Mencari “$query”…")
         scope.launch {

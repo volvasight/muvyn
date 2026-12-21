@@ -131,6 +131,12 @@ class AppContainer(private val context: Context) {
     val listenLog = com.volvasight.muvyn.data.ListenLog(db.listens())
     val events = PlaybackEvents()
     val sleepTimer = com.volvasight.muvyn.player.SleepTimer()
+    /**
+     * A Full voice session is listening right now (never stored: it dies with the
+     * app). PlaybackService watches it to shield the music from the speech
+     * service's audio-focus requests at every recognizer restart.
+     */
+    val fullVoiceListening = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** Live picture of the sound, drawn on the Equalizer page. */
     val spectrum = com.volvasight.muvyn.player.SpectrumTap()
     /** What the player says about the sound now, for the Audio pipeline sheet. */

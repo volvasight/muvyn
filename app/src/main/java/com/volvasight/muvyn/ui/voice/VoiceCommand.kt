@@ -101,9 +101,41 @@ private fun wakePhrases(custom: Map<String, String>): List<List<String>> {
  */
 fun fullVoiceRetryMs(error: Int, failures: Int): Long? = when (error) {
     9 -> null // ERROR_INSUFFICIENT_PERMISSIONS: the mic permission was taken away
-    7, 6 -> 600L // ERROR_NO_MATCH / ERROR_SPEECH_TIMEOUT: nobody said a command
+    // ERROR_NO_MATCH / ERROR_SPEECH_TIMEOUT: nobody said a command. The wait is
+    // deliberately not short: every recognizer restart can beep and ask the phone
+    // for audio focus, and Kyra's phone paused the music as if someone kept
+    // calling. A quieter restart rhythm disturbs the song far less.
+    7, 6 -> 1_800L
     else -> minOf(1_000L shl failures.coerceIn(0, 3), 8_000L)
 }
+
+/**
+ * Whether the player should let Android's audio focus pause or duck it. While a
+ * Full voice session is listening it must not: the phone's speech service asks
+ * for focus at every recognizer restart, and the music kept pausing as if
+ * someone was calling. Outside the session focus behaves as always, so calls
+ * and other apps still take over normally. Tap mode never shields.
+ */
+fun playerHandlesAudioFocus(fullVoiceListening: Boolean): Boolean = !fullVoiceListening
+
+/**
+ * What a partial (still-being-spoken) Full voice sentence may do before the
+ * recognizer ends it. A longer listening session keeps restarts — and their
+ * beeps and focus requests — rare, but a plain command must not wait for the
+ * session to time out: an exact control command after the wake call (or inside
+ * its window) may run from the partial once it has settled. Song requests
+ * never run early, because the query may still grow ("putar Payung" on its way
+ * to "putar Payung Teduh"); the wake call alone only opens the window early.
+ */
+fun fullVoicePartialAction(raw: String, custom: Map<String, String> = emptyMap(), awaiting: Boolean = false): FullVoiceResult? =
+    when (val result = parseFullVoice(raw, custom, awaiting)) {
+        FullVoiceResult.WakeOnly -> result
+        is FullVoiceResult.Run -> when (result.command) {
+            is VoiceCommand.PlayQuery, is VoiceCommand.SearchQuery -> null
+            else -> result
+        }
+        FullVoiceResult.Ignored -> null
+    }
 
 /** Example commands shown when one is not understood, and under the listening sheet. */
 val VOICE_EXAMPLES = listOf(
