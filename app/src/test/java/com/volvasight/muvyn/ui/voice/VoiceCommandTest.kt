@@ -219,6 +219,103 @@ class VoiceCommandTest {
         assertFalse(fullVoiceWakeHeard("hey muvyn next", own))
     }
 
+    @Test fun fuzzyWakeCallIsHeardTheWayPhonesHearIt() {
+        // Kyra, v0.1.58 video: called again and again, the glow rarely lit —
+        // the recognizer writes the call down as near-miss words, so the call
+        // accepts its variants at the start of the sentence
+        for (call in listOf(
+            "he muvyn", "hey movin", "hei mupin", "halo mufin", "hai muvin",
+            "hey muvynnya", "hey muvyn nya", "hey muvim", "heymuvyn", "halomuvin",
+        )) assertEquals(call, FullVoiceResult.Run(VoiceCommand.Next), parseFullVoice("$call berikutnya"))
+        assertEquals(FullVoiceResult.WakeOnly, parseFullVoice("heymuvyn"))
+        assertEquals(FullVoiceResult.Run(VoiceCommand.PlayQuery("Payung Teduh")), parseFullVoice("hey movin Payung Teduh"))
+        // but the call must still lead: the same words mid-lyric trigger nothing
+        assertEquals(FullVoiceResult.Ignored, parseFullVoice("dia bilang heymuvyn berikutnya"))
+        assertEquals(FullVoiceResult.Ignored, parseFullVoice("lagu hey movin berikutnya"))
+        assertEquals(FullVoiceResult.Ignored, parseFullVoice("hey berikutnya"))
+    }
+
+    @Test fun hejoIsAWeakCallThatNeverGuessesASong() {
+        // the proven mishearing from Kyra's video: "hejo" opens the window and
+        // lights the glow, and a plain control after it runs…
+        assertEquals(FullVoiceResult.WakeOnly, parseFullVoice("hejo"))
+        assertEquals(FullVoiceResult.Run(VoiceCommand.Next), parseFullVoice("hejo berikutnya"))
+        assertEquals(FullVoiceResult.Run(VoiceCommand.Pause), parseFullVoice("hejo jeda"))
+        assertEquals(FullVoiceResult.Run(VoiceCommand.PlayQuery("Payung Teduh")), parseFullVoice("hejo putar Payung Teduh"))
+        // …but plain words after it are never guessed into a song request
+        assertEquals(FullVoiceResult.WakeOnly, parseFullVoice("hejo hejo"))
+        assertEquals(FullVoiceResult.WakeOnly, parseFullVoice("hejo Payung Teduh"))
+        // and mid-lyric it is just a word
+        assertEquals(FullVoiceResult.Ignored, parseFullVoice("dia bilang hejo berikutnya"))
+        // partials: the weak call opens the window early, controls run early
+        assertEquals(FullVoiceResult.WakeOnly, fullVoicePartialAction("hejo"))
+        assertEquals(FullVoiceResult.Run(VoiceCommand.Next), fullVoicePartialAction("hejo berikutnya"))
+    }
+
+    @Test fun fuzzyWakeLightsTheGlowOnPartials() {
+        assertTrue(fullVoiceWakeHeard("hey movin"))
+        assertTrue(fullVoiceWakeHeard("heymuvyn berikutnya"))
+        assertTrue(fullVoiceWakeHeard("hejo"))
+        assertTrue(fullVoiceWakeHeard("hey muv")) // name still being spoken
+        assertFalse(fullVoiceWakeHeard("dia bilang hejo berikutnya"))
+        assertFalse(fullVoiceWakeHeard("dia bilang hey movin berikutnya"))
+        assertFalse(fullVoiceWakeHeard("hey"))
+    }
+
+    @Test fun customWakeKeepsItsOwnWordsWithLightFuzz() {
+        val own = mapOf("wake" to "hei bro")
+        assertEquals(FullVoiceResult.Run(VoiceCommand.Next), parseFullVoice("hei broo berikutnya", own))
+        assertEquals(FullVoiceResult.Run(VoiceCommand.Next), parseFullVoice("heibro berikutnya", own))
+        // the default call and its weak mishearing stay replaced
+        assertEquals(FullVoiceResult.Ignored, parseFullVoice("hey muvyn berikutnya", own))
+        assertEquals(FullVoiceResult.Ignored, parseFullVoice("hejo berikutnya", own))
+        assertTrue(fullVoiceWakeHeard("hei broo", own))
+        assertFalse(fullVoiceWakeHeard("hejo", own))
+    }
+
+    @Test fun recognizerAlternativesCanRescueTheCall() {
+        // the call as the recognizer's second guess still counts
+        assertEquals(
+            FullVoiceResult.Run(VoiceCommand.Next),
+            bestFullVoice(listOf("pati berikutnya", "hey muvyn berikutnya")),
+        )
+        // a command beats merely hearing the call, and nothing heard is ignored
+        assertEquals(
+            FullVoiceResult.Run(VoiceCommand.Next),
+            bestFullVoice(listOf("hejo hejo", "hey muvyn berikutnya")),
+        )
+        assertEquals(FullVoiceResult.WakeOnly, bestFullVoice(listOf("pati", "hejo")))
+        assertEquals(FullVoiceResult.Ignored, bestFullVoice(listOf("pati", "berikutnya")))
+        assertEquals(FullVoiceResult.Ignored, bestFullVoice(emptyList()))
+        assertEquals(
+            FullVoiceResult.Run(VoiceCommand.Next),
+            bestFullVoicePartial(listOf("hejo", "hey muvyn berikutnya")),
+        )
+        assertNull(bestFullVoicePartial(listOf("pati", "berikutnya")))
+        // Tap mode: first understood alternative wins, plain words stay first-heard
+        assertEquals(VoiceCommand.Next, bestVoiceCommand(listOf("volume", "berikutnya")))
+        assertEquals(VoiceCommand.SearchQuery("Payung Teduh"), bestVoiceCommand(listOf("Payung Teduh", "berikutnya")))
+        assertEquals(VoiceCommand.Unknown(""), bestVoiceCommand(emptyList()))
+    }
+
+    @Test fun biasingPhrasesCarryTheCallCommandsAndCustomWords() {
+        val plain = voiceBiasingPhrases()
+        assertTrue("hey muvyn" in plain)
+        assertTrue("berikutnya" in plain)
+        assertTrue("volume naik" in plain)
+        assertTrue("next" in plain)
+        val own = voiceBiasingPhrases(mapOf("wake" to "hei bro", "next" to "sabanjure, gas", "pause" to "mandheg"))
+        assertTrue("hei bro" in own)
+        assertTrue("sabanjure" in own)
+        assertTrue("mandheg" in own)
+        assertEquals(own.size, own.distinct().size)
+    }
+
+    @Test fun tapTitlesContainingWakeWordsStayTitles() {
+        assertEquals(VoiceCommand.PlayQuery("Hejo"), parseVoiceCommand("putar Hejo"))
+        assertEquals(VoiceCommand.PlayQuery("Heymuvyn"), parseVoiceCommand("putar Heymuvyn"))
+    }
+
     @Test fun fullVoiceAnswersFastWithoutLosingTheShield() {
         // settle and silence hints are the fast values, not v0.1.57's slow ones
         assertEquals(250L, FULL_VOICE_PARTIAL_SETTLE_MS)

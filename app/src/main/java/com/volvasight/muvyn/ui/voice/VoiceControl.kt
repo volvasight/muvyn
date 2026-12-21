@@ -3,6 +3,7 @@ package com.volvasight.muvyn.ui.voice
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -185,8 +186,10 @@ fun VoiceHost(origin: VoiceOrigin?, phrases: Map<String, String> = emptyMap(), o
                     ?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { ui = VoiceUi.Heard(it) }
             }
             override fun onResults(results: Bundle?) {
-                val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                when (val command = parseVoiceCommand(heard, phrases)) {
+                // a few alternatives, first understood wins: the recognizer's
+                // first guess is not always the command that was said
+                val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                when (val command = bestVoiceCommand(heard, phrases)) {
                     is VoiceCommand.Unknown -> ui = VoiceUi.Unknown(command.heard)
                     else -> { onCommand(command, origin); onDismiss() }
                 }
@@ -220,7 +223,10 @@ fun VoiceHost(origin: VoiceOrigin?, phrases: Map<String, String> = emptyMap(), o
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (usePhoneLanguage) Locale.getDefault().toLanguageTag() else "id-ID")
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "id-ID")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            // bias the recognizer toward the call and the commands (Android 13+)
+            if (Build.VERSION.SDK_INT >= 33)
+                putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(voiceBiasingPhrases(phrases)))
         }
         runCatching { r.startListening(intent) }.onFailure {
             ui = VoiceUi.Problem("Pengenalan suara tidak bisa dimulai di HP ini.", canRetry = false)
@@ -316,7 +322,10 @@ fun VoiceHost(origin: VoiceOrigin?, phrases: Map<String, String> = emptyMap(), o
  * glow lights on the first partial that begins with the call, an exact control
  * command runs from a briefly settled partial, and the silence hints end a
  * sentence about a second after the voice stops instead of four (v0.1.57 felt
- * ignored with the mic close). How much of this a phone honours is up to its
+ * ignored with the mic close). The call itself is matched fuzzily and the
+ * recognizer is biased toward it and asked for a few alternatives, because on
+ * Kyra's phone it kept writing the call down as other words ("hejo") and the
+ * glow rarely lit (v0.1.58). How much of this a phone honours is up to its
  * speech service.
  */
 @Composable
@@ -358,8 +367,15 @@ fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), on
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (usePhoneLanguage) Locale.getDefault().toLanguageTag() else "id-ID")
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "id-ID")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            // a few alternatives: the call is often the recognizer's second
+            // guess, and bestFullVoice prefers the reading that heard it
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            // bias the recognizer toward the call and the commands, so "hey
+            // muvyn" is heard as itself instead of other words (Android 13+;
+            // a hint each phone's speech service honours its own way)
+            if (Build.VERSION.SDK_INT >= 33)
+                putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(voiceBiasingPhrases(ownPhrases)))
             // short silence hints so a finished sentence ends about a second
             // after the voice stops, not four: at 4 s the call answered far too
             // late (Kyra, v0.1.57). Restarts come a little more often and can
@@ -416,22 +432,24 @@ fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), on
             override fun onEndOfSpeech() {}
             override fun onPartialResults(partialResults: Bundle?) {
                 if (stopped || swallowCallback) return
-                val heard = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()?.trim().orEmpty()
-                if (heard.isEmpty() || heard == lastPartial) return
-                lastPartial = heard
+                val alternatives = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    .orEmpty().map { it.trim() }.filter { it.isNotEmpty() }
+                val heard = alternatives.firstOrNull().orEmpty()
+                if (heard.isEmpty() || alternatives.joinToString("|") == lastPartial) return
+                lastPartial = alternatives.joinToString("|")
                 // the marker answers at once: the first partial that begins with
                 // the call lights the glow, no waiting for the sentence to settle
-                // or end — that wait is what felt like being ignored (v0.1.57)
-                if (fullVoiceWakeHeard(heard, ownPhrases)) pulseWake()
+                // or end — that wait is what felt like being ignored (v0.1.57).
+                // Any alternative counts: the call may be the second guess.
+                if (alternatives.any { fullVoiceWakeHeard(it, ownPhrases) }) pulseWake()
                 confirmPartial?.let { handler.removeCallbacks(it) }
-                val action = fullVoicePartialAction(heard, ownPhrases, awaiting = System.currentTimeMillis() < wakeUntil) ?: return
+                val action = bestFullVoicePartial(alternatives, ownPhrases, awaiting = System.currentTimeMillis() < wakeUntil) ?: return
                 if (action == FullVoiceResult.WakeOnly) { openWindow(); return }
                 // an exact control command, settled: if the partial is unchanged a
                 // moment later it was the whole sentence, so run it now and end the
                 // session ourselves instead of waiting out the long silence above
                 val confirm = Runnable {
-                    if (stopped || swallowCallback || lastPartial != heard) return@Runnable
+                    if (stopped || swallowCallback || lastPartial != alternatives.joinToString("|")) return@Runnable
                     swallowCallback = true
                     failures = 0
                     runResult(action)
@@ -446,8 +464,8 @@ fun FullVoiceHost(active: Boolean, phrases: Map<String, String> = emptyMap(), on
                 lastPartial = ""
                 if (swallowCallback) { swallowCallback = false; return }
                 failures = 0
-                val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                runResult(parseFullVoice(heard, ownPhrases, awaiting = System.currentTimeMillis() < wakeUntil))
+                val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                runResult(bestFullVoice(heard, ownPhrases, awaiting = System.currentTimeMillis() < wakeUntil))
                 listen(350)
             }
             override fun onError(error: Int) {

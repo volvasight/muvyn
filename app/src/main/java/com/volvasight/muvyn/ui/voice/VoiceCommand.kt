@@ -81,26 +81,38 @@ const val FULL_VOICE_POSSIBLY_COMPLETE_SILENCE_MS = 1_000L
  * One Full voice sentence. Without the wake call at its start — and outside the window a
  * lone call opened ([awaiting]) — everything is ignored, lyrics and conversation alike,
  * even when they contain command words. "hey muvyn, next" runs at once; "hey muvyn" alone
- * opens the window for the next sentence. The default call is heard in its natural
- * variants (hai/hei/hey/halo + muvyn/muvin); a custom call matches as written.
+ * opens the window for the next sentence.
+ *
+ * The call is matched the way Kyra's phone actually hears it (v0.1.58 video: called
+ * again and again, the glow rarely lit, the recognizer writing the call down as other
+ * words). The default call accepts its natural variants and near-misses at the start of
+ * the sentence — hai/hei/hey/he/halo + muvyn/muvin/movin/mupin/mufin, a small edit
+ * distance on the name, "-nya" on the end, even run together as one word ("heymuvyn").
+ * One proven mishearing is weaker: a leading "hejo" only opens the window and lights
+ * the glow, and runs a command only when a plain control or an explicit putar/cari
+ * follows — "hejo hejo" and "hejo <song words>" never play a song by themselves,
+ * because "hejo" is close enough to ordinary speech that it must not guess a title.
+ * A custom call replaces the default (weak "hejo" included) and matches as written,
+ * with the same light fuzziness. Wherever the call sits, it must lead the sentence:
+ * a lyric containing the words mid-line still triggers nothing.
  */
 fun parseFullVoice(raw: String, custom: Map<String, String> = emptyMap(), awaiting: Boolean = false): FullVoiceResult {
     val heard = raw.trim()
     if (heard.isEmpty()) return FullVoiceResult.Ignored
     val tokens = voiceTokens(heard)
     if (tokens.isEmpty()) return FullVoiceResult.Ignored
-    val wake = wakePhrases(custom).maxByOrNull { phrase ->
-        val n = phrase.size
-        if (tokens.size >= n && tokens.take(n).map { it.word } == phrase) n else 0
-    }
-    val wakeWords = wake?.size ?: 0
-    val called = wakeWords > 0 && tokens.take(wakeWords).map { it.word } == wake
-    if (!called && !awaiting) return FullVoiceResult.Ignored
-    val rest = if (called) heard.substring(tokens[wakeWords - 1].end).trim().trim('.', ',', '!', '?', ':', ';').trim() else heard
+    val match = matchWake(tokens.map { it.word }, custom)
+    if (match == null && !awaiting) return FullVoiceResult.Ignored
+    val rest = if (match != null)
+        heard.substring(tokens[match.words - 1].end).trim().trim('.', ',', '!', '?', ':', ';').trim()
+    else heard
     if (rest.isEmpty()) return FullVoiceResult.WakeOnly
     val command = parseVoiceCommand(rest, custom)
     return when {
         command is VoiceCommand.Unknown -> FullVoiceResult.Ignored
+        // a weak call ("hejo") followed by plain words is not a song request: it
+        // only opens the window, and the song can be said again inside it
+        match?.weak == true && command is VoiceCommand.SearchQuery && !command.explicit -> FullVoiceResult.WakeOnly
         // the call already said intent: plain words after it are the song they want
         command is VoiceCommand.SearchQuery && !command.explicit -> FullVoiceResult.Run(VoiceCommand.PlayQuery(command.query))
         else -> FullVoiceResult.Run(command)
@@ -108,25 +120,144 @@ fun parseFullVoice(raw: String, custom: Map<String, String> = emptyMap(), awaiti
 }
 
 /**
+ * The best reading of one Full voice sentence among the recognizer's alternatives.
+ * The call is often the recognizer's second guess while its first is some other
+ * word entirely (Kyra, v0.1.58), so asking for a few alternatives and preferring
+ * one that plainly runs a command — then one that at least heard the call — over
+ * the first guess catches calls the single-result path threw away.
+ */
+fun bestFullVoice(heard: List<String>, custom: Map<String, String> = emptyMap(), awaiting: Boolean = false): FullVoiceResult {
+    val results = heard.map { parseFullVoice(it, custom, awaiting) }
+    return results.firstOrNull { it is FullVoiceResult.Run }
+        ?: results.firstOrNull { it == FullVoiceResult.WakeOnly }
+        ?: FullVoiceResult.Ignored
+}
+
+/**
+ * The same for Tap mode: the first alternative that is understood wins, so a
+ * misheard first guess does not bury a command the recognizer also offered.
+ * Plain words still search exactly as first heard — they are understood already.
+ */
+fun bestVoiceCommand(heard: List<String>, custom: Map<String, String> = emptyMap()): VoiceCommand {
+    val commands = heard.map { parseVoiceCommand(it, custom) }
+    return commands.firstOrNull { it !is VoiceCommand.Unknown }
+        ?: commands.firstOrNull()
+        ?: VoiceCommand.Unknown("")
+}
+
+/**
  * Whether a still-being-spoken partial already begins with the wake call, so the
  * glow can light the moment the call is heard instead of after the sentence
  * settles or ends (Kyra, v0.1.57: the marker existed but answered far too late).
- * The call must lead the sentence, exactly as in [parseFullVoice]: a lyric that
- * merely contains the words mid-line lights nothing and runs nothing.
+ * The same fuzzy matching as [parseFullVoice] applies, weak "hejo" included, and
+ * a name still being spoken ("hey muv…") already lights it — the glow is only a
+ * marker, running anything still needs the finished call. The call must lead the
+ * sentence: a lyric that merely contains the words mid-line lights nothing.
  */
 fun fullVoiceWakeHeard(raw: String, custom: Map<String, String> = emptyMap()): Boolean {
-    val tokens = voiceTokens(raw.trim()).map { it.word }
-    if (tokens.isEmpty()) return false
-    return wakePhrases(custom).any { phrase -> tokens.size >= phrase.size && tokens.take(phrase.size) == phrase }
+    val words = voiceTokens(raw.trim()).map { it.word }
+    if (words.isEmpty()) return false
+    if (matchWake(words, custom) != null) return true
+    // "hey muv" mid-word: greeting plus the start of the name is call enough for the glow
+    if (customWake(custom) == null && words.size >= 2 && words[0] in WAKE_GREETINGS &&
+        words[1].length >= 3 && WAKE_NAMES.any { it.startsWith(words[1]) }
+    ) return true
+    return false
 }
 
-/** The wake call as word lists: the listener's own phrases, or the default in its variants. */
-private fun wakePhrases(custom: Map<String, String>): List<List<String>> {
+/** A wake call found at the start of a sentence: [words] tokens it spans, [weak] for "hejo". */
+private data class WakeMatch(val words: Int, val weak: Boolean = false)
+
+private val WAKE_GREETINGS = setOf("hai", "hei", "hey", "he", "halo", "hallo")
+private val WAKE_NAMES = setOf("muvyn", "muvin", "movin", "mupin", "mufin")
+
+/** The listener's own wake phrases, or null when the default call (with its variants) applies. */
+private fun customWake(custom: Map<String, String>): List<List<String>>? {
     val own = customPhrases(custom, "wake")
-    if (own.isNotEmpty() && own != listOf(listOf("hey", "muvyn"))) return own
-    return listOf("hai", "hei", "hey", "halo").flatMap { greeting ->
-        listOf("muvyn", "muvin").map { name -> listOf(greeting, name) }
+    return if (own.isNotEmpty() && own != listOf(listOf("hey", "muvyn"))) own else null
+}
+
+/** The wake call at the start of [words], or null. Strong matches beat the weak "hejo". */
+private fun matchWake(words: List<String>, custom: Map<String, String>): WakeMatch? {
+    customWake(custom)?.let { phrases ->
+        return phrases.mapNotNull { phrase -> matchCustomWake(words, phrase) }
+            .maxByOrNull { it.words }
     }
+    // greeting + name, the name near-missed or carrying "-nya" (joined or its own token)
+    if (words.size >= 2 && words[0] in WAKE_GREETINGS && isWakeName(words[1])) {
+        val nya = if (words.getOrNull(2) == "nya") 1 else 0
+        return WakeMatch(2 + nya)
+    }
+    // run together as one word: "heymuvyn", "halomuvinnya"
+    WAKE_GREETINGS.firstOrNull { words[0].startsWith(it) && isWakeName(words[0].removePrefix(it)) }
+        ?.let { return WakeMatch(1) }
+    // the proven mishearing, weak: repeated "hejo hejo" is still just the call
+    if (words[0] == "hejo") return WakeMatch(words.takeWhile { it == "hejo" }.size, weak = true)
+    return null
+}
+
+/** The name half of the default call: a known variant, "-nya" stripped, or one edit away. */
+private fun isWakeName(word: String): Boolean {
+    val name = word.removeSuffix("nya")
+    return name in WAKE_NAMES || (name.length >= 4 && WAKE_NAMES.any { editDistance(name, it) <= 1 })
+}
+
+/**
+ * A custom call as written, with light fuzziness: each word exact, or one edit
+ * away keeping its first letter ("hei broo"), or the whole phrase run together
+ * as one token ("heibro").
+ */
+private fun matchCustomWake(words: List<String>, phrase: List<String>): WakeMatch? {
+    if (words.size >= phrase.size && phrase.indices.all { i ->
+            words[i] == phrase[i] ||
+                (phrase[i].length >= 3 && words[i].firstOrNull() == phrase[i].first() &&
+                    editDistance(words[i], phrase[i]) <= 1)
+        }
+    ) return WakeMatch(phrase.size)
+    val joined = phrase.joinToString("")
+    if (joined.length >= 5 && (words[0] == joined || editDistance(words[0], joined) <= 1))
+        return WakeMatch(1)
+    return null
+}
+
+/** Levenshtein distance, for the small near-misses above; words here are a handful of letters. */
+private fun editDistance(a: String, b: String): Int {
+    if (a == b) return 0
+    var previous = IntArray(b.length + 1) { it }
+    for (i in 1..a.length) {
+        val current = IntArray(b.length + 1)
+        current[0] = i
+        for (j in 1..b.length) {
+            current[j] = minOf(
+                previous[j] + 1,
+                current[j - 1] + 1,
+                previous[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1,
+            )
+        }
+        previous = current
+    }
+    return previous[b.length]
+}
+
+/**
+ * Phrases handed to the speech service as biasing strings (Android 13+), so the
+ * recognizer leans toward hearing the call and the commands instead of other
+ * words: the wake call in its variants, the everyday commands in Indonesian and
+ * English, and every phrase the listener set themselves. A hint only — how much
+ * a phone honours it is up to its speech service.
+ */
+fun voiceBiasingPhrases(custom: Map<String, String> = emptyMap()): List<String> {
+    val phrases = mutableListOf(
+        "hey muvyn", "hai muvyn", "hei muvyn", "halo muvyn", "hey muvin",
+        "berikutnya", "sebelumnya", "jeda", "lanjut", "putar", "cari",
+        "volume naik", "volume turun", "acak", "ulangi",
+        "next", "previous", "pause", "resume", "play", "search",
+        "volume up", "volume down", "shuffle", "repeat",
+    )
+    for (action in listOf("wake", "play", "search", "pause", "resume", "next", "previous", "volume_up", "volume_down", "shuffle", "repeat")) {
+        phrases += custom[action].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    }
+    return phrases.distinct().take(50)
 }
 
 /**
@@ -174,6 +305,13 @@ fun fullVoicePartialAction(raw: String, custom: Map<String, String> = emptyMap()
         }
         FullVoiceResult.Ignored -> null
     }
+
+/** [fullVoicePartialAction] over the recognizer's alternatives: a command in any
+ *  of them beats merely hearing the call in the first. */
+fun bestFullVoicePartial(heard: List<String>, custom: Map<String, String> = emptyMap(), awaiting: Boolean = false): FullVoiceResult? {
+    val actions = heard.mapNotNull { fullVoicePartialAction(it, custom, awaiting) }
+    return actions.firstOrNull { it is FullVoiceResult.Run } ?: actions.firstOrNull()
+}
 
 /** Example commands shown when one is not understood, and under the listening sheet. */
 val VOICE_EXAMPLES = listOf(
