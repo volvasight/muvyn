@@ -58,9 +58,10 @@ import com.volvasight.muvyn.ui.components.LoadingRow
 import com.volvasight.muvyn.ui.components.LoadingShapes
 import com.volvasight.muvyn.ui.components.ScreenHeader
 import com.volvasight.muvyn.ui.components.SongRow
+import com.volvasight.muvyn.ui.voice.MicButton
 
 @Composable
-fun SearchScreen(vm: HomeViewModel, onMore: (Song) -> Unit, bottomInset: Dp, actions: PageActions, modifier: Modifier = Modifier, onMood: (Mood) -> Unit = {}) {
+fun SearchScreen(vm: HomeViewModel, onMore: (Song) -> Unit, bottomInset: Dp, actions: PageActions, modifier: Modifier = Modifier, onMood: (Mood) -> Unit = {}, onVoice: (() -> Unit)? = null) {
     val search by vm.search.collectAsStateWithLifecycle()
     val text by vm.queryText.collectAsStateWithLifecycle()
     val saved by vm.savedIds.collectAsStateWithLifecycle()
@@ -71,7 +72,7 @@ fun SearchScreen(vm: HomeViewModel, onMore: (Song) -> Unit, bottomInset: Dp, act
         text, vm::onQueryChanged, search, saved, history, local = local,
         onPlay = vm::playFromSearch, onRetry = vm::retry, onSubmit = vm::submit, onMore = onMore,
         onRemove = vm.recentSearches::remove, onClearHistory = vm.recentSearches::clear, onLoadMore = vm::loadMore,
-        modifier = modifier, bottomInset = bottomInset, type = type, onType = vm::onTypeChanged, actions = actions, onMood = onMood,
+        modifier = modifier, bottomInset = bottomInset, type = type, onType = vm::onTypeChanged, actions = actions, onMood = onMood, onVoice = onVoice,
     )
 }
 
@@ -84,6 +85,8 @@ fun SearchContent(
     /** Music files on the phone that match, listed first. */
     local: List<Song> = emptyList(),
     type: SearchType = SearchType.SONGS, onType: (SearchType) -> Unit = {}, actions: PageActions = PageActions(), onMood: (Mood) -> Unit = {},
+    /** The big mic beside the search box, for hands on the wheel; null hides it. */
+    onVoice: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     // the search itself waits for a pause in typing; what the box holds is what counts here
@@ -91,7 +94,13 @@ fun SearchContent(
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomInset + 20.dp)) {
         item {
             ScreenHeader("Search")
-            SearchField(text, onText, onSubmit, Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp))
+            Row(
+                Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
+                Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+            ) {
+                SearchField(text, onText, onSubmit, Modifier.weight(1f))
+                if (onVoice != null) MicButton(onVoice)
+            }
             if (results) TypeRow(type, onType)
         }
         when {

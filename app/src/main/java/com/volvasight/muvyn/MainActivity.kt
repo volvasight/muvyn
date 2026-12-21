@@ -439,6 +439,89 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     }
     val goTo: (String) -> Unit = { r -> nav.goToTab(r) }
 
+    // voice search/control (drivers asked): the mic on Search and Now playing opens the
+    // listening sheet; understood commands land here. The microphone only ever runs
+    // inside that sheet, after the tap — no wake word, nothing in the background.
+    var voiceOrigin by remember { mutableStateOf<com.volvasight.muvyn.ui.voice.VoiceOrigin?>(null) }
+    fun voiceSay(text: String) { snackbar.currentSnackbarData?.dismiss(); scope.launch { snackbar.showSnackbar(text) } }
+    fun voicePlayTop(query: String) {
+        voiceSay("Mencari “$query”…")
+        scope.launch {
+            val songs = runCatching { c.source.search(query) }.getOrDefault(emptyList())
+            if (songs.isEmpty()) voiceSay("Tidak ketemu “$query”. Coba sebut judul atau artisnya lagi.")
+            else {
+                home.onQueryChanged(query)
+                c.recentSearches.add(query)
+                c.player.playList(songs, 0, "Voice “$query”")
+                voiceSay("Memutar ${songs[0].title} — ${songs[0].artist}")
+            }
+        }
+    }
+    fun runVoice(command: com.volvasight.muvyn.ui.voice.VoiceCommand, origin: com.volvasight.muvyn.ui.voice.VoiceOrigin) {
+        val state = c.player.state.value
+        when (command) {
+            is com.volvasight.muvyn.ui.voice.VoiceCommand.PlayQuery -> voicePlayTop(command.query)
+            is com.volvasight.muvyn.ui.voice.VoiceCommand.SearchQuery ->
+                if (command.explicit || origin == com.volvasight.muvyn.ui.voice.VoiceOrigin.Search) {
+                    home.onQueryChanged(command.query)
+                    if (origin != com.volvasight.muvyn.ui.voice.VoiceOrigin.Search) { showPlayer = false; goTo(Routes.SEARCH) }
+                } else voicePlayTop(command.query)
+            com.volvasight.muvyn.ui.voice.VoiceCommand.Pause -> { c.player.pause(); voiceSay("Jeda") }
+            com.volvasight.muvyn.ui.voice.VoiceCommand.Resume ->
+                if (state.current == null) voiceSay("Belum ada lagu. Bilang “putar …” dulu.")
+                else { if (!state.isPlaying) c.player.toggle(); voiceSay("Lanjut") }
+            com.volvasight.muvyn.ui.voice.VoiceCommand.Next -> { c.player.next(); voiceSay("Berikutnya") }
+            com.volvasight.muvyn.ui.voice.VoiceCommand.Previous -> { c.player.previous(); voiceSay("Sebelumnya") }
+            is com.volvasight.muvyn.ui.voice.VoiceCommand.VolumeSteps -> {
+                val audio = context.getSystemService(android.media.AudioManager::class.java)
+                repeat(kotlin.math.abs(command.steps)) {
+                    audio.adjustStreamVolume(
+                        android.media.AudioManager.STREAM_MUSIC,
+                        if (command.steps > 0) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER,
+                        android.media.AudioManager.FLAG_SHOW_UI,
+                    )
+                }
+                voiceSay(if (command.steps > 0) "Volume naik" else "Volume turun")
+            }
+            is com.volvasight.muvyn.ui.voice.VoiceCommand.VolumePercent -> {
+                val audio = context.getSystemService(android.media.AudioManager::class.java)
+                val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, max * command.percent / 100, android.media.AudioManager.FLAG_SHOW_UI)
+                voiceSay("Volume ${command.percent}%")
+            }
+            is com.volvasight.muvyn.ui.voice.VoiceCommand.Shuffle -> {
+                // the button cycles off -> shuffle -> smart -> off; voice asks for a state, so cycle to it
+                when (command.on) {
+                    null -> c.player.cycleShuffle()
+                    true -> if (!state.shuffle) c.player.cycleShuffle()
+                    false -> repeat(if (state.smart) 1 else if (state.shuffle) 2 else 0) { c.player.cycleShuffle() }
+                }
+                voiceSay(if (command.on == false) "Acak mati" else "Acak nyala")
+            }
+            is com.volvasight.muvyn.ui.voice.VoiceCommand.Repeat -> {
+                val order = listOf(
+                    com.volvasight.muvyn.player.RepeatMode.OFF,
+                    com.volvasight.muvyn.player.RepeatMode.ALL,
+                    com.volvasight.muvyn.player.RepeatMode.ONE,
+                )
+                val target = when (command.mode) {
+                    null -> null
+                    com.volvasight.muvyn.ui.voice.VoiceCommand.Repeat.Mode.ALL -> com.volvasight.muvyn.player.RepeatMode.ALL
+                    com.volvasight.muvyn.ui.voice.VoiceCommand.Repeat.Mode.ONE -> com.volvasight.muvyn.player.RepeatMode.ONE
+                    com.volvasight.muvyn.ui.voice.VoiceCommand.Repeat.Mode.OFF -> com.volvasight.muvyn.player.RepeatMode.OFF
+                }
+                val cycles = if (target == null) 1 else (order.indexOf(target) - order.indexOf(state.repeatMode) + 3) % 3
+                repeat(cycles) { c.player.cycleRepeat() }
+                voiceSay(when (command.mode) {
+                    com.volvasight.muvyn.ui.voice.VoiceCommand.Repeat.Mode.ONE -> "Ulangi satu lagu"
+                    com.volvasight.muvyn.ui.voice.VoiceCommand.Repeat.Mode.OFF -> "Ulangi mati"
+                    else -> "Ulangi nyala"
+                })
+            }
+            is com.volvasight.muvyn.ui.voice.VoiceCommand.Unknown -> Unit // the sheet shows it back; never guessed
+        }
+    }
+
     // the first launch covers everything, mini player included; an update never shows it (see isFreshInstall)
     val firstSeen by c.settings.firstLaunchSeen.collectAsStateWithLifecycle()
     // kept through a rotation: the answer must not change once the screens' own import has made a playlist
@@ -556,7 +639,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                         composable(Routes.SETTINGS_CHANGELOG) { com.volvasight.muvyn.ui.settings.ChangeLogSettings(c.updates, { nav.popBackStack() }, inset) }
                         composable(Routes.EQUALIZER) { com.volvasight.muvyn.ui.settings.EqualizerScreen(c.settings, c.spectrum, c.autoEq, player.isPlaying, { nav.popBackStack() }, inset) }
                         composable(Routes.STORAGE) { com.volvasight.muvyn.ui.settings.StorageScreen(settingsVm, { nav.popBackStack() }, inset, backup = backupActions) }
-                        composable(Routes.SEARCH) { SearchScreen(home, openMenu, inset, pageActions, onMood = { nav.navigate(Routes.mood(it)) { launchSingleTop = true } }) }
+                        composable(Routes.SEARCH) { SearchScreen(home, openMenu, inset, pageActions, onMood = { nav.navigate(Routes.mood(it)) { launchSingleTop = true } }, onVoice = { voiceOrigin = com.volvasight.muvyn.ui.voice.VoiceOrigin.Search }) }
                         composable(Routes.MOOD, listOf(navArgument("name") { type = NavType.StringType; defaultValue = "" })) { e ->
                             // a name no tile has (saved state after a rename): nothing to show, back to Search
                             val mood = MOODS.firstOrNull { it.name == e.arguments!!.getString("name") }
@@ -633,6 +716,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                     lyricsStyle = lyricsStyle, onLyricsStyle = c.settings::setLyricsStyle,
                     chords = chords, onChordsToggle = npVm::onChordsToggled, onRetryChords = npVm::retryChords,
                     chordProvider = chordProvider, onChordProvider = c.settings::setChordProvider, spectrum = c.spectrum,
+                    onVoice = { voiceOrigin = com.volvasight.muvyn.ui.voice.VoiceOrigin.NowPlaying },
                     art = nowPlayingArt, onArt = c.settings::setNowPlayingArt,
                     savedAudioPath = { id -> c.db.songs().get(id)?.filePath },
                     downloadSong = { song, onProgress ->
@@ -694,6 +778,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                 // the app's own snackbar sits under Now playing; this one shows the same message on top of it
                 Box(Modifier.fillMaxSize()) { SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) }
             }
+            com.volvasight.muvyn.ui.voice.VoiceHost(voiceOrigin, { voiceOrigin = null }, ::runVoice)
             // after Now playing, so a picture made from its menu opens on top of it
             incoming?.let { got ->
                 ImportSharedPage(

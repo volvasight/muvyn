@@ -109,6 +109,7 @@ import com.volvasight.muvyn.ui.components.coverTint
 import com.volvasight.muvyn.data.next
 import com.volvasight.muvyn.data.source.isLocal
 import com.volvasight.muvyn.data.source.isRadio
+import com.volvasight.muvyn.ui.voice.MicButton
 
 sealed interface SaveUi {
     data object Unsaved : SaveUi
@@ -184,6 +185,8 @@ fun NowPlayingContent(
     chordProvider: String? = null, onChordProvider: (String?) -> Unit = {},
     /** The live spectrum tap, for auto-offset listening; null hides its Auto button. */
     spectrum: com.volvasight.muvyn.player.SpectrumTap? = null,
+    /** Voice search/control, for hands on the wheel; null hides its mic. */
+    onVoice: (() -> Unit)? = null,
 ) {
     val song = state.current ?: return
     val live = song.isRadio
@@ -379,7 +382,7 @@ fun NowPlayingContent(
                         ProgressBar(state, position, Modifier.padding(horizontal = 12.dp).padding(top = vinylGapDp(8f, 2f, gaps).dp), onSeek, onTrim, onQuality)
                         Controls(state, onToggle, onNext, onPrev, onShuffle, onRepeat, position, onSeek, Modifier.padding(top = vinylGapDp(16f, 4f, gaps).dp))
                     }
-                    Tools(m, output, onMode, onOutput, Modifier.padding(top = vinylGapDp(16f, 4f, gaps).dp), live, liveLyrics = com.volvasight.muvyn.data.radioSong(state.onAir) != null)
+                    Tools(m, output, onMode, onOutput, Modifier.padding(top = vinylGapDp(16f, 4f, gaps).dp), live, liveLyrics = com.volvasight.muvyn.data.radioSong(state.onAir) != null, onVoice = onVoice)
                 }
             } else ModeView(
                 m, state, lyrics, onRetryLyrics, position, sung, speed, lyricsShift, onLyricsShift, onLyricsSource, lyricsTranslate, onLyricsTranslate, lyricsStyle, onLyricsStyle, onSeek, onTrim, onQuality,
@@ -693,7 +696,7 @@ private fun RoundMore(onMore: () -> Unit, size: androidx.compose.ui.unit.Dp = 48
  * touching the transport row itself.
  */
 @Composable
-private fun Tools(mode: NowPlayingMode, output: OutputInfo, onMode: (NowPlayingMode) -> Unit, onOutput: () -> Unit, modifier: Modifier, live: Boolean = false, liveLyrics: Boolean = false) {
+private fun Tools(mode: NowPlayingMode, output: OutputInfo, onMode: (NowPlayingMode) -> Unit, onOutput: () -> Unit, modifier: Modifier, live: Boolean = false, liveLyrics: Boolean = false, onVoice: (() -> Unit)? = null) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val gap = ((maxWidth - 296.dp) / 4).coerceAtLeast(0.dp)
         val prevCenter = 48.dp + gap + 32.dp
@@ -722,6 +725,8 @@ private fun Tools(mode: NowPlayingMode, output: OutputInfo, onMode: (NowPlayingM
                 Modifier.align(Alignment.TopStart).offset(x = nextCenter - 24.dp),
             ) { onMode(if (mode == NowPlayingMode.Queue) NowPlayingMode.Cover else NowPlayingMode.Queue) }
         }
+        // the empty place under Repeat: a big plain mic for voice search/control, moving nothing else
+        if (onVoice != null) MicButton(onVoice, Modifier.align(Alignment.TopEnd), plain = true)
     }
 }
 
