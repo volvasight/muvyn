@@ -131,7 +131,7 @@ private val Paper = Color(0xFFE9E4D4)
 private val Vinyl = Color(0xFF0E0F12)
 private const val ART_W = 390f
 
-/** The welcome heading, "MUVYN." in [accent]; the splash writes the same words. */
+/** The welcome heading, "MUVYN." in [accent]. */
 internal fun welcomeHeading(accent: Color) = buildAnnotatedString { append("Welcome to\n"); withStyle(SpanStyle(color = accent)) { append("MUVYN.") } }
 internal const val WELCOME_QUESTION = "Do you have a backup to bring back?"
 
@@ -143,7 +143,7 @@ internal fun WelcomeStep(starters: List<Starter>, onFresh: () -> Unit, onRestore
     Column(Modifier.fillMaxSize()) {
         TopRow(null, "", false, {})
         Collage(Modifier.weight(1f).fillMaxWidth().padding(top = 20.dp), 440f) { Welcome(starters, intro) }
-        // the splash reads where the words end up, before their rise
+        // reported for anything waiting on the splash to end
         Column(Modifier.splashTarget("welcome").graphicsLayer { translationY = (1 - ease(intro.seg(.1f, .6f))) * 42.dp.toPx(); alpha = ease(intro.seg(.1f, .5f)) }) {
             Text(welcomeHeading(scheme.primary), Modifier.padding(horizontal = 20.dp).semantics { heading() }, style = BigHeading)
             Text(WELCOME_QUESTION, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant)

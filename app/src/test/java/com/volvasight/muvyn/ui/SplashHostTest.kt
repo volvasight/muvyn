@@ -68,7 +68,7 @@ class SplashHostTest {
         assertFalse(SplashTargets.active)
     }
 
-    @Test fun homeReportsWhereTheBarsLandAndStillWorksUnderTheSplash() {
+    @Test fun homeStillWorksUnderTheSplash() {
         var played: List<Song>? = null
         compose.mainClock.autoAdvance = false
         compose.setContent {
@@ -84,9 +84,9 @@ class SplashHostTest {
         assertEquals(4, played?.size)
     }
 
-    /** Draws every phase of the flight on both pages, so the drawing itself runs, and checks the welcome page's places are heard. */
+    /** Draws every phase of the ribbon on both pages, so the drawing itself runs, and checks the welcome page's places are heard. */
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    @Test fun bothPagesDrawThroughTheWholeFlight() {
+    @Test fun bothPagesDrawThroughTheWholeSplash() {
         var welcome by androidx.compose.runtime.mutableStateOf(false)
         compose.mainClock.autoAdvance = false
         var view: android.view.View? = null
@@ -109,8 +109,11 @@ class SplashHostTest {
                 val v = view!!
                 val shot = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
                 compose.runOnUiThread { v.draw(android.graphics.Canvas(shot)) }
-                // the logo is drawn where the system splash had it: a white bar crosses the centre
-                if (t == 100L) assertEquals(android.graphics.Color.WHITE, shot.getPixel(v.width / 2, v.height / 2))
+                // deep black all over while the ribbon draws: the corner is the splash background, and no white bar crosses the centre
+                if (t == 100L) {
+                    assertEquals(0xFF101014.toInt(), shot.getPixel(2, 2))
+                    assertTrue(shot.getPixel(v.width / 2, v.height / 2) != android.graphics.Color.WHITE)
+                }
             }
         }
         assertTrue(SplashTargets.rects.keys.toString(), SplashTargets.rects.keys.containsAll(listOf("welcome", "fresh", "record")))

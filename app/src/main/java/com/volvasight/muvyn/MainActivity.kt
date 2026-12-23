@@ -608,7 +608,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     val plCovers by plVm.covers.collectAsStateWithLifecycle()
     val covered = (!firstSeen && fresh != false) || (pickArtists > 0 && pickingOpen)
 
-    // the splash's bars fly only to Home or Welcome when nothing covers them; anything else gets its plain fade
+    // the splash ribbon plays over Home or Welcome; anything else still gets the same short fade
     val splashPage by androidx.compose.runtime.rememberUpdatedState(when {
         !firstSeen -> if (fresh == true) com.volvasight.muvyn.ui.SplashPage.WELCOME else null
         route == Routes.LISTEN && incoming == null && picture == null && !showPlayer && !covered -> com.volvasight.muvyn.ui.SplashPage.HOME
