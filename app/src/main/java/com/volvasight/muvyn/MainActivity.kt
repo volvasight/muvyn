@@ -325,7 +325,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
         }
         // lock-screen lyrics need the lookup even if the panel was never opened;
         // the switch being on is the listener asking for exactly that
-        if (lockLyrics && player.current != null) npVm.onPosterShown()
+        if ((lockLyrics || floatingLyrics) && player.current != null) npVm.onPosterShown()
         if (!floatingLyrics) {
             com.volvasight.muvyn.player.Island.ui.value = com.volvasight.muvyn.player.IslandUi()
             com.volvasight.muvyn.player.Island.stop(appContext)
@@ -335,13 +335,17 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
         while (true) {
             val at = position() + (player.trim?.startMs ?: 0) + (player.current?.let { lyricsShifts[it.id] } ?: 0)
             val song = player.current
-            val sungLine = if (player.isPlaying && timed != null)
-                timed.lines.lastOrNull { it.atMs <= at }?.text?.trim()?.takeIf { it.isNotEmpty() } else null
+            val sungIdx = if (player.isPlaying && timed != null)
+                timed.lines.indexOfLast { it.atMs <= at } else -1
+            val sungLine = timed?.lines?.getOrNull(sungIdx)?.text?.trim()?.takeIf { it.isNotEmpty() }
+            val nextLine = timed?.lines?.getOrNull(sungIdx + 1)?.text?.trim()?.takeIf { it.isNotEmpty() }
             if (floatingLyrics) com.volvasight.muvyn.player.Island.ui.value = com.volvasight.muvyn.player.IslandUi(
                 title = song?.title,
                 artist = song?.artist.orEmpty(),
                 line = sungLine,
+                nextLine = nextLine,
                 playing = player.isPlaying,
+                micOn = com.volvasight.muvyn.ui.voice.FullVoiceSession.on.value,
                 coverUrl = song?.thumbnailUrl?.let { com.volvasight.muvyn.data.source.artAt(it, large = false) },
             )
             if (com.volvasight.muvyn.player.lockLyricsVisible(lockLyrics, player.isPlaying, sungLine))
@@ -526,6 +530,10 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     // composition outlives the window, and the player is the app's, not the screen's).
     // The audio-focus shield follows the session in PlaybackService itself.
     LaunchedEffect(voicePhrases) { com.volvasight.muvyn.ui.voice.FullVoiceSession.phrases = voicePhrases }
+    // the island's mic button is the same mic as Now Playing's (Tap sheet or Full voice)
+    androidx.compose.runtime.SideEffect {
+        com.volvasight.muvyn.player.Island.onMic = { micTapped(com.volvasight.muvyn.ui.voice.VoiceOrigin.NowPlaying) }
+    }
     fun voicePlayTop(query: String) {
         voiceSay("Mencari “$query”…")
         scope.launch {

@@ -26,7 +26,8 @@ fun lockLyricsVisible(enabled: Boolean, playing: Boolean, line: String?): Boolea
     enabled && playing && !line.isNullOrBlank()
 
 object LockLyrics {
-    private const val CHANNEL = "lock_lyrics"
+    private const val CHANNEL = "lock_lyrics_v2"
+    private const val OLD_CHANNEL = "lock_lyrics"
     private const val NOTIFICATION_ID = 4712
     private var shown: String? = null
 
@@ -38,10 +39,17 @@ object LockLyrics {
         shown = line
         val manager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(CHANNEL) == null) {
+            // IMPORTANCE_LOW was buried/minimised off the lock screen on real
+            // phones; a channel's importance cannot be raised after creation,
+            // hence the v2 channel. DEFAULT importance but fully silent.
+            runCatching { manager.deleteNotificationChannel(OLD_CHANNEL) }
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Lirik layar kunci", NotificationManager.IMPORTANCE_LOW).apply {
+                NotificationChannel(CHANNEL, "Lirik layar kunci", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = "Baris lirik yang sedang dinyanyikan, di samping notifikasi pemutar."
                     setShowBadge(false)
+                    setSound(null, null)
+                    enableVibration(false)
+                    lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
                 },
             )
         }
@@ -57,7 +65,10 @@ object LockLyrics {
             .setContentIntent(open)
             .setOngoing(true)
             .setSilent(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification) }

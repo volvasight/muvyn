@@ -7,25 +7,34 @@ import org.junit.Test
 
 class IslandTest {
     @Test
-    fun tapTogglesPillAndMiniPlayer() {
+    fun tapWakesOpensAndRests() {
+        assertEquals(IslandMode.Pill, islandTap(IslandMode.Rest))
         assertEquals(IslandMode.Expanded, islandTap(IslandMode.Pill))
-        assertEquals(IslandMode.Pill, islandTap(IslandMode.Expanded))
-        // a hidden island does not answer taps it never received
-        assertEquals(IslandMode.Hidden, islandTap(IslandMode.Hidden))
+        assertEquals(IslandMode.Rest, islandTap(IslandMode.Expanded))
     }
 
     @Test
-    fun swipeUpHidesFromEitherSize() {
-        assertEquals(IslandMode.Hidden, islandSwipeUp(IslandMode.Pill))
-        assertEquals(IslandMode.Hidden, islandSwipeUp(IslandMode.Expanded))
+    fun swipeUpRestsBehindTheCameraFromEitherSize() {
+        assertEquals(IslandMode.Rest, islandSwipeUp(IslandMode.Pill))
+        assertEquals(IslandMode.Rest, islandSwipeUp(IslandMode.Expanded))
+        assertEquals(IslandMode.Rest, islandSwipeUp(IslandMode.Rest))
     }
 
     @Test
-    fun newSongBringsHiddenIslandBackAsPillOnly() {
-        assertEquals(IslandMode.Pill, islandSongChanged(IslandMode.Hidden))
+    fun newSongOrLineWakesRestingIslandButKeepsMiniPlayerOpen() {
+        assertEquals(IslandMode.Pill, islandSongChanged(IslandMode.Rest))
         assertEquals(IslandMode.Pill, islandSongChanged(IslandMode.Pill))
-        // an open mini player keeps its size across songs
         assertEquals(IslandMode.Expanded, islandSongChanged(IslandMode.Expanded))
+        assertEquals(IslandMode.Pill, islandLineChanged(IslandMode.Rest))
+        assertEquals(IslandMode.Expanded, islandLineChanged(IslandMode.Expanded))
+    }
+
+    @Test
+    fun restingPillIsCameraSizedNotASliceOfTheScreen() {
+        // Tepi proportions: ~30dp tall, ~66dp wide at rest
+        assertEquals(30, ISLAND_REST_HEIGHT_DP)
+        assertEquals(66, ISLAND_REST_WIDTH_DP)
+        assertTrue(ISLAND_PILL_MAX_WIDTH_DP <= 300)
     }
 
     @Test
