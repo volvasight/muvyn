@@ -136,7 +136,6 @@ class AppContainer(private val context: Context) {
      * app). PlaybackService watches it to shield the music from the speech
      * service's audio-focus requests at every recognizer restart.
      */
-    val fullVoiceListening = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** Live picture of the sound, drawn on the Equalizer page. */
     val spectrum = com.volvasight.muvyn.player.SpectrumTap()
     /** What the player says about the sound now, for the Audio pipeline sheet. */

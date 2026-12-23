@@ -297,20 +297,45 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     val lyricsTranslate by c.settings.lyricsTranslate.collectAsStateWithLifecycle()
     val lyricsStyle by c.settings.lyricsStyle.collectAsStateWithLifecycle()
     val floatingLyrics by c.settings.floatingLyrics.collectAsStateWithLifecycle()
-    // the floating pill: started only while its setting is on (and Android granted overlay),
-    // fed the sung line twice a second; off, the service is stopped and the line cleared
-    androidx.compose.runtime.LaunchedEffect(floatingLyrics, lyrics, player.current?.id, player.isPlaying) {
-        if (!floatingLyrics) {
-            com.volvasight.muvyn.player.FloatingLyrics.line.value = null
-            com.volvasight.muvyn.player.FloatingLyrics.stop(appContext)
+    val lockLyrics by c.settings.lockLyrics.collectAsStateWithLifecycle()
+    // the island: started only while its setting is on (and Android granted overlay),
+    // fed cover/title/line twice a second; off, the service is stopped and cleared.
+    // Its buttons call back into the player here; ✕ turns the setting itself off.
+    androidx.compose.runtime.LaunchedEffect(floatingLyrics, lockLyrics, lyrics, player.current?.id, player.isPlaying) {
+        if (!floatingLyrics && !lockLyrics) {
+            com.volvasight.muvyn.player.Island.ui.value = com.volvasight.muvyn.player.IslandUi()
+            com.volvasight.muvyn.player.Island.stop(appContext)
+            com.volvasight.muvyn.player.LockLyrics.clear(appContext)
             return@LaunchedEffect
         }
-        com.volvasight.muvyn.player.FloatingLyrics.start(appContext)
+        // lock-screen lyrics need the lookup even if the panel was never opened;
+        // the switch being on is the listener asking for exactly that
+        if (lockLyrics && player.current != null) npVm.onPosterShown()
+        if (!floatingLyrics) {
+            com.volvasight.muvyn.player.Island.ui.value = com.volvasight.muvyn.player.IslandUi()
+            com.volvasight.muvyn.player.Island.stop(appContext)
+        }
+        com.volvasight.muvyn.player.Island.onToggle = { c.player.toggle() }
+        com.volvasight.muvyn.player.Island.onNext = { c.player.next() }
+        com.volvasight.muvyn.player.Island.onPrevious = { c.player.previous() }
+        com.volvasight.muvyn.player.Island.onClose = { c.settings.setFloatingLyrics(false) }
+        com.volvasight.muvyn.player.Island.start(appContext)
         val timed = (lyrics as? com.volvasight.muvyn.ui.nowplaying.LyricsUi.Ready)?.lyrics as? com.volvasight.muvyn.data.Lyrics.Timed
         while (true) {
             val at = position() + (player.trim?.startMs ?: 0) + (player.current?.let { lyricsShifts[it.id] } ?: 0)
-            com.volvasight.muvyn.player.FloatingLyrics.line.value =
-                if (player.isPlaying && timed != null) timed.lines.lastOrNull { it.atMs <= at }?.text?.trim()?.takeIf { it.isNotEmpty() } else null
+            val song = player.current
+            val sungLine = if (player.isPlaying && timed != null)
+                timed.lines.lastOrNull { it.atMs <= at }?.text?.trim()?.takeIf { it.isNotEmpty() } else null
+            if (floatingLyrics) com.volvasight.muvyn.player.Island.ui.value = com.volvasight.muvyn.player.IslandUi(
+                title = song?.title,
+                artist = song?.artist.orEmpty(),
+                line = sungLine,
+                playing = player.isPlaying,
+                coverUrl = song?.thumbnailUrl?.let { com.volvasight.muvyn.data.source.artAt(it, large = false) },
+            )
+            if (com.volvasight.muvyn.player.lockLyricsVisible(lockLyrics, player.isPlaying, sungLine))
+                com.volvasight.muvyn.player.LockLyrics.show(appContext, song?.title, sungLine!!)
+            else com.volvasight.muvyn.player.LockLyrics.clear(appContext)
             kotlinx.coroutines.delay(500)
         }
     }
@@ -450,43 +475,46 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
 
     // voice search/control (drivers asked): in Tap mode (the default) the mic on Search and
     // Now playing opens the listening sheet, one command per tap. In Full voice (opt-in in
-    // Settings) the session keeps listening while the app is open and the mic stays lit in
-    // the accent; tapping it stops the session, tapping again restarts it. Either way the
-    // microphone never runs without that lit mic or the sheet on screen.
+    // Settings) the session lives in a microphone foreground service (FullVoiceService),
+    // started from here while the app is visible, so it keeps listening minimized or with
+    // the screen off; the mic stays lit in the accent, the service notification and the
+    // system's mic indicator say so outside, and tapping the mic stops it totally.
     var voiceOrigin by remember { mutableStateOf<com.volvasight.muvyn.ui.voice.VoiceOrigin?>(null) }
     fun voiceSay(text: String) { snackbar.currentSnackbarData?.dismiss(); scope.launch { snackbar.showSnackbar(text) } }
     val voiceMode by c.settings.voiceMode.collectAsStateWithLifecycle()
-    var fullVoiceOn by remember { mutableStateOf(false) }
-    var fullVoiceAwaiting by remember { mutableStateOf(false) }
+    val fullVoiceOn by com.volvasight.muvyn.ui.voice.FullVoiceSession.on.collectAsStateWithLifecycle()
+    val fullVoiceAwaiting by com.volvasight.muvyn.ui.voice.FullVoiceSession.awaiting.collectAsStateWithLifecycle()
     // counts heard wake calls; each new count pulses the edge glow once (WakeGlow)
-    var wakePulse by remember { mutableStateOf(0) }
+    val wakePulse by com.volvasight.muvyn.ui.voice.FullVoiceSession.wakePulse.collectAsStateWithLifecycle()
     val voiceGlow by c.settings.voiceGlow.collectAsStateWithLifecycle()
     val voicePhrases by c.settings.voicePhrases.collectAsStateWithLifecycle()
     val askFullMic = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (granted) { fullVoiceOn = true; voiceSay("Full voice nyala, MUVYN mendengarkan") }
+        if (granted) { com.volvasight.muvyn.ui.voice.FullVoiceSession.start(context); voiceSay("Full voice nyala, MUVYN mendengarkan") }
         else voiceSay("Izin mikrofon ditolak, jadi Full voice tidak bisa jalan.")
     }
     fun micTapped(origin: com.volvasight.muvyn.ui.voice.VoiceOrigin) {
         if (voiceMode != com.volvasight.muvyn.data.VoiceMode.Full) { voiceOrigin = origin; return }
-        if (fullVoiceOn) { fullVoiceOn = false; voiceSay("Full voice mati") }
+        if (fullVoiceOn) { com.volvasight.muvyn.ui.voice.FullVoiceSession.stop(context); voiceSay("Full voice mati") }
         else if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            fullVoiceOn = true; voiceSay("Full voice nyala, MUVYN mendengarkan")
+            com.volvasight.muvyn.ui.voice.FullVoiceSession.start(context); voiceSay("Full voice nyala, MUVYN mendengarkan")
         } else askFullMic.launch(android.Manifest.permission.RECORD_AUDIO)
     }
     // switching to Full voice in Settings starts the session at once (the permission was
     // asked there); switching back to Tap stops it. Reopening the app with Full voice kept
     // also resumes it — the lit mic says so — but never asks for the permission unprompted.
     LaunchedEffect(voiceMode) {
-        fullVoiceOn = voiceMode == com.volvasight.muvyn.data.VoiceMode.Full &&
+        if (voiceMode == com.volvasight.muvyn.data.VoiceMode.Full &&
             androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) com.volvasight.muvyn.ui.voice.FullVoiceSession.start(context)
+        else if (voiceMode != com.volvasight.muvyn.data.VoiceMode.Full)
+            com.volvasight.muvyn.ui.voice.FullVoiceSession.stop(context)
     }
-    // while the session listens, the player shields the music from the speech
-    // service's audio-focus requests (see playerHandlesAudioFocus); the shield
-    // ends with the session, and with the app
-    LaunchedEffect(fullVoiceOn) { c.fullVoiceListening.value = fullVoiceOn }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { c.fullVoiceListening.value = false } }
+    // the service hears; this screen runs the commands (also minimized: the
+    // composition outlives the window, and the player is the app's, not the screen's).
+    // The audio-focus shield follows the session in PlaybackService itself.
+    LaunchedEffect(voicePhrases) { com.volvasight.muvyn.ui.voice.FullVoiceSession.phrases = voicePhrases }
     fun voicePlayTop(query: String) {
         voiceSay("Mencari “$query”…")
         scope.launch {
@@ -821,8 +849,15 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                 // the app's own snackbar sits under Now playing; this one shows the same message on top of it
                 Box(Modifier.fillMaxSize()) { SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) }
             }
+            LaunchedEffect(Unit) {
+                com.volvasight.muvyn.ui.voice.FullVoiceSession.commands.collect {
+                    runVoice(it, com.volvasight.muvyn.ui.voice.VoiceOrigin.NowPlaying)
+                }
+            }
+            LaunchedEffect(Unit) {
+                com.volvasight.muvyn.ui.voice.FullVoiceSession.fatal.collect { voiceSay(it) }
+            }
             com.volvasight.muvyn.ui.voice.VoiceHost(voiceOrigin, voicePhrases, { voiceOrigin = null }, ::runVoice)
-            com.volvasight.muvyn.ui.voice.FullVoiceHost(fullVoiceOn, voicePhrases, { fullVoiceAwaiting = it }, { wakePulse++ }, { runVoice(it, com.volvasight.muvyn.ui.voice.VoiceOrigin.NowPlaying) }) { fullVoiceOn = false; fullVoiceAwaiting = false; voiceSay(it) }
             // over every screen, under nothing that matters: purely visual, takes no touches
             com.volvasight.muvyn.ui.voice.WakeGlow(wakePulse, fullVoiceAwaiting, voiceGlow)
             // after Now playing, so a picture made from its menu opens on top of it

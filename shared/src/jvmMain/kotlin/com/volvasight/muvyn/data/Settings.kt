@@ -490,6 +490,13 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
     val floatingLyrics: StateFlow<Boolean> = _floatingLyrics
     fun setFloatingLyrics(on: Boolean) { _floatingLyrics.value = on; prefs.edit().putBoolean(FLOATING_LYRICS, on).apply() }
 
+    private val _lockLyrics = MutableStateFlow(prefs.getBoolean(LOCK_LYRICS, true))
+    /** The sung line on the lock screen, as a quiet notification beside the player's.
+     *  On by default (no extra permission: the player's notification permission covers
+     *  it), off in Settings > Lyrics for anyone who would rather keep lyrics private. */
+    val lockLyrics: StateFlow<Boolean> = _lockLyrics
+    fun setLockLyrics(on: Boolean) { _lockLyrics.value = on; prefs.edit().putBoolean(LOCK_LYRICS, on).apply() }
+
     private val _lyricsShift = MutableStateFlow(
         prefs.all.mapNotNull { (k, v) -> if (k.startsWith(LYRICS_SHIFT) && v is Int) k.removePrefix(LYRICS_SHIFT) to v else null }.toMap(),
     )
@@ -588,6 +595,7 @@ class Settings(private val prefs: Prefs, private val secrets: Prefs = prefs) {
         const val LYRICS_WORD_SYNC = "lyrics_word_sync"
         const val LYRICS_STYLE = "lyrics_style"
         const val FLOATING_LYRICS = "floating_lyrics"
+        const val LOCK_LYRICS = "lock_lyrics"
         const val VOICE_MODE = "voice_mode"
         const val VOICE_PHRASES = "voice_phrases"
         const val VOICE_GLOW = "voice_glow"

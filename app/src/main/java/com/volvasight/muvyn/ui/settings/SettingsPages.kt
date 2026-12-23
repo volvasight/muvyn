@@ -147,7 +147,7 @@ fun SoundSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, on
             )
             Item(
                 "Tentang Full voice",
-                "Full voice memakai mikrofon terus-menerus, jadi baterai lebih boros. Suaramu diubah jadi teks oleh layanan pengenalan suara HP-mu, dan musik yang sedang main bisa ikut terdengar olehnya — karena itu perintah hanya jalan sesudah panggilanmu (\"hey muvyn, berikutnya\" dalam satu kalimat, atau panggilan saja lalu perintahnya dalam 6 detik; tepi layar menyala lime dan cincin mic menebal saat menunggu). Tanpa panggilan, lirik dan obrolan diabaikan. Selama sesi jalan, musik tidak lagi dijeda atau dikecilkan oleh layanan suara HP; perilaku bunyi bip dan dengarnya bisa beda-beda tiap HP. Sesi berhenti saat app ditutup. Default-nya tetap Tap mic.",
+                "Full voice memakai mikrofon terus-menerus, jadi baterai lebih boros. Suaramu diubah jadi teks oleh layanan pengenalan suara HP-mu, dan musik yang sedang main bisa ikut terdengar olehnya — karena itu perintah hanya jalan sesudah panggilanmu (\"hey muvyn, berikutnya\" dalam satu kalimat, atau panggilan saja lalu perintahnya dalam 6 detik; tepi layar menyala lime dan cincin mic menebal saat menunggu). Tanpa panggilan, lirik dan obrolan diabaikan. Selama sesi jalan, musik tidak lagi dijeda atau dikecilkan oleh layanan suara HP; perilaku bunyi bip dan dengarnya bisa beda-beda tiap HP. Sesi tetap jalan saat MUVYN diminimize atau layar mati, sebagai layanan latar dengan notifikasi (ada tombol Berhenti) dan indikator mic dari sistem; berhenti total lewat tombol mic, notifikasi itu, atau ganti ke Tap mic. HP yang galak soal baterai bisa membunuh layanannya — kalau indikatornya hilang, nyalakan lagi. Default-nya tetap Tap mic.",
             )
             voiceNote?.let { Item("Izin mikrofon", it) }
         }
@@ -293,6 +293,7 @@ fun LyricsSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
     val translate by vm.settings.lyricsTranslate.collectAsStateWithLifecycle()
     val wordSync by vm.settings.lyricsWordSync.collectAsStateWithLifecycle()
     val floating by vm.settings.floatingLyrics.collectAsStateWithLifecycle()
+    val lockLyrics by vm.settings.lockLyrics.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     Page("Lyrics", onBack, bottomInset) {
         Group("Translation") {
@@ -309,13 +310,13 @@ fun LyricsSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
                 wordSync, vm.settings::setLyricsWordSync,
             )
         }
-        Group("Floating lyrics") {
+        Group("Island") {
             SwitchItem(
-                "Floating lyrics pill",
-                "The line being sung floats over other apps. Android will ask for permission to draw over other apps; nothing is shown until you allow it. Tap the pill to return, drag it anywhere, ✕ hides it.",
+                "Island mini player",
+                "A black pill at the top of the screen over other apps: small cover plus the line being sung. Tap it for a mini player (prev, play/pause, next), swipe up to hide it a while, ✕ turns it off. Android will ask once for permission to draw over other apps; nothing else is needed.",
                 floating, { on ->
                     vm.settings.setFloatingLyrics(on)
-                    if (on && !com.volvasight.muvyn.player.FloatingLyrics.canDraw(context)) {
+                    if (on && !com.volvasight.muvyn.player.Island.canDraw(context)) {
                         runCatching {
                             context.startActivity(
                                 android.content.Intent(
@@ -326,6 +327,13 @@ fun LyricsSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
                         }
                     }
                 },
+            )
+        }
+        Group("Layar kunci") {
+            SwitchItem(
+                "Lirik di layar kunci",
+                "Baris yang sedang dinyanyikan tampil sebagai notifikasi senyap di samping pemutar, jadi kelihatan di layar kunci. Tanpa izin tambahan — izin notifikasi pemutar yang sudah ada cukup, dan tidak ada gambar melayang di layar kunci. Liriknya dicari otomatis selagi lagu main. Matikan kalau tidak mau lirik kelihatan orang lain.",
+                lockLyrics, vm.settings::setLockLyrics,
             )
         }
         Group("Sources") {
@@ -392,6 +400,7 @@ fun AboutSettings(updates: com.volvasight.muvyn.data.Updates, onBack: () -> Unit
             ) { if (newer != null && update !is UpdateState.Downloading) Text("Update", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
             Item("Move with Music", "A fork of Alnyz's open-source music player, free software under the GPL-3.0 licence. Not affiliated with Spotify or YouTube.")
             Item("Music from YouTube", "Through NewPipe Extractor ${BuildConfig.NEWPIPE_VERSION}.")
+            Item("Island", "Inspired by Tepi by odlaver (MIT). MUVYN\u2019s island is its own code and reads its own player.")
             Item("Lyrics", "Each source gets the song's title, artist and length; YouTube Music gets the song's YouTube id.")
             if (BUILT_IN_LOGOS) Item("Artist logos", "Official logos from fanart.tv.")
         }

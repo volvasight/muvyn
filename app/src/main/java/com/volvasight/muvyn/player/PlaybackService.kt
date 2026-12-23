@@ -183,7 +183,7 @@ class PlaybackService : MediaSessionService() {
         // While the session runs the player ignores focus loss; the moment it ends
         // normal focus handling returns, so calls and other apps take over as always.
         scope.launch {
-            c.fullVoiceListening.collect { listening ->
+            com.volvasight.muvyn.ui.voice.FullVoiceSession.on.collect { listening ->
                 player.setAudioAttributes(
                     AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
                     com.volvasight.muvyn.ui.voice.playerHandlesAudioFocus(listening),
