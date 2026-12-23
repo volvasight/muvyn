@@ -29,6 +29,19 @@ class IslandTest {
     }
 
     @Test
+    fun islandStartsOnlyWhenSwitchAndOverlayPermissionAreBothOn() {
+        assertEquals(IslandStartDecision.Start, islandStartDecision(enabled = true, canDraw = true))
+        // Permission not granted yet: keep the switch on and retry on resume,
+        // rather than treating it as off or starting without permission.
+        assertEquals(
+            IslandStartDecision.WaitForPermission,
+            islandStartDecision(enabled = true, canDraw = false),
+        )
+        assertEquals(IslandStartDecision.Stop, islandStartDecision(enabled = false, canDraw = true))
+        assertEquals(IslandStartDecision.Stop, islandStartDecision(enabled = false, canDraw = false))
+    }
+
+    @Test
     fun lockLyricsOnlyWhileEnabledPlayingWithALine() {
         assertTrue(lockLyricsVisible(enabled = true, playing = true, line = "baris ini"))
         assertFalse(lockLyricsVisible(enabled = false, playing = true, line = "baris ini"))

@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -301,6 +303,19 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     // the island: started only while its setting is on (and Android granted overlay),
     // fed cover/title/line twice a second; off, the service is stopped and cleared.
     // Its buttons call back into the player here; ✕ turns the setting itself off.
+    fun startIslandIfAllowed() {
+        com.volvasight.muvyn.player.Island.onToggle = { c.player.toggle() }
+        com.volvasight.muvyn.player.Island.onNext = { c.player.next() }
+        com.volvasight.muvyn.player.Island.onPrevious = { c.player.previous() }
+        com.volvasight.muvyn.player.Island.onClose = { c.settings.setFloatingLyrics(false) }
+        com.volvasight.muvyn.player.Island.startIfAllowed(appContext, floatingLyrics)
+    }
+    // Granting overlay permission happens in Android Settings. Returning does
+    // not change floatingLyrics, so the effect below would not run again and
+    // its earlier start attempt (before permission existed) stayed the only
+    // one. Every resume re-checks; repeat starts reach the same service and
+    // do not build a second island.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { startIslandIfAllowed() }
     androidx.compose.runtime.LaunchedEffect(floatingLyrics, lockLyrics, lyrics, player.current?.id, player.isPlaying) {
         if (!floatingLyrics && !lockLyrics) {
             com.volvasight.muvyn.player.Island.ui.value = com.volvasight.muvyn.player.IslandUi()
@@ -315,11 +330,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
             com.volvasight.muvyn.player.Island.ui.value = com.volvasight.muvyn.player.IslandUi()
             com.volvasight.muvyn.player.Island.stop(appContext)
         }
-        com.volvasight.muvyn.player.Island.onToggle = { c.player.toggle() }
-        com.volvasight.muvyn.player.Island.onNext = { c.player.next() }
-        com.volvasight.muvyn.player.Island.onPrevious = { c.player.previous() }
-        com.volvasight.muvyn.player.Island.onClose = { c.settings.setFloatingLyrics(false) }
-        com.volvasight.muvyn.player.Island.start(appContext)
+        startIslandIfAllowed()
         val timed = (lyrics as? com.volvasight.muvyn.ui.nowplaying.LyricsUi.Ready)?.lyrics as? com.volvasight.muvyn.data.Lyrics.Timed
         while (true) {
             val at = position() + (player.trim?.startMs ?: 0) + (player.current?.let { lyricsShifts[it.id] } ?: 0)

@@ -32,8 +32,8 @@ android {
         applicationId = "id.volvasight.muvyn"
         minSdk = 24
         targetSdk = 36
-        versionCode = 62
-        versionName = "0.1.61"
+        versionCode = 63
+        versionName = "0.1.62"
         // shown under Settings > About, so it is clear when the YouTube reader is due an update
         buildConfigField("String", "NEWPIPE_VERSION", "\"${libs.versions.newpipe.get()}\"")
         // fanart.tv's key for this app (public on purpose: it only reads public logos); empty = listeners bring their own

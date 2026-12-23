@@ -36,6 +36,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.volvasight.muvyn.BuildConfig
 import com.volvasight.muvyn.R
@@ -295,6 +297,15 @@ fun LyricsSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
     val floating by vm.settings.floatingLyrics.collectAsStateWithLifecycle()
     val lockLyrics by vm.settings.lockLyrics.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
+    var islandCanDraw by remember(context) {
+        mutableStateOf(com.volvasight.muvyn.player.Island.canDraw(context))
+    }
+    // Overlay permission is granted in Android Settings, outside this page.
+    // Refresh it on return and start at once if the switch was left on.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        islandCanDraw = com.volvasight.muvyn.player.Island.canDraw(context)
+        if (floating) com.volvasight.muvyn.player.Island.startIfAllowed(context, enabled = true)
+    }
     Page("Lyrics", onBack, bottomInset) {
         Group("Translation") {
             SwitchItem(
@@ -313,10 +324,20 @@ fun LyricsSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
         Group("Island") {
             SwitchItem(
                 "Island mini player",
-                "A black pill at the top of the screen over other apps: small cover plus the line being sung. Tap it for a mini player (prev, play/pause, next), swipe up to hide it a while, ✕ turns it off. Android will ask once for permission to draw over other apps; nothing else is needed.",
+                if (floating && !islandCanDraw)
+                    "The switch is on, but Android has not granted permission to draw over other apps yet, so the island cannot appear. Grant that one permission and come back to MUVYN; the island starts by itself."
+                else
+                    "A black pill at the top of the screen over other apps: small cover plus the line being sung. Tap it for a mini player (prev, play/pause, next), swipe up to hide it a while, ✕ turns it off. Android will ask once for permission to draw over other apps; nothing else is needed. If that permission is still missing, the switch stays on and the island starts when you return after granting it.",
                 floating, { on ->
                     vm.settings.setFloatingLyrics(on)
-                    if (on && !com.volvasight.muvyn.player.Island.canDraw(context)) {
+                    islandCanDraw = com.volvasight.muvyn.player.Island.canDraw(context)
+                    if (!on) {
+                        com.volvasight.muvyn.player.Island.stop(context)
+                    } else if (islandCanDraw) {
+                        // Permission already exists: appear now, without waiting
+                        // for another lifecycle or player-state change.
+                        com.volvasight.muvyn.player.Island.start(context)
+                    } else {
                         runCatching {
                             context.startActivity(
                                 android.content.Intent(

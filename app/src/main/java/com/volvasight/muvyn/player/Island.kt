@@ -63,6 +63,20 @@ fun islandSwipeUp(mode: IslandMode): IslandMode = IslandMode.Hidden
 fun islandSongChanged(mode: IslandMode): IslandMode =
     if (mode == IslandMode.Hidden) IslandMode.Pill else mode
 
+/** What to do when the switch and Android's overlay permission are checked. */
+enum class IslandStartDecision { Start, Stop, WaitForPermission }
+
+/**
+ * The island may start only when its switch is on and Android has granted the
+ * overlay permission. A missing permission is not "off": the switch stays on,
+ * and returning to MUVYN after granting it must try again.
+ */
+fun islandStartDecision(enabled: Boolean, canDraw: Boolean): IslandStartDecision = when {
+    !enabled -> IslandStartDecision.Stop
+    canDraw -> IslandStartDecision.Start
+    else -> IslandStartDecision.WaitForPermission
+}
+
 /** How long a swiped-away island stays away before returning as a pill. */
 const val ISLAND_HIDE_MS = 30_000L
 
@@ -76,9 +90,24 @@ object Island {
 
     fun canDraw(context: Context): Boolean = Settings.canDrawOverlays(context)
 
+    /**
+     * Safe to call repeatedly: Android delivers repeat starts to the same
+     * service, and [IslandService.onStartCommand] only builds its window once.
+     */
     fun start(context: Context) {
         if (!canDraw(context)) return
         runCatching { context.startService(Intent(context, IslandService::class.java)) }
+    }
+
+    /** Checks the switch and permission together; returns the decision taken. */
+    fun startIfAllowed(context: Context, enabled: Boolean): IslandStartDecision {
+        val decision = islandStartDecision(enabled, canDraw(context))
+        when (decision) {
+            IslandStartDecision.Start -> start(context)
+            IslandStartDecision.Stop -> stop(context)
+            IslandStartDecision.WaitForPermission -> Unit
+        }
+        return decision
     }
 
     fun stop(context: Context) {
