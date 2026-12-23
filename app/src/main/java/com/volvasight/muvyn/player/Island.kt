@@ -5,18 +5,23 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import android.view.WindowManager
-import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -31,19 +36,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URL
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
 /**
- * The island, sized like Tepi's (odlaver, MIT — geometry studied, code MUVYN's own):
- * a small black pill hugging the front camera. At rest it is barely wider than the
- * lens (~66dp, cover dot on one wing, lime dot on the other); when the song or the
- * sung line changes it wakes into a compact pill — small cover plus the line — then
- * shrinks back behind the camera after a few seconds. A tap opens the mini player
- * (cover, title/artist, two lyric lines, prev/play-pause/next/mic), a tap again or a
- * swipe up puts it back to rest, ✕ turns the setting off. One switch ("Island" in
- * Settings > Lyrics), one permission — Android's "draw over other apps". No
- * accessibility, no notification access, nothing drawn on the lock screen. It reads
+ * The island, following the mechanism studied in Tepi (odlaver, MIT — pattern
+ * studied, code MUVYN's own): one overlay window hugging the front camera,
+ * spring-animated edges, a neck that stays on the lens while the lyric row /
+ * mini player hangs below the status bar, content that fades only once the
+ * shape has mostly arrived, and drags that follow the finger with an
+ * exponential pull. At rest it shrinks behind the camera and fades out at
+ * lens size. MUVYN only has the plain overlay window (Tepi can use the
+ * accessibility one, above the status bar), so the touch area reaches well
+ * below and beside the visible pill — taps in the status-bar strip can be
+ * eaten by System UI. One switch, one permission, no accessibility. It reads
  * MUVYN's own player directly instead of other apps' notifications.
  */
 data class IslandUi(
@@ -56,15 +64,18 @@ data class IslandUi(
     val micOn: Boolean = false,
 )
 
-/** Rest = shrunk behind the camera; Pill = awake compact; Expanded = mini player. */
+/** Rest = shrunk behind the camera; Pill = lyric row awake; Expanded = mini player. */
 enum class IslandMode { Rest, Pill, Expanded }
 
-/** Tap: rest wakes, pill opens the mini player, mini player shrinks back to rest. */
+/** Tap: rest wakes to the lyric row, row opens the mini player, player rests. */
 fun islandTap(mode: IslandMode): IslandMode = when (mode) {
     IslandMode.Rest -> IslandMode.Pill
     IslandMode.Pill -> IslandMode.Expanded
     IslandMode.Expanded -> IslandMode.Rest
 }
+
+/** Swipe down expands straight to the mini player. */
+fun islandSwipeDown(mode: IslandMode): IslandMode = IslandMode.Expanded
 
 /** Swipe up always puts it back behind the camera. */
 fun islandSwipeUp(mode: IslandMode): IslandMode = IslandMode.Rest
@@ -76,24 +87,23 @@ fun islandSongChanged(mode: IslandMode): IslandMode =
 /** A new sung line wakes a resting island, but never shrinks an open one. */
 fun islandLineChanged(mode: IslandMode): IslandMode = islandSongChanged(mode)
 
-/** Idle time before the awake pill shrinks back behind the camera. */
+/** Idle time before the lyric row shrinks back behind the camera. */
 const val ISLAND_REST_MS = 4_000L
 
-/** Resting pill size, Tepi's proportions: ~30dp tall, ~2.2x as wide. */
+/** Idle time before an open mini player rests (Tepi's panel default: 9s). */
+const val ISLAND_PANEL_REST_MS = 9_000L
+
+/** Resting pill: Tepi's proportions, ~30dp tall and 2.2x as wide. */
 const val ISLAND_REST_HEIGHT_DP = 30
 const val ISLAND_REST_WIDTH_DP = 66
 
-/** Awake pill: as wide as its line needs, never a fixed slice of the screen. */
-const val ISLAND_PILL_MAX_WIDTH_DP = 300
+/** Lyric row / panel caps, Tepi's row and panel maxima. */
+const val ISLAND_PILL_MAX_WIDTH_DP = 480
+const val ISLAND_PANEL_MAX_WIDTH_DP = 380
 
 /** What to do when the switch and Android's overlay permission are checked. */
 enum class IslandStartDecision { Start, Stop, WaitForPermission }
 
-/**
- * The island may start only when its switch is on and Android has granted the
- * overlay permission. A missing permission is not "off": the switch stays on,
- * and returning to MUVYN after granting it must try again.
- */
 fun islandStartDecision(enabled: Boolean, canDraw: Boolean): IslandStartDecision = when {
     !enabled -> IslandStartDecision.Stop
     canDraw -> IslandStartDecision.Start
@@ -102,7 +112,6 @@ fun islandStartDecision(enabled: Boolean, canDraw: Boolean): IslandStartDecision
 
 object Island {
     val ui = MutableStateFlow(IslandUi())
-    // wired by the player screen, which owns the player and the setting
     var onToggle: () -> Unit = {}
     var onNext: () -> Unit = {}
     var onPrevious: () -> Unit = {}
@@ -111,16 +120,11 @@ object Island {
 
     fun canDraw(context: Context): Boolean = Settings.canDrawOverlays(context)
 
-    /**
-     * Safe to call repeatedly: Android delivers repeat starts to the same
-     * service, and [IslandService.onStartCommand] only builds its window once.
-     */
     fun start(context: Context) {
         if (!canDraw(context)) return
         runCatching { context.startService(Intent(context, IslandService::class.java)) }
     }
 
-    /** Checks the switch and permission together; returns the decision taken. */
     fun startIfAllowed(context: Context, enabled: Boolean): IslandStartDecision {
         val decision = islandStartDecision(enabled, canDraw(context))
         when (decision) {
@@ -136,14 +140,98 @@ object Island {
     }
 }
 
+/** Damped spring, integrated per frame like Tepi's; slight overshoot. */
+private class IslandSpring(var value: Float, private val eps: Float) {
+    var target = value
+    var velocity = 0f
+        private set
+    private var stiffness = 380f
+    private var damping = 32f
+
+    fun to(x: Float, k: Float, c: Float) {
+        target = x; stiffness = k; damping = c
+    }
+
+    fun snap(x: Float) {
+        value = x; target = x; velocity = 0f
+    }
+
+    fun push(speed: Float) {
+        velocity += speed
+    }
+
+    fun step(dt: Float): Boolean {
+        var left = dt
+        while (left > 0f) {
+            val h = min(left, 1f / 240f)
+            velocity += (stiffness * (target - value) - damping * velocity) * h
+            value += velocity * h
+            left -= h
+        }
+        if (abs(target - value) < eps && abs(velocity) < eps * 10f) {
+            value = target; velocity = 0f; return false
+        }
+        return true
+    }
+}
+
+private data class IslandGeom(val x: Float, val y: Float, val w: Float, val h: Float)
+
+/** Card with a neck on the camera and a wider body hanging below it. */
+private class IslandCard(context: Context) : FrameLayout(context) {
+    var neckWidth = 0f
+    var splitY = 0f
+    var bottomRadius = 0f
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(5, 5, 8) }
+    private val rect = RectF()
+
+    init {
+        setWillNotDraw(false)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val neck = min(neckWidth, w)
+        val left = (w - neck) / 2f
+        val split = min(splitY, h)
+        // neck around the lens
+        rect.set(left, 0f, left + neck, max(split, neck / 2f))
+        canvas.drawRoundRect(rect, neck / 2f, neck / 2f, paint)
+        // body below the status bar
+        if (h > split) {
+            rect.set(0f, split, w, h)
+            canvas.drawRoundRect(rect, bottomRadius, bottomRadius, paint)
+            // square off the body's top corners where they meet the neck
+            rect.set(0f, split, w, min(h, split + bottomRadius))
+            canvas.drawRect(rect, paint)
+        }
+        super.onDraw(canvas)
+    }
+}
+
+/** Root that lets controls be tapped but captures vertical island drags. */
+private class IslandTouchRoot(context: Context) : FrameLayout(context) {
+    var handler: ((MotionEvent, Boolean) -> Boolean)? = null
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean =
+        handler?.invoke(event, true) ?: false
+
+    override fun onTouchEvent(event: MotionEvent): Boolean =
+        handler?.invoke(event, false) ?: super.onTouchEvent(event)
+}
+
 class IslandService : Service() {
     private var window: WindowManager? = null
-    private var root: LinearLayout? = null
+    private var root: IslandTouchRoot? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var watching: Job? = null
     private var mode = IslandMode.Pill
     private var lastTitle: String? = null
     private var lastLine: String? = null
+    private var keptLine: String? = null
+    private var keptNext: String? = null
     private var coverFor: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -155,8 +243,6 @@ class IslandService : Service() {
 
     /** The front camera's rect on the top edge, or null when there is no cutout. */
     private fun cameraRect(wm: WindowManager): Rect? {
-        // Display.getCutout() is API 29; below that (minSdk 24) there is no
-        // camera rect to hug, so the island falls back to top-centre.
         if (Build.VERSION.SDK_INT < 29) return null
         val cut = if (Build.VERSION.SDK_INT >= 30) {
             runCatching { wm.maximumWindowMetrics.windowInsets.displayCutout }.getOrNull()
@@ -164,90 +250,153 @@ class IslandService : Service() {
             @Suppress("DEPRECATION")
             runCatching { wm.defaultDisplay.cutout }.getOrNull()
         } ?: return null
-        val top = cut.boundingRectTop
-        return if (top.isEmpty) null else top
+        val top = Rect(cut.boundingRectTop)
+        if (top.isEmpty) return null
+        if (Build.VERSION.SDK_INT >= 31) {
+            runCatching { cut.cutoutPath }.getOrNull()?.let { path ->
+                val bounds = RectF()
+                path.computeBounds(bounds, true)
+                val narrowed = RectF(top)
+                if (narrowed.intersect(bounds)) {
+                    top.set(
+                        narrowed.left.toInt(), narrowed.top.toInt(),
+                        narrowed.right.toInt(), narrowed.bottom.toInt(),
+                    )
+                }
+            }
+        }
+        return top
+    }
+
+    private fun statusBarHeight(): Int {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id != 0) resources.getDimensionPixelSize(id) else 0
     }
 
     private fun show() {
         val wm = getSystemService(WindowManager::class.java) ?: return
         window = wm
         val density = resources.displayMetrics.density
-        fun dp(v: Int) = (v * density).toInt()
-        val screenW = resources.displayMetrics.widthPixels
+        fun dp(v: Float) = v * density
+        fun dpi(v: Int) = (v * density).toInt()
+        val screenW = resources.displayMetrics.widthPixels.toFloat()
+
+        // Tepi's Screen.shape(): pad 5dp around the lens, pill at least 30dp
+        // tall centred on the lens, rest 2.2x as wide as tall.
+        val pad = dp(5f)
         val camera = cameraRect(wm)
-        // centre the island on the lens; without a cutout, top-centre of the bar
-        val centreX = camera?.centerX() ?: (screenW / 2)
-        val centreY = camera?.centerY() ?: dp(18)
+        val hole: RectF = if (camera != null) {
+            val h = RectF(camera)
+            // a tall strip from the edge is the lens inside it, not the lens
+            if (h.top <= 1f && h.height() > h.width() * 1.4f) {
+                val rr = h.width() / 2f
+                val cy = h.height() / 2f
+                h.set(h.centerX() - rr, cy - rr, h.centerX() + rr, cy + rr)
+            }
+            h
+        } else {
+            val top = max(dp(4f), (statusBarHeight() - dp(30f)) / 2f)
+            RectF(screenW / 2f - dp(10f), top + pad, screenW / 2f + dp(10f), top + dp(30f) - pad)
+        }
+        val pillH = max(hole.bottom + pad - max(0f, hole.top - pad), dp(30f))
+        val pillTop = max(0f, hole.centerY() - pillH / 2f)
+        val pillBottom = pillTop + pillH
+        val centreX = hole.centerX()
+        val restW = pillH * 2.2f
+        val statusBottom = max(pillBottom, statusBarHeight().toFloat())
+        val split = statusBottom - pillTop // neck height inside the card
+
         fun label(size: Float, alpha: Int = 255) = TextView(this).apply {
             setTextColor(Color.argb(alpha, 255, 255, 255)); textSize = size; maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         fun cover(sizeDp: Int, radiusDp: Int = 8) = ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+            layoutParams = LinearLayout.LayoutParams(dpi(sizeDp), dpi(sizeDp))
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = GradientDrawable().apply {
-                cornerRadius = dp(radiusDp).toFloat(); setColor(Color.argb(255, 42, 42, 50))
+                cornerRadius = dpi(radiusDp).toFloat(); setColor(Color.argb(255, 42, 42, 50))
             }
             clipToOutline = true
         }
+        val controls = ArrayList<View>()
         fun control(glyph: String, action: () -> Unit) = TextView(this).apply {
             text = glyph; setTextColor(Color.WHITE); textSize = 20f
             gravity = Gravity.CENTER
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+            setPadding(dpi(16), dpi(8), dpi(16), dpi(8))
             setOnClickListener { action() }
+            controls.add(this)
         }
 
-        // rest: cover dot left of the lens, lime dot right — barely there
-        val restCover = cover(20, 10)
-        val restDot = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(7), dp(7))
+        // wings beside the lens, shared by rest and the lyric row
+        fun wings(coverView: ImageView, dot: View) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dpi(5), 0, dpi(9), 0)
+            addView(coverView)
+            addView(View(this@IslandService), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(dot)
+        }
+        fun limeDot() = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dpi(7), dpi(7))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL; setColor(Color.argb(255, 198, 255, 61))
             }
         }
-        val rest = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(5), 0, dp(9), 0)
-            addView(restCover)
-            addView(View(this@IslandService), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(restDot)
+
+        val restCover = cover(20, 10)
+        val restDot = limeDot()
+        val rest = FrameLayout(this).apply {
+            addView(
+                wings(restCover, restDot),
+                FrameLayout.LayoutParams(restW.toInt(), pillH.toInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL),
+            )
         }
 
-        // awake pill: small cover + the sung line (title until lyrics arrive)
-        val pillCover = cover(22, 11)
-        val pillText = label(13f).apply {
-            setPadding(dp(8), 0, dp(4), 0)
-            maxWidth = dp(ISLAND_PILL_MAX_WIDTH_DP - 48)
+        // lyric row: wings on the lens, the sung line in a row below the bar
+        val pillCover = cover(20, 10)
+        val pillDot = limeDot()
+        val pillText = label(12.5f).apply {
+            gravity = Gravity.CENTER
+            setPadding(dpi(12), 0, dpi(12), 0)
         }
-        val pill = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(5), dp(4), dp(10), dp(4))
-            addView(pillCover)
-            addView(pillText)
+        val pill = FrameLayout(this).apply {
+            addView(
+                wings(pillCover, pillDot),
+                FrameLayout.LayoutParams(restW.toInt(), pillH.toInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL),
+            )
+            addView(
+                pillText,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, dpi(32),
+                    Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+                ).apply { topMargin = split.toInt() },
+            )
         }
 
         val bigCover = cover(52)
         val title = label(16f)
         val artist = label(13f, 180)
-        val line = label(14f).apply { setTextColor(Color.argb(255, 198, 255, 61)) }
-        val nextLine = label(13f, 160)
+        val line = label(14f).apply {
+            setTextColor(Color.argb(255, 198, 255, 61)); gravity = Gravity.CENTER
+        }
+        val nextLine = label(13f, 160).apply { gravity = Gravity.CENTER }
         val playPause = control("▶") { Island.onToggle() }
         val mic = control("🎙") { Island.onMic() }
         val expanded = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(8))
+            // panel body starts below the status bar, like Tepi's frame
+            setPadding(dpi(14), (split + dp(12f)).toInt(), dpi(14), dpi(8))
             addView(LinearLayout(this@IslandService).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 addView(bigCover)
                 addView(LinearLayout(this@IslandService).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(12), 0, 0, 0)
+                    setPadding(dpi(12), 0, 0, 0)
                     addView(title); addView(artist)
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 addView(control("✕") { Island.onClose(); stopSelf() }.apply { textSize = 16f })
             })
-            addView(line.apply { setPadding(0, dp(10), 0, 0) })
-            addView(nextLine.apply { setPadding(0, dp(2), 0, 0) })
+            addView(line.apply { setPadding(0, dpi(10), 0, 0) })
+            addView(nextLine.apply { setPadding(0, dpi(2), 0, 0) })
             addView(LinearLayout(this@IslandService).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
                 addView(control("⏮") { Island.onPrevious() })
@@ -257,153 +406,405 @@ class IslandService : Service() {
             })
         }
 
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = dp(24).toFloat()
-                setColor(Color.argb(255, 5, 5, 8))
-            }
-            addView(rest); addView(pill); addView(expanded)
+        val card = IslandCard(this).apply {
+            neckWidth = restW
+            splitY = split
+            bottomRadius = dp(18f)
+            addView(rest, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(pill, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(expanded, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         }
-        // transparent touch strip below the pill: the part of the island inside
-        // the status bar can have its taps eaten by System UI (seen on the
-        // emulator), so the window reaches a little below it, invisibly.
-        val touchStrip = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(14),
-            )
-        }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(card); addView(touchStrip)
+        val box = IslandTouchRoot(this).apply {
+            addView(card, FrameLayout.LayoutParams(dpi(ISLAND_REST_WIDTH_DP), pillH.toInt()))
         }
         root = box
+
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
         val params = WindowManager.LayoutParams(
-            dp(ISLAND_REST_WIDTH_DP), dp(ISLAND_REST_HEIGHT_DP), type,
+            1, 1, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.LEFT
             if (Build.VERSION.SDK_INT >= 30) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                fitInsetsTypes = 0
             } else if (Build.VERSION.SDK_INT >= 28) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
 
-        var animator: ValueAnimator? = null
-        fun place(width: Int, height: Int, animate: Boolean) {
-            val targetX = (centreX - width / 2).coerceIn(dp(4), max(dp(4), screenW - width - dp(4)))
-            // rest/pill sit centred on the lens; the panel hangs below it
-            val cardHeight = if (mode == IslandMode.Expanded) height else height - dp(14)
-            val targetY = if (mode == IslandMode.Expanded) {
-                max(dp(6), centreY - dp(ISLAND_REST_HEIGHT_DP) / 2)
-            } else {
-                max(0, centreY - cardHeight / 2)
+        fun geomFor(m: IslandMode): IslandGeom = when (m) {
+            IslandMode.Rest -> IslandGeom(centreX - restW / 2f, pillTop, restW, pillH)
+            IslandMode.Pill -> {
+                val textW = pillText.paint.measureText(pillText.text.toString()) + dp(40f)
+                val w = textW.coerceIn(restW, min(screenW - dp(16f), dp(ISLAND_PILL_MAX_WIDTH_DP.toFloat())))
+                IslandGeom(centreX - w / 2f, pillTop, w, split + dp(32f))
             }
-            animator?.cancel()
-            if (!animate || params.width == width && params.height == height) {
-                params.width = width; params.height = height
-                params.x = targetX; params.y = targetY
-                runCatching { wm.updateViewLayout(box, params) }
-                return
-            }
-            val fromW = params.width; val fromH = params.height
-            val fromX = params.x; val fromY = params.y
-            animator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 240
-                interpolator = DecelerateInterpolator()
-                addUpdateListener { a ->
-                    val t = a.animatedValue as Float
-                    params.width = (fromW + (width - fromW) * t).toInt()
-                    params.height = (fromH + (height - fromH) * t).toInt()
-                    params.x = (fromX + (targetX - fromX) * t).toInt()
-                    params.y = (fromY + (targetY - fromY) * t).toInt()
-                    runCatching { wm.updateViewLayout(box, params) }
-                }
-                start()
+            IslandMode.Expanded -> {
+                val w = min(screenW - dp(16f), dp(ISLAND_PANEL_MAX_WIDTH_DP.toFloat()))
+                expanded.measure(
+                    View.MeasureSpec.makeMeasureSpec(w.toInt(), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                )
+                IslandGeom(centreX - w / 2f, pillTop, w, expanded.measuredHeight.toFloat())
             }
         }
 
-        fun render(animate: Boolean = true) {
-            rest.visibility = if (mode == IslandMode.Rest) View.VISIBLE else View.GONE
-            pill.visibility = if (mode == IslandMode.Pill) View.VISIBLE else View.GONE
-            expanded.visibility = if (mode == IslandMode.Expanded) View.VISIBLE else View.GONE
-            box.visibility = if (Island.ui.value.title == null) View.GONE else View.VISIBLE
-            if (box.visibility == View.GONE) return
-            // measure the awake pill / panel at their natural size, capped
-            val cap = min(screenW - dp(16), dp(if (mode == IslandMode.Expanded) 380 else ISLAND_PILL_MAX_WIDTH_DP))
-            box.measure(
-                View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-            )
-            val width = when (mode) {
-                IslandMode.Rest -> dp(ISLAND_REST_WIDTH_DP)
-                else -> box.measuredWidth.coerceIn(dp(96), cap)
+        // springs per edge, Tepi's tunes: open wide 340/29, tall 300/29, close 420/41
+        val sx = IslandSpring(centreX - restW / 2f, 0.3f)
+        val sy = IslandSpring(pillTop, 0.3f)
+        val sw = IslandSpring(restW, 0.3f)
+        val sh = IslandSpring(pillH, 0.3f)
+        val contentA = IslandSpring(0f, 0.004f)
+        val bodyA = IslandSpring(1f, 0.004f)
+        val press = IslandSpring(1f, 0.001f)
+        var shownMode = mode
+        var target = geomFor(mode)
+        var ticking = false
+        var lastNs = 0L
+        var lateAt = 0L
+        var lateGeom: IslandGeom? = null
+
+        fun touchPads(m: IslandMode): Pair<Float, Float> =
+            if (m == IslandMode.Expanded) dp(16f) to dp(24f) else dp(36f) to dp(48f)
+
+        fun placeWindow() {
+            val (sidePad, bottomPad) = touchPads(mode)
+            // window covers the union of where the shape is and where it is
+            // going, so it grows first and only shrinks once settled
+            val left = min(sx.value, target.x) - sidePad
+            val right = max(sx.value + sw.value, target.x + target.w) + sidePad
+            val top = if (min(sy.value, target.y) < dp(16f)) 0f else min(sy.value, target.y)
+            val bottom = max(sy.value + sh.value, target.y + target.h) + bottomPad
+            val x = left.toInt() - 2
+            val y = top.toInt()
+            val w = max(1, (right.toInt() + 2 - x))
+            val h = max(1, (bottom.toInt() + 2 - y))
+            if (params.x != x || params.y != y || params.width != w || params.height != h) {
+                params.x = x; params.y = y; params.width = w; params.height = h
+                runCatching { wm.updateViewLayout(box, params) }
             }
-            touchStrip.visibility = if (mode == IslandMode.Expanded) View.GONE else View.VISIBLE
-            val height = when (mode) {
-                IslandMode.Rest -> dp(ISLAND_REST_HEIGHT_DP + 14)
-                IslandMode.Pill -> dp(32 + 14)
-                IslandMode.Expanded -> box.measuredHeight
+            val lp = card.layoutParams as FrameLayout.LayoutParams
+            lp.width = sw.value.toInt().coerceAtLeast(1)
+            lp.height = sh.value.toInt().coerceAtLeast(1)
+            lp.leftMargin = (sx.value - x).toInt()
+            lp.topMargin = (sy.value - y).toInt()
+            card.layoutParams = lp
+            card.neckWidth = min(restW, sw.value)
+            card.splitY = split
+            card.bottomRadius = if (mode == IslandMode.Expanded) dp(24f) else dp(18f)
+            card.alpha = bodyA.value.coerceIn(0f, 1f)
+            val p = press.value
+            card.pivotX = sw.value / 2f
+            card.pivotY = pillH / 2f
+            card.scaleX = p; card.scaleY = p
+            // crossfade contents; the incoming one waits for the shape
+            val a = contentA.value.coerceIn(0f, 1f)
+            fun layer(view: View, m: IslandMode) {
+                val alpha = when {
+                    m == shownMode && m == mode -> 1f
+                    m == mode -> a
+                    m == shownMode -> 1f - a
+                    else -> 0f
+                }
+                view.alpha = alpha
+                view.visibility = if (alpha > 0.01f) View.VISIBLE else View.GONE
+                val sc = 0.94f + 0.06f * alpha
+                view.pivotX = sw.value / 2f; view.pivotY = 0f
+                view.scaleX = sc; view.scaleY = sc
             }
-            place(width, height, animate)
+            layer(rest, IslandMode.Rest)
+            layer(pill, IslandMode.Pill)
+            layer(expanded, IslandMode.Expanded)
+            card.invalidate()
+        }
+
+        val frame = object : Choreographer.FrameCallback {
+            override fun doFrame(ns: Long) {
+                val dt = if (lastNs == 0L) 1f / 60f else ((ns - lastNs) / 1e9f).coerceIn(0f, 1f / 20f)
+                lastNs = ns
+                var moving = false
+                lateGeom?.let { g ->
+                    if (android.os.SystemClock.uptimeMillis() >= lateAt) {
+                        sy.to(g.y, 300f, 29f); sh.to(g.h, 300f, 29f); lateGeom = null
+                    }
+                    moving = true
+                }
+                moving = sx.step(dt) or moving
+                moving = sy.step(dt) or moving
+                moving = sw.step(dt) or moving
+                moving = sh.step(dt) or moving
+                // content waits until the shape is mostly there
+                val grown = min(
+                    min(sw.value, target.w) / max(sw.value, target.w),
+                    min(sh.value, target.h) / max(sh.value, target.h),
+                )
+                if (shownMode != mode && contentA.target == 0f && contentA.value <= 0.05f) {
+                    shownMode = mode
+                    if (grown > 0.6f) contentA.to(1f, 420f, 41f)
+                } else if (shownMode == mode && contentA.target == 0f && grown > 0.6f) {
+                    contentA.to(1f, 420f, 41f)
+                }
+                moving = contentA.step(dt) or moving
+                // fade out at lens size so it disappears behind the camera
+                if (mode == IslandMode.Rest) {
+                    // disappear behind the camera once shrunk to rest size
+                    bodyA.to(if (sw.value < restW * 1.15f) 0f else 1f, 700f, 53f)
+                } else {
+                    bodyA.to(1f, 420f, 41f)
+                }
+                moving = bodyA.step(dt) or moving
+                moving = press.step(dt) or moving
+                placeWindow()
+                if (moving) {
+                    Choreographer.getInstance().postFrameCallback(this)
+                } else {
+                    ticking = false
+                    placeWindow()
+                }
+            }
+        }
+        fun kick() {
+            if (ticking) return
+            ticking = true
+            lastNs = 0L
+            Choreographer.getInstance().postFrameCallback(frame)
         }
 
         var restJob: Job? = null
         fun scheduleRest() {
             restJob?.cancel()
-            if (mode != IslandMode.Pill) return
+            val wait = when (mode) {
+                IslandMode.Pill -> ISLAND_REST_MS
+                IslandMode.Expanded -> ISLAND_PANEL_REST_MS
+                IslandMode.Rest -> return
+            }
             restJob = scope.launch {
-                delay(ISLAND_REST_MS)
-                if (mode == IslandMode.Pill) { mode = IslandMode.Rest; render() }
+                delay(wait)
+                if (mode != IslandMode.Rest) {
+                    mode = IslandMode.Rest
+                    target = geomFor(mode)
+                    contentA.to(0f, 900f, 60f)
+                    sx.to(target.x, 420f, 41f); sw.to(target.w, 420f, 41f)
+                    sy.to(target.y, 420f, 41f); sh.to(target.h, 420f, 41f)
+                    kick()
+                }
             }
         }
-        fun wake(newMode: IslandMode) {
+
+        fun goTo(newMode: IslandMode, animate: Boolean = true) {
             val changed = newMode != mode
             mode = newMode
-            render(animate = changed)
+            target = geomFor(mode)
+            box.visibility = if (Island.ui.value.title == null) View.GONE else View.VISIBLE
+            if (!animate || !ValueAnimator.areAnimatorsEnabled()) {
+                sx.snap(target.x); sy.snap(target.y); sw.snap(target.w); sh.snap(target.h)
+                shownMode = mode; contentA.snap(1f); bodyA.snap(if (mode == IslandMode.Rest) 0f else 1f)
+                placeWindow()
+            } else {
+                val opening = target.w * target.h >= sw.value * sh.value
+                val wideK = if (opening) 340f else 420f
+                val wideC = if (opening) 29f else 41f
+                sx.to(target.x, wideK, wideC); sw.to(target.w, wideK, wideC)
+                if (opening && changed) {
+                    // width leads, height follows after a short lag
+                    lateGeom = target
+                    lateAt = android.os.SystemClock.uptimeMillis() + 24L
+                } else {
+                    sy.to(target.y, if (opening) 300f else 420f, if (opening) 29f else 41f)
+                    sh.to(target.h, if (opening) 300f else 420f, if (opening) 29f else 41f)
+                }
+                if (changed) contentA.to(0f, 900f, 60f)
+                kick()
+            }
             scheduleRest()
         }
 
+        // --- touch: tap steps, vertical drag follows the finger ---
+        var downX = 0f
         var downY = 0f
-        box.setOnTouchListener { _, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> { downY = event.rawY; true }
-                MotionEvent.ACTION_UP -> {
-                    if (downY - event.rawY > dp(36)) wake(islandSwipeUp(mode))
-                    else if (abs(event.rawY - downY) < dp(10)) wake(islandTap(mode))
+        var pressed = false
+        var dragging = false
+        var dragTarget: IslandMode? = null
+        var dragFrom: IslandGeom? = null
+        var dragTo: IslandGeom? = null
+        var pull = 0f
+        var tracker: VelocityTracker? = null
+
+        fun track(e: MotionEvent) {
+            val copy = MotionEvent.obtain(e)
+            copy.setLocation(e.rawX, e.rawY)
+            tracker?.addMovement(copy)
+            copy.recycle()
+        }
+
+        fun follow(d: Float) {
+            val from = dragFrom ?: return
+            val to = dragTo ?: return
+            pull = if (d <= 0f) 0f else 1f - exp(-d / dp(140f))
+            fun mix(a: Float, b: Float) = a + (b - a) * pull
+            sx.snap(mix(from.x, to.x)); sy.snap(mix(from.y, to.y))
+            sw.snap(mix(from.w, to.w)); sh.snap(mix(from.h, to.h))
+            // outgoing fades by pull/0.35, incoming after it
+            val entering = ((pull - 0.35f) / 0.45f).coerceIn(0f, 1f)
+            shownMode = mode
+            contentA.snap(entering)
+            // temporarily aim the layers at the drag target
+            val keep = mode
+            mode = dragTarget ?: mode
+            placeWindow()
+            mode = keep
+            card.invalidate()
+        }
+
+        box.handler = handler@{ e, intercept ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_OUTSIDE -> {
+                    if (!intercept && mode == IslandMode.Expanded) goTo(IslandMode.Rest)
+                    false
+                }
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY
+                    pressed = true; dragging = false; pull = 0f
+                    tracker?.recycle(); tracker = VelocityTracker.obtain(); track(e)
+                    if (ValueAnimator.areAnimatorsEnabled()) {
+                        press.to(0.965f, 1400f, 60f); kick()
+                    }
+                    // intercept only once a vertical drag is proven; taps on
+                    // controls must still reach them
+                    false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!pressed) return@handler false
+                    track(e)
+                    val dx = e.rawX - downX
+                    val dy = e.rawY - downY
+                    if (!dragging) {
+                        if (hypot(dx, dy) < dp(8f) || abs(dy) <= abs(dx)) return@handler false
+                        dragging = true
+                        dragTarget = if (dy > 0) islandSwipeDown(mode) else islandSwipeUp(mode)
+                        dragFrom = IslandGeom(sx.value, sy.value, sw.value, sh.value)
+                        dragTo = geomFor(dragTarget!!)
+                        target = dragTo!!
+                        downY = e.rawY
+                        restJob?.cancel()
+                        return@handler true
+                    }
+                    val d = if (dragTarget == IslandMode.Rest) downY - e.rawY else e.rawY - downY
+                    follow(d)
                     true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    // a tap inside the pill is consumed by its children and
+                    // never reaches the root, so the intercept lifts it here
+                    // unless it landed on a real control
+                    if (intercept && !dragging) {
+                        val loc = IntArray(2)
+                        val onControl = controls.any { c ->
+                            if (!c.isShown) return@any false
+                            c.getLocationOnScreen(loc)
+                            e.rawX >= loc[0] && e.rawX <= loc[0] + c.width &&
+                                e.rawY >= loc[1] && e.rawY <= loc[1] + c.height
+                        }
+                        if (e.actionMasked == MotionEvent.ACTION_UP && pressed && !onControl &&
+                            hypot(e.rawX - downX, e.rawY - downY) < dp(10f)
+                        ) {
+                            pressed = false
+                            tracker?.recycle(); tracker = null
+                            press.to(1f, 300f, 29f); kick()
+                            goTo(islandTap(mode))
+                            return@handler true
+                        }
+                        return@handler false
+                    }
+                    val done = e.actionMasked == MotionEvent.ACTION_UP
+                    track(e)
+                    val v = tracker
+                    v?.computeCurrentVelocity(1000, dp(4000f))
+                    val vy = v?.yVelocity ?: 0f
+                    v?.recycle(); tracker = null
+                    press.to(1f, 300f, 29f); kick()
+                    if (!pressed) return@handler false
+                    pressed = false
+                    if (dragging) {
+                        dragging = false
+                        val toMode = dragTarget ?: mode
+                        val fling = if (toMode == IslandMode.Rest) -vy else vy
+                        val commit = done && (pull > 0.35f || fling > dp(600f)) && fling > -dp(600f)
+                        dragTarget = null
+                        if (commit && toMode != mode) {
+                            shownMode = mode
+                            contentA.snap(((pull - 0.35f) / 0.45f).coerceIn(0f, 1f))
+                            mode = toMode
+                            target = geomFor(mode)
+                            val rate = ((1f - pull) / dp(140f) * fling).coerceIn(-14f, 14f)
+                            sx.to(target.x, 340f, 29f); sw.to(target.w, 340f, 29f)
+                            sy.to(target.y, 300f, 29f); sh.to(target.h, 300f, 29f)
+                            sx.push((target.x - (dragFrom?.x ?: target.x)) * rate)
+                            sw.push((target.w - (dragFrom?.w ?: target.w)) * rate)
+                            sh.push((target.h - (dragFrom?.h ?: target.h)) * rate)
+                            if (contentA.value > 0f) contentA.to(1f, 420f, 41f)
+                            kick(); scheduleRest()
+                        } else {
+                            target = geomFor(mode)
+                            contentA.to(1f, 420f, 41f)
+                            sx.to(target.x, 420f, 41f); sw.to(target.w, 420f, 41f)
+                            sy.to(target.y, 420f, 41f); sh.to(target.h, 420f, 41f)
+                            kick(); scheduleRest()
+                        }
+                        true
+                    } else if (done && !intercept) {
+                        // a tap that no control consumed steps the island
+                        goTo(islandTap(mode))
+                        true
+                    } else {
+                        false
+                    }
                 }
                 else -> false
             }
         }
+
         runCatching { wm.addView(box, params) }.onFailure { stopSelf(); return }
-        render(animate = false)
-        scheduleRest()
+        goTo(mode, animate = false)
         watching = scope.launch {
             Island.ui.collect { ui ->
                 val songChanged = ui.title != lastTitle
-                val lineChanged = ui.line != lastLine
-                lastTitle = ui.title; lastLine = ui.line
-                pillText.text = ui.line?.takeIf { it.isNotBlank() } ?: ui.title.orEmpty()
+                if (songChanged) {
+                    keptLine = null; keptNext = null
+                }
+                // keep the last sung line for this song: a pause or a gap
+                // between lines must not blank the island
+                if (!ui.line.isNullOrBlank()) {
+                    keptLine = ui.line; keptNext = ui.nextLine
+                } else if (!ui.nextLine.isNullOrBlank() && keptLine == null) {
+                    keptLine = ui.nextLine
+                }
+                val shownLine = ui.line?.takeIf { it.isNotBlank() } ?: keptLine
+                val shownNext = ui.nextLine?.takeIf { it.isNotBlank() } ?: keptNext
+                val lineChanged = shownLine != lastLine
+                lastTitle = ui.title; lastLine = shownLine
+                pillText.text = shownLine ?: ui.title.orEmpty()
                 title.text = ui.title.orEmpty()
                 artist.text = ui.artist
-                line.text = ui.line.orEmpty()
-                line.visibility = if (ui.line.isNullOrBlank()) View.GONE else View.VISIBLE
-                nextLine.text = ui.nextLine.orEmpty()
-                nextLine.visibility = if (ui.nextLine.isNullOrBlank()) View.GONE else View.VISIBLE
+                line.text = shownLine.orEmpty()
+                line.visibility = if (shownLine.isNullOrBlank()) View.GONE else View.VISIBLE
+                nextLine.text = shownNext.orEmpty()
+                nextLine.visibility = if (shownNext.isNullOrBlank()) View.GONE else View.VISIBLE
                 playPause.text = if (ui.playing) "⏸" else "▶"
                 mic.setTextColor(
                     if (ui.micOn) Color.argb(255, 198, 255, 61) else Color.WHITE
                 )
                 restDot.visibility = if (ui.playing) View.VISIBLE else View.INVISIBLE
+                pillDot.visibility = restDot.visibility
                 if (ui.coverUrl != coverFor) {
                     coverFor = ui.coverUrl
                     val url = ui.coverUrl
@@ -420,10 +821,13 @@ class IslandService : Service() {
                         }
                     }
                 }
+                box.visibility = if (ui.title == null) View.GONE else View.VISIBLE
+                if (ui.title == null) return@collect
                 when {
-                    songChanged && ui.title != null -> wake(islandSongChanged(mode))
-                    lineChanged && ui.line != null && ui.playing -> wake(islandLineChanged(mode))
-                    else -> render(animate = false)
+                    songChanged -> goTo(islandSongChanged(mode))
+                    lineChanged && ui.playing -> goTo(islandLineChanged(mode))
+                    mode == IslandMode.Pill -> goTo(mode) // row width follows the line
+                    else -> placeWindow()
                 }
             }
         }

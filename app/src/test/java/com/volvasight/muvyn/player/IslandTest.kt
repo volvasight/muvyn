@@ -14,6 +14,13 @@ class IslandTest {
     }
 
     @Test
+    fun swipeDownExpandsToTheMiniPlayer() {
+        assertEquals(IslandMode.Expanded, islandSwipeDown(IslandMode.Rest))
+        assertEquals(IslandMode.Expanded, islandSwipeDown(IslandMode.Pill))
+        assertEquals(IslandMode.Expanded, islandSwipeDown(IslandMode.Expanded))
+    }
+
+    @Test
     fun swipeUpRestsBehindTheCameraFromEitherSize() {
         assertEquals(IslandMode.Rest, islandSwipeUp(IslandMode.Pill))
         assertEquals(IslandMode.Rest, islandSwipeUp(IslandMode.Expanded))

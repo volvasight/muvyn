@@ -331,14 +331,21 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
             com.volvasight.muvyn.player.Island.stop(appContext)
         }
         startIslandIfAllowed()
-        val timed = (lyrics as? com.volvasight.muvyn.ui.nowplaying.LyricsUi.Ready)?.lyrics as? com.volvasight.muvyn.data.Lyrics.Timed
+        val ready = (lyrics as? com.volvasight.muvyn.ui.nowplaying.LyricsUi.Ready)?.lyrics
+        val timed = ready as? com.volvasight.muvyn.data.Lyrics.Timed
+        val plain = (ready as? com.volvasight.muvyn.data.Lyrics.Plain)?.lines
+            ?.map { it.trim() }?.filter { it.isNotEmpty() }
         while (true) {
             val at = position() + (player.trim?.startMs ?: 0) + (player.current?.let { lyricsShifts[it.id] } ?: 0)
             val song = player.current
-            val sungIdx = if (player.isPlaying && timed != null)
-                timed.lines.indexOfLast { it.atMs <= at } else -1
-            val sungLine = timed?.lines?.getOrNull(sungIdx)?.text?.trim()?.takeIf { it.isNotEmpty() }
-            val nextLine = timed?.lines?.getOrNull(sungIdx + 1)?.text?.trim()?.takeIf { it.isNotEmpty() }
+            // the island shows the line at the playhead even while paused,
+            // and the first line before singing starts; plain lyrics show
+            // their first two lines rather than nothing
+            val sungIdx = timed?.lines?.indexOfLast { it.atMs <= at } ?: -1
+            val sungLine = timed?.lines?.getOrNull(maxOf(sungIdx, 0))?.text?.trim()?.takeIf { it.isNotEmpty() }
+                ?: plain?.firstOrNull()
+            val nextLine = timed?.lines?.getOrNull(maxOf(sungIdx, 0) + 1)?.text?.trim()?.takeIf { it.isNotEmpty() }
+                ?: plain?.getOrNull(1)
             if (floatingLyrics) com.volvasight.muvyn.player.Island.ui.value = com.volvasight.muvyn.player.IslandUi(
                 title = song?.title,
                 artist = song?.artist.orEmpty(),
@@ -348,8 +355,9 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                 micOn = com.volvasight.muvyn.ui.voice.FullVoiceSession.on.value,
                 coverUrl = song?.thumbnailUrl?.let { com.volvasight.muvyn.data.source.artAt(it, large = false) },
             )
-            if (com.volvasight.muvyn.player.lockLyricsVisible(lockLyrics, player.isPlaying, sungLine))
-                com.volvasight.muvyn.player.LockLyrics.show(appContext, song?.title, sungLine!!)
+            val lockLine = if (timed != null && sungIdx >= 0) sungLine else null
+            if (com.volvasight.muvyn.player.lockLyricsVisible(lockLyrics, player.isPlaying, lockLine))
+                com.volvasight.muvyn.player.LockLyrics.show(appContext, song?.title, lockLine!!)
             else com.volvasight.muvyn.player.LockLyrics.clear(appContext)
             kotlinx.coroutines.delay(500)
         }
