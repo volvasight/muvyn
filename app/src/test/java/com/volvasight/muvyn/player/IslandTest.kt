@@ -38,10 +38,13 @@ class IslandTest {
 
     @Test
     fun restingPillIsCameraSizedNotASliceOfTheScreen() {
-        // Tepi proportions: ~30dp tall, ~66dp wide at rest
+        // Tepi proportions: ~30dp tall, ~66dp wide at rest, hiding at the camera
         assertEquals(30, ISLAND_REST_HEIGHT_DP)
         assertEquals(66, ISLAND_REST_WIDTH_DP)
-        assertTrue(ISLAND_PILL_MAX_WIDTH_DP <= 300)
+        // Awake caps are Tepi's row/panel maxima, still bounded (and the code
+        // further caps both to screen width minus 16dp), never a screen slice
+        assertEquals(480, ISLAND_PILL_MAX_WIDTH_DP)
+        assertEquals(380, ISLAND_PANEL_MAX_WIDTH_DP)
     }
 
     @Test
