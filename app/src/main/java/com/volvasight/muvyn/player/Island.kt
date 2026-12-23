@@ -155,7 +155,9 @@ class IslandService : Service() {
 
     /** The front camera's rect on the top edge, or null when there is no cutout. */
     private fun cameraRect(wm: WindowManager): Rect? {
-        if (Build.VERSION.SDK_INT < 28) return null
+        // Display.getCutout() is API 29; below that (minSdk 24) there is no
+        // camera rect to hug, so the island falls back to top-centre.
+        if (Build.VERSION.SDK_INT < 29) return null
         val cut = if (Build.VERSION.SDK_INT >= 30) {
             runCatching { wm.maximumWindowMetrics.windowInsets.displayCutout }.getOrNull()
         } else {
