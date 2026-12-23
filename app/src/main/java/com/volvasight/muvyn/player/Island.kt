@@ -87,6 +87,10 @@ fun islandSongChanged(mode: IslandMode): IslandMode =
 /** A new sung line wakes a resting island, but never shrinks an open one. */
 fun islandLineChanged(mode: IslandMode): IslandMode = islandSongChanged(mode)
 
+/** ValueAnimator.areAnimatorsEnabled is API 26; before that, assume enabled. */
+private fun animatorsEnabled(): Boolean =
+    Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled()
+
 /** Idle time before the lyric row shrinks back behind the camera. */
 const val ISLAND_REST_MS = 4_000L
 
@@ -605,7 +609,7 @@ class IslandService : Service() {
             mode = newMode
             target = geomFor(mode)
             box.visibility = if (Island.ui.value.title == null) View.GONE else View.VISIBLE
-            if (!animate || !ValueAnimator.areAnimatorsEnabled()) {
+            if (!animate || !animatorsEnabled()) {
                 sx.snap(target.x); sy.snap(target.y); sw.snap(target.w); sh.snap(target.h)
                 shownMode = mode; contentA.snap(1f); bodyA.snap(if (mode == IslandMode.Rest) 0f else 1f)
                 placeWindow()
@@ -675,7 +679,7 @@ class IslandService : Service() {
                     downX = e.rawX; downY = e.rawY
                     pressed = true; dragging = false; pull = 0f
                     tracker?.recycle(); tracker = VelocityTracker.obtain(); track(e)
-                    if (ValueAnimator.areAnimatorsEnabled()) {
+                    if (animatorsEnabled()) {
                         press.to(0.965f, 1400f, 60f); kick()
                     }
                     // intercept only once a vertical drag is proven; taps on
