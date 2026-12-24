@@ -115,35 +115,31 @@ const val ISLAND_PANEL_REST_MS = 9_000L
 const val ISLAND_REST_HEIGHT_DP = 30
 const val ISLAND_REST_WIDTH_DP = 66
 
-/** Fixed awake width (Kyra, from Tepi's video): the island never resizes
- *  with the lyric; a long lyric wraps inside it, never runs as a marquee. */
+/** Fixed awake width: the island never resizes with the lyric. */
 const val ISLAND_FIXED_WIDTH_DP = 340
 
-/** Fixed lyric-row height: always room for two wrapped lines, so the pill
- *  keeps one size whether the sung line is short or long. */
-const val ISLAND_PILL_LYRIC_HEIGHT_DP = 44
+/** Lyric pill is smaller than the panel, like Tepi's compact row. */
+const val ISLAND_PILL_WIDTH_DP = 320
 
-/** About what fits one 340dp lyric row at 12.5sp; longer lines wrap. */
-const val ISLAND_PILL_LINE_CHARS = 46
+/** Tepi's lyric row is 32dp: one line only, never two. */
+const val ISLAND_PILL_LYRIC_HEIGHT_DP = 32
 
-/** Wrap a long sung line onto two still lines (Kyra v0.1.69 video: a long
- *  line ran as a marquee although it had a comma to break at). Break at the
- *  comma nearest the middle when there is one, else at the nearest space;
- *  short lines stay one line. The TextView caps at two lines and ellipsises
- *  any remainder — nothing ever scrolls. */
-fun islandPillLyric(text: String): String {
-    val clean = text.trim().replace(Regex("\\s+"), " ")
-    if (clean.length <= ISLAND_PILL_LINE_CHARS) return clean
-    val mid = clean.length / 2
-    val commas = clean.indices.filter { clean[it] == ',' && it in 8 until clean.length - 8 }
-    val cut = if (commas.isNotEmpty()) {
-        commas.minByOrNull { kotlin.math.abs(it - mid) }!! + 1
-    } else {
-        val spaces = clean.indices.filter { clean[it] == ' ' }
-        if (spaces.isEmpty()) return clean
-        spaces.minByOrNull { kotlin.math.abs(it - mid) }!!
-    }
-    return clean.substring(0, cut).trimEnd() + "\n" + clean.substring(cut).trimStart()
+/** Base lyric size; long lines shrink from here until they fit one line. */
+const val ISLAND_PILL_TEXT_SP = 13.5f
+const val ISLAND_PILL_MIN_TEXT_SP = 8f
+
+/** Pure OLED black body, like Tepi — never a washed-out near-black. */
+const val ISLAND_BODY_COLOR = 0xFF000000.toInt()
+
+/** One still line (Kyra v0.1.70 screenshot vs Tepi): whitespace tidied,
+ *  never wrapped, never a marquee. Long lines fit by shrinking the font. */
+fun islandPillLyric(text: String): String = text.trim().replace(Regex("\\s+"), " ")
+
+/** Font size that fits [measuredPx] (measured at [baseSp]) into
+ *  [availablePx] on one line, shrinking only, floored for readability. */
+fun islandPillTextSizeSp(measuredPx: Float, availablePx: Float, baseSp: Float): Float {
+    if (measuredPx <= 0f || availablePx <= 0f || measuredPx <= availablePx) return baseSp
+    return max(ISLAND_PILL_MIN_TEXT_SP, baseSp * availablePx / measuredPx)
 }
 
 /** The island body never fades away: Rest stays visible on the camera. */
@@ -276,7 +272,7 @@ private class IslandCard(context: Context) : FrameLayout(context) {
     /** 0..1 lime wake ring around the body (Full voice heard its name). */
     var wakeRing = 0f
         set(v) { if (field != v) { field = v; invalidate() } }
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(5, 5, 8) }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ISLAND_BODY_COLOR }
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeJoin = Paint.Join.ROUND
@@ -533,13 +529,15 @@ class IslandService : Service() {
         // lyric row: wings on the lens, the sung line in a row below the bar
         val pillCover = cover(20, 10)
         val pillDot = limeDot()
-        val pillText = label(12.5f).apply {
+        val pillText = label(ISLAND_PILL_TEXT_SP).apply {
             gravity = Gravity.CENTER
             setPadding(dpi(12), 0, dpi(12), 0)
-            // long lines wrap onto two still lines, never a running marquee
-            maxLines = 2
+            // one still line like Tepi: long lines shrink to fit, never
+            // wrap to two lines and never run as a marquee
+            maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setSingleLine(false)
+            setSingleLine(true)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
         val pill = FrameLayout(this).apply {
             addView(
@@ -715,7 +713,7 @@ class IslandService : Service() {
             IslandMode.Rest -> IslandGeom(centreX - restW / 2f, pillTop, restW, pillH)
             // fixed size, lyric fits inside: never follows the line's length
             IslandMode.Pill -> {
-                val w = min(screenW - dp(16f), dp(ISLAND_FIXED_WIDTH_DP.toFloat()))
+                val w = min(screenW - dp(16f), dp(ISLAND_PILL_WIDTH_DP.toFloat()))
                 IslandGeom(centreX - w / 2f, pillTop, w, split + dp(ISLAND_PILL_LYRIC_HEIGHT_DP.toFloat()))
             }
             IslandMode.Expanded -> {
@@ -1080,7 +1078,15 @@ class IslandService : Service() {
                 val shownNext = ui.nextLine?.takeIf { it.isNotBlank() } ?: keptNext
                 val lineChanged = shownLine != lastLine
                 lastTitle = ui.title; lastLine = shownLine
-                pillText.text = islandPillLyric(shownLine ?: ui.title.orEmpty())
+                val pillLine = islandPillLyric(shownLine ?: ui.title.orEmpty())
+                pillText.text = pillLine
+                // shrink-to-fit on one line, measured with the real paint
+                val availPx = dp(ISLAND_PILL_WIDTH_DP.toFloat() - 24f)
+                val basePx = ISLAND_PILL_TEXT_SP * resources.displayMetrics.scaledDensity
+                val measured = android.graphics.Paint(pillText.paint).apply {
+                    textSize = basePx
+                }.measureText(pillLine)
+                pillText.textSize = islandPillTextSizeSp(measured, availPx, ISLAND_PILL_TEXT_SP)
                 title.text = ui.title.orEmpty()
                 artist.text = ui.artist
                 line.text = shownLine.orEmpty()

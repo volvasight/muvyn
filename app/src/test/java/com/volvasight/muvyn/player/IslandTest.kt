@@ -97,18 +97,23 @@ class IslandTest {
     }
 
     @Test
-    fun longLyricWrapsAtTheCommaInsteadOfRunning() {
-        // Kyra v0.1.69 video: a long line ran as a marquee although it had
-        // a comma to break at. It must sit still on two lines.
-        assertEquals("short line", islandPillLyric("short line"))
-        assertEquals(
-            "I don't want to close my eyes,\nI don't want to fall asleep",
-            islandPillLyric("I don't want to close my eyes, I don't want to fall asleep"),
-        )
-        // 52 chars: past the 46 that fit one row, so it must wrap too
-        val noComma = islandPillLyric("and I wonder if I ever cross your mind again tonight")
-        assertEquals(2, noComma.lines().size)
-        assertEquals(44, ISLAND_PILL_LYRIC_HEIGHT_DP)
+    fun longLyricStaysOneLineAndShrinksToFit() {
+        // Kyra v0.1.70 vs Tepi: pill too big, two lines, washed black.
+        // One still line, font shrinks until it fits, pure OLED black.
+        val long = "No one can save me and you know I don't want the attention"
+        assertEquals(long, islandPillLyric(long))
+        assertEquals(1, islandPillLyric(long).lines().size)
+        assertEquals(320, ISLAND_PILL_WIDTH_DP)
+        assertEquals(32, ISLAND_PILL_LYRIC_HEIGHT_DP)
+        assertEquals(0xFF000000.toInt(), ISLAND_BODY_COLOR)
+        // fits already: base size kept; twice too wide: half size;
+        // absurdly wide: floored, never unreadable
+        assertEquals(13.5f, islandPillTextSizeSp(100f, 200f, 13.5f), 0f)
+        assertEquals(6.75f.coerceAtLeast(ISLAND_PILL_MIN_TEXT_SP),
+            islandPillTextSizeSp(400f, 200f, 13.5f), 0f)
+        assertEquals(10.8f, islandPillTextSizeSp(250f, 200f, 13.5f), 0.01f)
+        assertEquals(ISLAND_PILL_MIN_TEXT_SP,
+            islandPillTextSizeSp(4000f, 200f, 13.5f), 0f)
     }
 
     @Test
