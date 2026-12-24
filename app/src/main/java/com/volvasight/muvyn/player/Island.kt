@@ -122,6 +122,30 @@ const val ISLAND_FIXED_WIDTH_DP = 340
 /** The island body never fades away: Rest stays visible on the camera. */
 fun islandBodyAlpha(mode: IslandMode): Float = 1f
 
+/** Touch window padding (side, below) in dp. Rest reaches far below the
+ *  camera pill: taps in the status-bar strip are eaten by System UI, so the
+ *  wake-up target has to live underneath it (Kyra v0.1.67 video). */
+fun islandTouchPadsDp(mode: IslandMode): Pair<Int, Int> = when (mode) {
+    IslandMode.Rest -> 56 to 96
+    IslandMode.Pill -> 36 to 64
+    IslandMode.Expanded -> 16 to 24
+}
+
+/** The sung + next line for a playhead, from timed lines or plain fallback. */
+fun islandFeedLines(
+    timed: List<Pair<Long, String>>,
+    plain: List<String>,
+    atMs: Long,
+): Pair<String?, String?> {
+    if (timed.isEmpty()) {
+        val lines = plain.map { it.trim() }.filter { it.isNotEmpty() }
+        return lines.getOrNull(0) to lines.getOrNull(1)
+    }
+    val idx = timed.indexOfLast { it.first <= atMs }.coerceAtLeast(0)
+    fun clean(i: Int) = timed.getOrNull(i)?.second?.trim()?.takeIf { it.isNotEmpty() }
+    return clean(idx) to clean(idx + 1)
+}
+
 /** What to do when the switch and Android's overlay permission are checked. */
 enum class IslandStartDecision { Start, Stop, WaitForPermission }
 
@@ -201,36 +225,57 @@ private class IslandSpring(var value: Float, private val eps: Float) {
 
 private data class IslandGeom(val x: Float, val y: Float, val w: Float, val h: Float)
 
-/** Card with a neck on the camera and a wider body hanging below it. */
+/** One unified body (Tepi's Contour.outline pattern, MIT, code MUVYN's own):
+ *  camera neck, concave fillet shoulders, and lyric/panel body are a single
+ *  path — never a separate camera pill floating above a separate lyric bar. */
 private class IslandCard(context: Context) : FrameLayout(context) {
     var neckWidth = 0f
     var splitY = 0f
     var bottomRadius = 0f
+    var fillet = 0f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(5, 5, 8) }
+    private val path = android.graphics.Path()
     private val rect = RectF()
 
-    init {
-        setWillNotDraw(false)
-    }
+    init { setWillNotDraw(false) }
 
     override fun onDraw(canvas: Canvas) {
-        val w = width.toFloat()
-        val h = height.toFloat()
+        val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         val neck = min(neckWidth, w)
-        val left = (w - neck) / 2f
-        val split = min(splitY, h)
-        // neck around the lens
-        rect.set(left, 0f, left + neck, max(split, neck / 2f))
-        canvas.drawRoundRect(rect, neck / 2f, neck / 2f, paint)
-        // body below the status bar
-        if (h > split) {
-            rect.set(0f, split, w, h)
-            canvas.drawRoundRect(rect, bottomRadius, bottomRadius, paint)
-            // square off the body's top corners where they meet the neck
-            rect.set(0f, split, w, min(h, split + bottomRadius))
-            canvas.drawRect(rect, paint)
+        val nl = (w - neck) / 2f; val nr = nl + neck
+        val split = splitY.coerceIn(0f, h)
+        val bodyH = h - split
+        if (bodyH < 1f || w - neck < 2f || split < 1f) {
+            rect.set(0f, 0f, w, h)
+            canvas.drawRoundRect(rect, h / 2f, h / 2f, paint)
+            super.onDraw(canvas); return
         }
+        val k = 0.5522848f
+        val rb = min(bottomRadius, min(w, bodyH) / 2f)
+        val shoulder = (w - neck) / 2f
+        val f = min(fillet, min(shoulder - rb, split / 2f)).coerceAtLeast(0f)
+        val rt = min(neck / 2f, split - f).coerceAtLeast(0f)
+        path.rewind()
+        path.moveTo(nl + rt, 0f)
+        path.lineTo(nr - rt, 0f)
+        path.cubicTo(nr - rt + k * rt, 0f, nr, rt - k * rt, nr, rt)
+        path.lineTo(nr, split - f)
+        if (f > 0f) path.cubicTo(nr, split - f + k * f, nr + f - k * f, split, nr + f, split)
+        path.lineTo(w - rb, split)
+        path.cubicTo(w - rb + k * rb, split, w, split + rb - k * rb, w, split + rb)
+        path.lineTo(w, h - rb)
+        path.cubicTo(w, h - rb + k * rb, w - rb + k * rb, h, w - rb, h)
+        path.lineTo(rb, h)
+        path.cubicTo(rb - k * rb, h, 0f, h - rb + k * rb, 0f, h - rb)
+        path.lineTo(0f, split + rb)
+        path.cubicTo(0f, split + rb - k * rb, rb - k * rb, split, rb, split)
+        path.lineTo(nl - f, split)
+        if (f > 0f) path.cubicTo(nl - f + k * f, split, nl, split - f + k * f, nl, split - f)
+        path.lineTo(nl, rt)
+        path.cubicTo(nl, rt - k * rt, nl + rt - k * rt, 0f, nl + rt, 0f)
+        path.close()
+        canvas.drawPath(path, paint)
         super.onDraw(canvas)
     }
 }
@@ -632,7 +677,7 @@ class IslandService : Service() {
         var lateGeom: IslandGeom? = null
 
         fun touchPads(m: IslandMode): Pair<Float, Float> =
-            if (m == IslandMode.Expanded) dp(16f) to dp(24f) else dp(36f) to dp(48f)
+            islandTouchPadsDp(m).let { dp(it.first.toFloat()) to dp(it.second.toFloat()) }
 
         fun placeWindow() {
             val (sidePad, bottomPad) = touchPads(mode)
@@ -656,8 +701,12 @@ class IslandService : Service() {
             lp.leftMargin = (sx.value - x).toInt()
             lp.topMargin = (sy.value - y).toInt()
             card.layoutParams = lp
-            card.neckWidth = min(restW, sw.value)
+            // Tepi awake neck is pill + 2x36dp wings = 138dp wide, so neck+shoulders+body read as
+            // one shape; only Rest keeps the small 66dp camera pill
+            card.neckWidth = if (mode == IslandMode.Rest) min(restW, sw.value)
+                else min(dp(138f), sw.value)
             card.splitY = split
+            card.fillet = dp(12f) // Tepi's shoulder fillet
             card.bottomRadius = if (mode == IslandMode.Expanded) dp(28f) else dp(18f)
             card.alpha = islandBodyAlpha(mode)
             val p = press.value

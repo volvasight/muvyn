@@ -298,7 +298,6 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     val lyricsPicks by c.settings.lyricsPick.collectAsStateWithLifecycle()
     val lyricsTranslate by c.settings.lyricsTranslate.collectAsStateWithLifecycle()
     val lyricsStyle by c.settings.lyricsStyle.collectAsStateWithLifecycle()
-    val floatingLyrics by c.settings.floatingLyrics.collectAsStateWithLifecycle()
     // the island: started only while its setting is on (and Android granted overlay),
     // fed cover/title/line twice a second; off, the service is stopped and cleared.
     // Its buttons call back into the player here; ✕ turns the setting itself off.
@@ -308,7 +307,9 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
         com.volvasight.muvyn.player.Island.onPrevious = { c.player.previous() }
         com.volvasight.muvyn.player.Island.onClose = { c.settings.setFloatingLyrics(false) }
         com.volvasight.muvyn.player.Island.onSeek = { c.player.seekTo(it) }
-        com.volvasight.muvyn.player.Island.startIfAllowed(appContext, floatingLyrics)
+        // read the switch live: the value collected for composition is
+        // frozen while the activity is paused (minimized)
+        com.volvasight.muvyn.player.Island.startIfAllowed(appContext, c.settings.floatingLyrics.value)
     }
     // Granting overlay permission happens in Android Settings. Returning does
     // not change floatingLyrics, so the effect below would not run again and
@@ -323,44 +324,53 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
         com.volvasight.muvyn.player.Island.foreground.value = false
     }
-    androidx.compose.runtime.LaunchedEffect(floatingLyrics, lyrics, player.current?.id, player.isPlaying) {
-        if (!floatingLyrics) {
-            com.volvasight.muvyn.player.Island.ui.value = com.volvasight.muvyn.player.IslandUi()
-            com.volvasight.muvyn.player.Island.stop(appContext)
-            return@LaunchedEffect
-        }
-        if (player.current != null) npVm.onPosterShown()
-        if (!floatingLyrics) {
-            com.volvasight.muvyn.player.Island.ui.value = com.volvasight.muvyn.player.IslandUi()
-            com.volvasight.muvyn.player.Island.stop(appContext)
-        }
-        startIslandIfAllowed()
-        val ready = (lyrics as? com.volvasight.muvyn.ui.nowplaying.LyricsUi.Ready)?.lyrics
-        val timed = ready as? com.volvasight.muvyn.data.Lyrics.Timed
-        val plain = (ready as? com.volvasight.muvyn.data.Lyrics.Plain)?.lines
-            ?.map { it.trim() }?.filter { it.isNotEmpty() }
+    // The feed loop is keyed on Unit and reads every StateFlow's live value
+    // each tick. Keying it on (or reading) lifecycle-collected composition
+    // state froze it at minimize: collectAsStateWithLifecycle stops below
+    // STARTED, so position/lyrics stayed at the minimize instant forever
+    // (Kyra v0.1.67 video: one line, seekbar stuck at 0:23).
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        var wasEnabled = false
+        var fedSongId: String? = null
         while (true) {
-            val at = position() + (player.trim?.startMs ?: 0) + (player.current?.let { lyricsShifts[it.id] } ?: 0)
-            val song = player.current
-            // the island shows the line at the playhead even while paused,
-            // and the first line before singing starts; plain lyrics show
-            // their first two lines rather than nothing
-            val sungIdx = timed?.lines?.indexOfLast { it.atMs <= at } ?: -1
-            val sungLine = timed?.lines?.getOrNull(maxOf(sungIdx, 0))?.text?.trim()?.takeIf { it.isNotEmpty() }
-                ?: plain?.firstOrNull()
-            val nextLine = timed?.lines?.getOrNull(maxOf(sungIdx, 0) + 1)?.text?.trim()?.takeIf { it.isNotEmpty() }
-                ?: plain?.getOrNull(1)
-            if (floatingLyrics) com.volvasight.muvyn.player.Island.ui.value = com.volvasight.muvyn.player.IslandUi(
-                title = song?.title,
-                artist = song?.artist.orEmpty(),
-                line = sungLine,
-                nextLine = nextLine,
-                playing = player.isPlaying,
-                micOn = com.volvasight.muvyn.ui.voice.FullVoiceSession.on.value,
-                coverUrl = song?.thumbnailUrl?.let { com.volvasight.muvyn.data.source.artAt(it, large = false) },
-                positionMs = position(),
-                durationMs = player.durationMs,
-            )
+            val enabled = c.settings.floatingLyrics.value
+            if (!enabled) {
+                if (wasEnabled) {
+                    com.volvasight.muvyn.player.Island.ui.value = com.volvasight.muvyn.player.IslandUi()
+                    com.volvasight.muvyn.player.Island.stop(appContext)
+                    fedSongId = null
+                }
+                wasEnabled = false
+            } else {
+                if (!wasEnabled) startIslandIfAllowed()
+                wasEnabled = true
+                val state = c.player.state.value
+                val song = state.current
+                if (song != null && song.id != fedSongId) {
+                    fedSongId = song.id
+                    npVm.onPosterShown()
+                }
+                val ready = (npVm.lyrics.value as? com.volvasight.muvyn.ui.nowplaying.LyricsUi.Ready)?.lyrics
+                val timed = (ready as? com.volvasight.muvyn.data.Lyrics.Timed)
+                    ?.lines?.map { it.atMs to it.text }.orEmpty()
+                val plain = (ready as? com.volvasight.muvyn.data.Lyrics.Plain)?.lines.orEmpty()
+                val pos = c.player.position.value
+                val at = pos + (state.trim?.startMs ?: 0) +
+                    (song?.let { c.settings.lyricsShift.value[it.id] } ?: 0)
+                val (sungLine, nextLine) =
+                    com.volvasight.muvyn.player.islandFeedLines(timed, plain, at)
+                com.volvasight.muvyn.player.Island.ui.value = com.volvasight.muvyn.player.IslandUi(
+                    title = song?.title,
+                    artist = song?.artist.orEmpty(),
+                    line = sungLine,
+                    nextLine = nextLine,
+                    playing = state.isPlaying,
+                    micOn = com.volvasight.muvyn.ui.voice.FullVoiceSession.on.value,
+                    coverUrl = song?.thumbnailUrl?.let { com.volvasight.muvyn.data.source.artAt(it, large = false) },
+                    positionMs = pos,
+                    durationMs = state.durationMs,
+                )
+            }
             kotlinx.coroutines.delay(500)
         }
     }

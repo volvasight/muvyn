@@ -68,6 +68,25 @@ class IslandTest {
     }
 
     @Test
+    fun feedLinesAdvanceWithThePlayheadWhileMinimized() {
+        // Kyra v0.1.67 video: one line stuck, seekbar frozen at 0:23. The
+        // feed reads the live playhead each tick, so lines must move with it.
+        val timed = listOf(0L to "first", 20_000L to "second", 23_000L to "third", 40_000L to "fourth")
+        assertEquals("first" to "second", islandFeedLines(timed, emptyList(), 0))
+        assertEquals("second" to "third", islandFeedLines(timed, emptyList(), 21_000))
+        assertEquals("third" to "fourth", islandFeedLines(timed, emptyList(), 23_000))
+        assertEquals("fourth" to null, islandFeedLines(timed, emptyList(), 90_000))
+        assertEquals("a" to "b", islandFeedLines(emptyList(), listOf(" a ", "", "b"), 5_000))
+    }
+
+    @Test
+    fun restingTouchTargetReachesFarBelowTheCamera() {
+        assertEquals(56 to 96, islandTouchPadsDp(IslandMode.Rest))
+        assertEquals(36 to 64, islandTouchPadsDp(IslandMode.Pill))
+        assertEquals(16 to 24, islandTouchPadsDp(IslandMode.Expanded))
+    }
+
+    @Test
     fun lyricRowStaysUpWhilePlaying() {
         assertEquals(null, islandPillRestsAfterMs(playing = true))
         assertEquals(20_000L, islandPillRestsAfterMs(playing = false))
