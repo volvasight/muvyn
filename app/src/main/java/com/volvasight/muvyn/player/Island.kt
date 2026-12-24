@@ -48,8 +48,9 @@ import kotlin.math.min
  * spring-animated edges, a neck that stays on the lens while the lyric row /
  * mini player hangs below the status bar, content that fades only once the
  * shape has mostly arrived, and drags that follow the finger with an
- * exponential pull. At rest it shrinks behind the camera and fades out at
- * lens size. MUVYN only has the plain overlay window (Tepi can use the
+ * exponential pull. At rest it shrinks to a small visible pill hugging
+ * the camera (cover + lime dot) and stays there, tappable, while a song
+ * plays minimized. MUVYN only has the plain overlay window (Tepi can use the
  * accessibility one, above the status bar), so the touch area reaches well
  * below and beside the visible pill — taps in the status-bar strip can be
  * eaten by System UI. One switch, one permission, no accessibility. It reads
@@ -67,7 +68,7 @@ data class IslandUi(
     val durationMs: Long = 0,
 )
 
-/** Rest = shrunk behind the camera; Pill = lyric row awake; Expanded = mini player. */
+/** Rest = small visible pill on the camera; Pill = lyric row awake; Expanded = mini player. */
 enum class IslandMode { Rest, Pill, Expanded }
 
 /** Tap: rest wakes to the lyric row, row opens the mini player, player rests. */
@@ -80,7 +81,7 @@ fun islandTap(mode: IslandMode): IslandMode = when (mode) {
 /** Swipe down expands straight to the mini player. */
 fun islandSwipeDown(mode: IslandMode): IslandMode = IslandMode.Expanded
 
-/** Swipe up always puts it back behind the camera. */
+/** Swipe up always puts it back to the small camera pill. */
 fun islandSwipeUp(mode: IslandMode): IslandMode = IslandMode.Rest
 
 /** A new song wakes the island; an open mini player keeps its size. */
@@ -94,7 +95,7 @@ fun islandLineChanged(mode: IslandMode): IslandMode = islandSongChanged(mode)
 private fun animatorsEnabled(): Boolean =
     Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled()
 
-/** Idle time before the lyric row shrinks back behind the camera. */
+/** Idle time before the lyric row shrinks back to the camera pill. */
 const val ISLAND_REST_MS = 4_000L
 
 /** Idle time before an open mini player rests (Tepi's panel default: 9s). */
@@ -107,6 +108,9 @@ const val ISLAND_REST_WIDTH_DP = 66
 /** Fixed awake width (Kyra, from Tepi's video): the island never resizes
  *  with the lyric; the lyric fits inside it (marquee when long). */
 const val ISLAND_FIXED_WIDTH_DP = 340
+
+/** The island body never fades away: Rest stays visible on the camera. */
+fun islandBodyAlpha(mode: IslandMode): Float = 1f
 
 /** What to do when the switch and Android's overlay permission are checked. */
 enum class IslandStartDecision { Start, Stop, WaitForPermission }
@@ -562,7 +566,6 @@ class IslandService : Service() {
         val sw = IslandSpring(restW, 0.3f)
         val sh = IslandSpring(pillH, 0.3f)
         val contentA = IslandSpring(0f, 0.004f)
-        val bodyA = IslandSpring(1f, 0.004f)
         val press = IslandSpring(1f, 0.001f)
         var shownMode = mode
         var target = geomFor(mode)
@@ -599,7 +602,7 @@ class IslandService : Service() {
             card.neckWidth = min(restW, sw.value)
             card.splitY = split
             card.bottomRadius = if (mode == IslandMode.Expanded) dp(28f) else dp(18f)
-            card.alpha = bodyA.value.coerceIn(0f, 1f)
+            card.alpha = islandBodyAlpha(mode)
             val p = press.value
             card.pivotX = sw.value / 2f
             card.pivotY = pillH / 2f
@@ -652,14 +655,6 @@ class IslandService : Service() {
                     contentA.to(1f, 420f, 41f)
                 }
                 moving = contentA.step(dt) or moving
-                // fade out at lens size so it disappears behind the camera
-                if (mode == IslandMode.Rest) {
-                    // disappear behind the camera once shrunk to rest size
-                    bodyA.to(if (sw.value < restW * 1.15f) 0f else 1f, 700f, 53f)
-                } else {
-                    bodyA.to(1f, 420f, 41f)
-                }
-                moving = bodyA.step(dt) or moving
                 moving = press.step(dt) or moving
                 placeWindow()
                 if (moving) {
@@ -705,7 +700,7 @@ class IslandService : Service() {
             box.visibility = if (Island.ui.value.title == null || Island.foreground.value) View.GONE else View.VISIBLE
             if (!animate || !animatorsEnabled()) {
                 sx.snap(target.x); sy.snap(target.y); sw.snap(target.w); sh.snap(target.h)
-                shownMode = mode; contentA.snap(1f); bodyA.snap(if (mode == IslandMode.Rest) 0f else 1f)
+                shownMode = mode; contentA.snap(1f)
                 placeWindow()
             } else {
                 val opening = target.w * target.h >= sw.value * sh.value

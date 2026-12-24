@@ -46,6 +46,15 @@ class IslandTest {
     }
 
     @Test
+    fun restingIslandStaysVisibleOnTheCamera() {
+        // Kyra v0.1.65 video: Rest faded to alpha 0 and vanished entirely.
+        // The body must stay fully visible in every mode.
+        assertEquals(1f, islandBodyAlpha(IslandMode.Rest), 0f)
+        assertEquals(1f, islandBodyAlpha(IslandMode.Pill), 0f)
+        assertEquals(1f, islandBodyAlpha(IslandMode.Expanded), 0f)
+    }
+
+    @Test
     fun islandStartsOnlyWhenSwitchAndOverlayPermissionAreBothOn() {
         assertEquals(IslandStartDecision.Start, islandStartDecision(enabled = true, canDraw = true))
         // Permission not granted yet: keep the switch on and retry on resume,
