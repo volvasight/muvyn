@@ -299,7 +299,6 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     val lyricsTranslate by c.settings.lyricsTranslate.collectAsStateWithLifecycle()
     val lyricsStyle by c.settings.lyricsStyle.collectAsStateWithLifecycle()
     val floatingLyrics by c.settings.floatingLyrics.collectAsStateWithLifecycle()
-    val lockLyrics by c.settings.lockLyrics.collectAsStateWithLifecycle()
     // the island: started only while its setting is on (and Android granted overlay),
     // fed cover/title/line twice a second; off, the service is stopped and cleared.
     // Its buttons call back into the player here; ✕ turns the setting itself off.
@@ -308,6 +307,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
         com.volvasight.muvyn.player.Island.onNext = { c.player.next() }
         com.volvasight.muvyn.player.Island.onPrevious = { c.player.previous() }
         com.volvasight.muvyn.player.Island.onClose = { c.settings.setFloatingLyrics(false) }
+        com.volvasight.muvyn.player.Island.onSeek = { c.player.seekTo(it) }
         com.volvasight.muvyn.player.Island.startIfAllowed(appContext, floatingLyrics)
     }
     // Granting overlay permission happens in Android Settings. Returning does
@@ -315,17 +315,21 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     // its earlier start attempt (before permission existed) stayed the only
     // one. Every resume re-checks; repeat starts reach the same service and
     // do not build a second island.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { startIslandIfAllowed() }
-    androidx.compose.runtime.LaunchedEffect(floatingLyrics, lockLyrics, lyrics, player.current?.id, player.isPlaying) {
-        if (!floatingLyrics && !lockLyrics) {
+    // island is for minimize: hidden while MUVYN is in front, shown when left
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        com.volvasight.muvyn.player.Island.foreground.value = true
+        startIslandIfAllowed()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        com.volvasight.muvyn.player.Island.foreground.value = false
+    }
+    androidx.compose.runtime.LaunchedEffect(floatingLyrics, lyrics, player.current?.id, player.isPlaying) {
+        if (!floatingLyrics) {
             com.volvasight.muvyn.player.Island.ui.value = com.volvasight.muvyn.player.IslandUi()
             com.volvasight.muvyn.player.Island.stop(appContext)
-            com.volvasight.muvyn.player.LockLyrics.clear(appContext)
             return@LaunchedEffect
         }
-        // lock-screen lyrics need the lookup even if the panel was never opened;
-        // the switch being on is the listener asking for exactly that
-        if ((lockLyrics || floatingLyrics) && player.current != null) npVm.onPosterShown()
+        if (player.current != null) npVm.onPosterShown()
         if (!floatingLyrics) {
             com.volvasight.muvyn.player.Island.ui.value = com.volvasight.muvyn.player.IslandUi()
             com.volvasight.muvyn.player.Island.stop(appContext)
@@ -354,11 +358,9 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
                 playing = player.isPlaying,
                 micOn = com.volvasight.muvyn.ui.voice.FullVoiceSession.on.value,
                 coverUrl = song?.thumbnailUrl?.let { com.volvasight.muvyn.data.source.artAt(it, large = false) },
+                positionMs = position(),
+                durationMs = player.durationMs,
             )
-            val lockLine = if (timed != null && sungIdx >= 0) sungLine else null
-            if (com.volvasight.muvyn.player.lockLyricsVisible(lockLyrics, player.isPlaying, lockLine))
-                com.volvasight.muvyn.player.LockLyrics.show(appContext, song?.title, lockLine!!)
-            else com.volvasight.muvyn.player.LockLyrics.clear(appContext)
             kotlinx.coroutines.delay(500)
         }
     }

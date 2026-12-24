@@ -295,7 +295,6 @@ fun LyricsSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
     val translate by vm.settings.lyricsTranslate.collectAsStateWithLifecycle()
     val wordSync by vm.settings.lyricsWordSync.collectAsStateWithLifecycle()
     val floating by vm.settings.floatingLyrics.collectAsStateWithLifecycle()
-    val lockLyrics by vm.settings.lockLyrics.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     var islandCanDraw by remember(context) {
         mutableStateOf(com.volvasight.muvyn.player.Island.canDraw(context))
@@ -327,7 +326,7 @@ fun LyricsSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
                 if (floating && !islandCanDraw)
                     "The switch is on, but Android has not granted permission to draw over other apps yet, so the island cannot appear. Grant that one permission and come back to MUVYN; the island starts by itself."
                 else
-                    "A black pill at the top of the screen over other apps: small cover plus the line being sung. Tap it for a mini player (prev, play/pause, next), swipe up to hide it a while, ✕ turns it off. Android will ask once for permission to draw over other apps; nothing else is needed. If that permission is still missing, the switch stays on and the island starts when you return after granting it.",
+                    "A black pill at the top of the screen over other apps: small cover plus the line being sung. It shows when MUVYN is minimized and hides while MUVYN is open. Tap it for a mini player (seekbar, prev, play/pause, next, mic), swipe up to hide it a while, ✕ turns it off. Android will ask once for permission to draw over other apps; nothing else is needed. If that permission is still missing, the switch stays on and the island starts when you return after granting it.",
                 floating, { on ->
                     vm.settings.setFloatingLyrics(on)
                     islandCanDraw = com.volvasight.muvyn.player.Island.canDraw(context)
@@ -348,13 +347,6 @@ fun LyricsSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
                         }
                     }
                 },
-            )
-        }
-        Group("Layar kunci") {
-            SwitchItem(
-                "Lirik di layar kunci",
-                "Baris yang sedang dinyanyikan tampil sebagai notifikasi senyap di samping pemutar, jadi kelihatan di layar kunci. Tanpa izin tambahan — izin notifikasi pemutar yang sudah ada cukup, dan tidak ada gambar melayang di layar kunci. Liriknya dicari otomatis selagi lagu main. Matikan kalau tidak mau lirik kelihatan orang lain.",
-                lockLyrics, vm.settings::setLockLyrics,
             )
         }
         Group("Sources") {

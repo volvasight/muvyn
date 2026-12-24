@@ -41,10 +41,8 @@ class IslandTest {
         // Tepi proportions: ~30dp tall, ~66dp wide at rest, hiding at the camera
         assertEquals(30, ISLAND_REST_HEIGHT_DP)
         assertEquals(66, ISLAND_REST_WIDTH_DP)
-        // Awake caps are Tepi's row/panel maxima, still bounded (and the code
-        // further caps both to screen width minus 16dp), never a screen slice
-        assertEquals(480, ISLAND_PILL_MAX_WIDTH_DP)
-        assertEquals(380, ISLAND_PANEL_MAX_WIDTH_DP)
+        // Awake size is fixed: lyric fits inside, island never follows it
+        assertEquals(340, ISLAND_FIXED_WIDTH_DP)
     }
 
     @Test
@@ -60,12 +58,4 @@ class IslandTest {
         assertEquals(IslandStartDecision.Stop, islandStartDecision(enabled = false, canDraw = false))
     }
 
-    @Test
-    fun lockLyricsOnlyWhileEnabledPlayingWithALine() {
-        assertTrue(lockLyricsVisible(enabled = true, playing = true, line = "baris ini"))
-        assertFalse(lockLyricsVisible(enabled = false, playing = true, line = "baris ini"))
-        assertFalse(lockLyricsVisible(enabled = true, playing = false, line = "baris ini"))
-        assertFalse(lockLyricsVisible(enabled = true, playing = true, line = null))
-        assertFalse(lockLyricsVisible(enabled = true, playing = true, line = "  "))
-    }
 }
