@@ -116,8 +116,35 @@ const val ISLAND_REST_HEIGHT_DP = 30
 const val ISLAND_REST_WIDTH_DP = 66
 
 /** Fixed awake width (Kyra, from Tepi's video): the island never resizes
- *  with the lyric; the lyric fits inside it (marquee when long). */
+ *  with the lyric; a long lyric wraps inside it, never runs as a marquee. */
 const val ISLAND_FIXED_WIDTH_DP = 340
+
+/** Fixed lyric-row height: always room for two wrapped lines, so the pill
+ *  keeps one size whether the sung line is short or long. */
+const val ISLAND_PILL_LYRIC_HEIGHT_DP = 44
+
+/** About what fits one 340dp lyric row at 12.5sp; longer lines wrap. */
+const val ISLAND_PILL_LINE_CHARS = 46
+
+/** Wrap a long sung line onto two still lines (Kyra v0.1.69 video: a long
+ *  line ran as a marquee although it had a comma to break at). Break at the
+ *  comma nearest the middle when there is one, else at the nearest space;
+ *  short lines stay one line. The TextView caps at two lines and ellipsises
+ *  any remainder — nothing ever scrolls. */
+fun islandPillLyric(text: String): String {
+    val clean = text.trim().replace(Regex("\\s+"), " ")
+    if (clean.length <= ISLAND_PILL_LINE_CHARS) return clean
+    val mid = clean.length / 2
+    val commas = clean.indices.filter { clean[it] == ',' && it in 8 until clean.length - 8 }
+    val cut = if (commas.isNotEmpty()) {
+        commas.minByOrNull { kotlin.math.abs(it - mid) }!! + 1
+    } else {
+        val spaces = clean.indices.filter { clean[it] == ' ' }
+        if (spaces.isEmpty()) return clean
+        spaces.minByOrNull { kotlin.math.abs(it - mid) }!!
+    }
+    return clean.substring(0, cut).trimEnd() + "\n" + clean.substring(cut).trimStart()
+}
 
 /** The island body never fades away: Rest stays visible on the camera. */
 fun islandBodyAlpha(mode: IslandMode): Float = 1f
@@ -509,10 +536,10 @@ class IslandService : Service() {
         val pillText = label(12.5f).apply {
             gravity = Gravity.CENTER
             setPadding(dpi(12), 0, dpi(12), 0)
-            ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
-            marqueeRepeatLimit = -1
-            isSelected = true
-            setSingleLine(true)
+            // long lines wrap onto two still lines, never a running marquee
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setSingleLine(false)
         }
         val pill = FrameLayout(this).apply {
             addView(
@@ -522,7 +549,7 @@ class IslandService : Service() {
             addView(
                 pillText,
                 FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, dpi(32),
+                    FrameLayout.LayoutParams.MATCH_PARENT, dpi(ISLAND_PILL_LYRIC_HEIGHT_DP),
                     Gravity.TOP or Gravity.CENTER_HORIZONTAL,
                 ).apply { topMargin = split.toInt() },
             )
@@ -533,13 +560,11 @@ class IslandService : Service() {
         val artist = label(13f, 180)
         val line = label(14f).apply {
             setTextColor(Color.argb(255, 198, 255, 61)); gravity = Gravity.CENTER
-            ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
-            marqueeRepeatLimit = -1; isSelected = true; setSingleLine(true)
+            ellipsize = android.text.TextUtils.TruncateAt.END; setSingleLine(true)
         }
         val nextLine = label(13f, 160).apply {
             gravity = Gravity.CENTER
-            ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
-            marqueeRepeatLimit = -1; isSelected = true; setSingleLine(true)
+            ellipsize = android.text.TextUtils.TruncateAt.END; setSingleLine(true)
         }
         // Tepi-sized transport: plain vector icons, 64dp spacing, no big
         // circles; mic is the player's mic outline, lime while listening
@@ -691,7 +716,7 @@ class IslandService : Service() {
             // fixed size, lyric fits inside: never follows the line's length
             IslandMode.Pill -> {
                 val w = min(screenW - dp(16f), dp(ISLAND_FIXED_WIDTH_DP.toFloat()))
-                IslandGeom(centreX - w / 2f, pillTop, w, split + dp(32f))
+                IslandGeom(centreX - w / 2f, pillTop, w, split + dp(ISLAND_PILL_LYRIC_HEIGHT_DP.toFloat()))
             }
             IslandMode.Expanded -> {
                 val w = min(screenW - dp(16f), dp(ISLAND_FIXED_WIDTH_DP.toFloat()))
@@ -1055,7 +1080,7 @@ class IslandService : Service() {
                 val shownNext = ui.nextLine?.takeIf { it.isNotBlank() } ?: keptNext
                 val lineChanged = shownLine != lastLine
                 lastTitle = ui.title; lastLine = shownLine
-                pillText.text = shownLine ?: ui.title.orEmpty()
+                pillText.text = islandPillLyric(shownLine ?: ui.title.orEmpty())
                 title.text = ui.title.orEmpty()
                 artist.text = ui.artist
                 line.text = shownLine.orEmpty()

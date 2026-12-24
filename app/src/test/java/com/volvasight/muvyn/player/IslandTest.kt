@@ -97,6 +97,20 @@ class IslandTest {
     }
 
     @Test
+    fun longLyricWrapsAtTheCommaInsteadOfRunning() {
+        // Kyra v0.1.69 video: a long line ran as a marquee although it had
+        // a comma to break at. It must sit still on two lines.
+        assertEquals("short line", islandPillLyric("short line"))
+        assertEquals(
+            "I don't want to close my eyes,\nI don't want to fall asleep",
+            islandPillLyric("I don't want to close my eyes, I don't want to fall asleep"),
+        )
+        val noComma = islandPillLyric("and I wonder if I ever cross your mind tonight")
+        assertEquals(2, noComma.lines().size)
+        assertEquals(44, ISLAND_PILL_LYRIC_HEIGHT_DP)
+    }
+
+    @Test
     fun lyricRowStaysUpWhilePlaying() {
         assertEquals(null, islandPillRestsAfterMs(playing = true))
         assertEquals(20_000L, islandPillRestsAfterMs(playing = false))
