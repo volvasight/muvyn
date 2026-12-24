@@ -105,7 +105,8 @@ class IslandTest {
             "I don't want to close my eyes,\nI don't want to fall asleep",
             islandPillLyric("I don't want to close my eyes, I don't want to fall asleep"),
         )
-        val noComma = islandPillLyric("and I wonder if I ever cross your mind tonight")
+        // 52 chars: past the 46 that fit one row, so it must wrap too
+        val noComma = islandPillLyric("and I wonder if I ever cross your mind again tonight")
         assertEquals(2, noComma.lines().size)
         assertEquals(44, ISLAND_PILL_LYRIC_HEIGHT_DP)
     }
