@@ -550,6 +550,26 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.volvasight
     // composition outlives the window, and the player is the app's, not the screen's).
     // The audio-focus shield follows the session in PlaybackService itself.
     LaunchedEffect(voicePhrases) { com.volvasight.muvyn.ui.voice.FullVoiceSession.phrases = voicePhrases }
+    // Hey MUVYN while minimized: forward the wake marker live to the island
+    // ring. Keyed on Unit and reading live flow values, so minimize does not
+    // freeze it; the Penanda panggilan switch gates island and glow alike.
+    LaunchedEffect(Unit) {
+        launch {
+            com.volvasight.muvyn.ui.voice.FullVoiceSession.wakePulse.collect {
+                com.volvasight.muvyn.player.Island.wakePulse.value = it
+            }
+        }
+        launch {
+            com.volvasight.muvyn.ui.voice.FullVoiceSession.awaiting.collect {
+                com.volvasight.muvyn.player.Island.wakeAwaiting.value = it
+            }
+        }
+        launch {
+            c.settings.voiceGlow.collect {
+                com.volvasight.muvyn.player.Island.wakeGlow.value = it
+            }
+        }
+    }
     // the island's mic button is the same mic as Now Playing's (Tap sheet or Full voice)
     androidx.compose.runtime.SideEffect {
         com.volvasight.muvyn.player.Island.onMic = { micTapped(com.volvasight.muvyn.ui.voice.VoiceOrigin.NowPlaying) }

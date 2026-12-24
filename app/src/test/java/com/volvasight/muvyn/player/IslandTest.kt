@@ -87,6 +87,16 @@ class IslandTest {
     }
 
     @Test
+    fun wakeRingPulsesBreathesAndHonoursTheSwitch() {
+        // flash wins while the call lands, breathing holds the window,
+        // window closed means dark, and Penanda panggilan off means dark
+        assertEquals(1f, islandWakeRingStrength(true, 1f, false, 0.3f), 0f)
+        assertEquals(0.6f, islandWakeRingStrength(true, 0f, true, 0.6f), 0f)
+        assertEquals(0f, islandWakeRingStrength(true, 0f, false, 0.6f), 0f)
+        assertEquals(0f, islandWakeRingStrength(false, 1f, true, 0.6f), 0f)
+    }
+
+    @Test
     fun lyricRowStaysUpWhilePlaying() {
         assertEquals(null, islandPillRestsAfterMs(playing = true))
         assertEquals(20_000L, islandPillRestsAfterMs(playing = false))

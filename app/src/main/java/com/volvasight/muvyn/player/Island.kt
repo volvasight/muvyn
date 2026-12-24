@@ -122,6 +122,12 @@ const val ISLAND_FIXED_WIDTH_DP = 340
 /** The island body never fades away: Rest stays visible on the camera. */
 fun islandBodyAlpha(mode: IslandMode): Float = 1f
 
+/** Wake ring strength, mirroring the in-app WakeGlow: a flash when the call
+ *  is heard, then breathing while the command window is open; the Penanda
+ *  panggilan switch turns both off, and it stops with the window. */
+fun islandWakeRingStrength(enabled: Boolean, flash: Float, awaiting: Boolean, breath: Float): Float =
+    if (!enabled) 0f else max(flash.coerceIn(0f, 1f), if (awaiting) breath.coerceIn(0f, 1f) else 0f)
+
 /** Touch window padding (side, below) in dp. Rest reaches far below the
  *  camera pill: taps in the status-bar strip are eaten by System UI, so the
  *  wake-up target has to live underneath it (Kyra v0.1.67 video). */
@@ -164,6 +170,13 @@ object Island {
     var onSeek: (Long) -> Unit = {}
     /** True while MUVYN itself is in front: the island hides, it is for minimize. */
     val foreground = MutableStateFlow(true)
+    /** Full voice wake marker, forwarded live from FullVoiceSession by the
+     *  app screen: each new count pulses the island ring once, [wakeAwaiting]
+     *  keeps it breathing through the command window, [wakeGlow] is the
+     *  Penanda panggilan switch. */
+    val wakePulse = MutableStateFlow(0)
+    val wakeAwaiting = MutableStateFlow(false)
+    val wakeGlow = MutableStateFlow(true)
     var onClose: () -> Unit = {}
 
     fun canDraw(context: Context): Boolean = Settings.canDrawOverlays(context)
@@ -233,7 +246,14 @@ private class IslandCard(context: Context) : FrameLayout(context) {
     var splitY = 0f
     var bottomRadius = 0f
     var fillet = 0f
+    /** 0..1 lime wake ring around the body (Full voice heard its name). */
+    var wakeRing = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(5, 5, 8) }
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+    }
     private val path = android.graphics.Path()
     private val rect = RectF()
 
@@ -249,6 +269,10 @@ private class IslandCard(context: Context) : FrameLayout(context) {
         if (bodyH < 1f || w - neck < 2f || split < 1f) {
             rect.set(0f, 0f, w, h)
             canvas.drawRoundRect(rect, h / 2f, h / 2f, paint)
+            drawWakeRing(canvas) { inset ->
+                rect.set(inset, inset, w - inset, h - inset)
+                canvas.drawRoundRect(rect, (h - 2 * inset) / 2f, (h - 2 * inset) / 2f, ringPaint)
+            }
             super.onDraw(canvas); return
         }
         val k = 0.5522848f
@@ -276,7 +300,24 @@ private class IslandCard(context: Context) : FrameLayout(context) {
         path.cubicTo(nl, rt - k * rt, nl + rt - k * rt, 0f, nl + rt, 0f)
         path.close()
         canvas.drawPath(path, paint)
+        // layered lime strokes just inside the unified outline, brightest
+        // at the edge like the in-app edge glow
+        drawWakeRing(canvas) { canvas.drawPath(path, ringPaint) }
         super.onDraw(canvas)
+    }
+
+    /** Three lime layers; [draw] strokes the body outline at an inset. */
+    private fun drawWakeRing(canvas: Canvas, draw: (Float) -> Unit) {
+        val strength = wakeRing.coerceIn(0f, 1f)
+        if (strength <= 0f) return
+        val density = resources.displayMetrics.density
+        listOf(9f to 0.18f, 5f to 0.38f, 2.5f to 0.95f).forEach { (widthDp, alpha) ->
+            ringPaint.strokeWidth = widthDp * density
+            ringPaint.color = Color.argb(
+                (255 * alpha * strength).toInt(), 198, 255, 61,
+            )
+            draw(widthDp * density / 2f)
+        }
     }
 }
 
@@ -671,6 +712,23 @@ class IslandService : Service() {
         val press = IslandSpring(1f, 0.001f)
         var shownMode = mode
         var target = geomFor(mode)
+        // wake ring: flash timeline + breathing, same timing as WakeGlow
+        var wakeFlashAt = 0L
+        var wakeSeen = Island.wakePulse.value
+        fun wakeStrength(now: Long): Float {
+            val elapsed = if (wakeFlashAt == 0L) Long.MAX_VALUE else now - wakeFlashAt
+            val flash = when {
+                elapsed < 180L -> elapsed / 180f
+                elapsed < 600L -> 1f - (elapsed - 180L) / 420f
+                else -> 0f
+            }
+            // breath .30..60 over 1.1s each way, like the in-app glow
+            val phase = (now % 2_200L) / 1_100f
+            val breath = 0.30f + 0.30f * if (phase < 1f) phase else 2f - phase
+            return islandWakeRingStrength(
+                Island.wakeGlow.value, flash, Island.wakeAwaiting.value, breath,
+            )
+        }
         var ticking = false
         var lastNs = 0L
         var lateAt = 0L
@@ -762,6 +820,9 @@ class IslandService : Service() {
                 }
                 moving = contentA.step(dt) or moving
                 moving = press.step(dt) or moving
+                val ring = wakeStrength(android.os.SystemClock.uptimeMillis())
+                if (ring != card.wakeRing) card.wakeRing = ring
+                if (ring > 0f) moving = true
                 placeWindow()
                 if (moving) {
                     Choreographer.getInstance().postFrameCallback(this)
@@ -1041,6 +1102,36 @@ class IslandService : Service() {
                 box.visibility =
                     if (front || Island.ui.value.title == null) View.GONE else View.VISIBLE
                 if (!front && Island.ui.value.title != null) goTo(IslandMode.Pill)
+            }
+        }
+        // Hey MUVYN while minimized: pulse the ring once per heard call and
+        // keep it breathing through the command window; it stops when the
+        // command runs or the window closes (awaiting falls), exactly like
+        // the in-app edge glow. The Penanda panggilan switch gates it.
+        scope.launch {
+            Island.wakePulse.collect { count ->
+                if (count != wakeSeen) {
+                    wakeSeen = count
+                    if (Island.wakeGlow.value) {
+                        wakeFlashAt = android.os.SystemClock.uptimeMillis()
+                        kick()
+                    }
+                }
+            }
+        }
+        scope.launch {
+            Island.wakeAwaiting.collect { awaiting ->
+                if (awaiting && Island.wakeGlow.value) kick()
+                else if (!awaiting) {
+                    // window closed / command ran: ring off at once
+                    wakeFlashAt = 0L
+                    card.wakeRing = 0f
+                }
+            }
+        }
+        scope.launch {
+            Island.wakeGlow.collect { enabled ->
+                if (!enabled) { wakeFlashAt = 0L; card.wakeRing = 0f }
             }
         }
     }
