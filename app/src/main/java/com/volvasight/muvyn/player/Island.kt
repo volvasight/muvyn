@@ -95,8 +95,18 @@ fun islandLineChanged(mode: IslandMode): IslandMode = islandSongChanged(mode)
 private fun animatorsEnabled(): Boolean =
     Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled()
 
-/** Idle time before the lyric row shrinks back to the camera pill. */
-const val ISLAND_REST_MS = 4_000L
+/** Lyric row rests only after a long pause (Tepi: compact lives while
+ *  playing, +20s after pause) — never while a song is playing. */
+const val ISLAND_REST_MS = 20_000L
+
+fun islandPillRestsAfterMs(playing: Boolean): Long? =
+    if (playing) null else ISLAND_REST_MS
+
+/** Tepi panel sizes: thin 4dp bar, small icons, 64dp button spacing. */
+const val ISLAND_SEEK_TRACK_DP = 4
+const val ISLAND_ICON_DP = 22
+const val ISLAND_PLAY_ICON_DP = 28
+const val ISLAND_BUTTON_GAP_DP = 64
 
 /** Idle time before an open mini player rests (Tepi's panel default: 9s). */
 const val ISLAND_PANEL_REST_MS = 9_000L
@@ -234,6 +244,48 @@ private class IslandTouchRoot(context: Context) : FrameLayout(context) {
 
     override fun onTouchEvent(event: MotionEvent): Boolean =
         handler?.invoke(event, false) ?: super.onTouchEvent(event)
+}
+
+/** Vector transport/mic icons drawn like the player's, never emoji glyphs. */
+private class IslandIconView(context: Context, private val kind: String) : View(context) {
+    var tint: Int = Color.WHITE
+        set(v) { field = v; invalidate() }
+    var playingIcon: Boolean = false
+        set(v) { field = v; invalidate() }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = android.graphics.Path()
+    private val rect = RectF()
+    override fun onDraw(canvas: Canvas) {
+        val cx = width / 2f; val cy = height / 2f
+        val box = min(width - paddingLeft - paddingRight, height - paddingTop - paddingBottom)
+        val u = box / 28f // 28dp design grid, Tepi play size
+        paint.color = tint; paint.style = Paint.Style.FILL
+        fun tri(x: Float, dir: Float) {
+            path.reset()
+            path.moveTo(cx + x * u, cy - 8f * u)
+            path.lineTo(cx + x * u, cy + 8f * u)
+            path.lineTo(cx + (x + 11f * dir) * u, cy)
+            path.close(); canvas.drawPath(path, paint)
+        }
+        when (kind) {
+            "prev" -> { canvas.drawRect(cx - 11f*u, cy - 8f*u, cx - 8f*u, cy + 8f*u, paint); tri(8f, -1f) }
+            "next" -> { canvas.drawRect(cx + 8f*u, cy - 8f*u, cx + 11f*u, cy + 8f*u, paint); tri(-8f, 1f) }
+            "play" -> if (playingIcon) {
+                canvas.drawRect(cx - 7f*u, cy - 9f*u, cx - 2.5f*u, cy + 9f*u, paint)
+                canvas.drawRect(cx + 2.5f*u, cy - 9f*u, cx + 7f*u, cy + 9f*u, paint)
+            } else tri(-6f, 1f)
+            "mic" -> {
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = 2.2f * u
+                paint.strokeCap = Paint.Cap.ROUND
+                rect.set(cx - 4.5f*u, cy - 11f*u, cx + 4.5f*u, cy + 3f*u)
+                canvas.drawRoundRect(rect, 4.5f*u, 4.5f*u, paint)
+                rect.set(cx - 8f*u, cy - 5f*u, cx + 8f*u, cy + 7f*u)
+                canvas.drawArc(rect, 0f, 180f, false, paint)
+                canvas.drawLine(cx, cy + 7f*u, cx, cy + 11f*u, paint)
+                canvas.drawLine(cx - 4f*u, cy + 11f*u, cx + 4f*u, cy + 11f*u, paint)
+            }
+        }
+    }
 }
 
 class IslandService : Service() {
@@ -390,7 +442,7 @@ class IslandService : Service() {
             )
         }
 
-        val bigCover = cover(52)
+        val bigCover = cover(48)
         val title = label(16f)
         val artist = label(13f, 180)
         val line = label(14f).apply {
@@ -403,28 +455,22 @@ class IslandService : Service() {
             ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
             marqueeRepeatLimit = -1; isSelected = true; setSingleLine(true)
         }
-        // player-style round buttons: play is the lime circle, mic plain
-        // circle that fills lime while Full voice listens, like Now Playing
-        fun roundButton(glyph: String, sizeDp: Int, filled: Boolean, action: () -> Unit) =
-            TextView(this).apply {
-                text = glyph; gravity = Gravity.CENTER
-                textSize = if (sizeDp >= 56) 22f else 18f
-                setTextColor(if (filled) Color.rgb(16, 16, 20) else Color.WHITE)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(
-                        if (filled) Color.argb(255, 198, 255, 61)
-                        else Color.argb(36, 255, 255, 255)
-                    )
+        // Tepi-sized transport: plain vector icons, 64dp spacing, no big
+        // circles; mic is the player's mic outline, lime while listening
+        fun iconButton(kind: String, iconDp: Int, action: () -> Unit) =
+            IslandIconView(this, kind).apply {
+                layoutParams = LinearLayout.LayoutParams(dpi(48), dpi(48)).apply {
+                    leftMargin = dpi((ISLAND_BUTTON_GAP_DP - 48) / 2)
+                    rightMargin = dpi((ISLAND_BUTTON_GAP_DP - 48) / 2)
                 }
-                layoutParams = LinearLayout.LayoutParams(dpi(sizeDp), dpi(sizeDp)).apply {
-                    leftMargin = dpi(8); rightMargin = dpi(8)
-                }
+                setPadding(dpi((48 - iconDp) / 2), dpi((48 - iconDp) / 2),
+                    dpi((48 - iconDp) / 2), dpi((48 - iconDp) / 2))
+                contentDescription = kind
                 setOnClickListener { action() }
                 controls.add(this)
             }
-        val playPause = roundButton("▶", 60, filled = true) { Island.onToggle() }
-        val mic = roundButton("🎙", 48, filled = false) { Island.onMic() }
+        val playPause = iconButton("play", ISLAND_PLAY_ICON_DP) { Island.onToggle() }
+        val mic = iconButton("mic", ISLAND_ICON_DP) { Island.onMic() }
         val seek = SeekBar(this).apply {
             max = 1000
             progressDrawable = android.graphics.drawable.LayerDrawable(
@@ -445,13 +491,19 @@ class IslandService : Service() {
             ).apply {
                 setId(0, android.R.id.background)
                 setId(1, android.R.id.progress)
+                if (Build.VERSION.SDK_INT >= 23) {
+                    setLayerHeight(0, dpi(ISLAND_SEEK_TRACK_DP))
+                    setLayerHeight(1, dpi(ISLAND_SEEK_TRACK_DP))
+                    setLayerGravity(0, Gravity.CENTER_VERTICAL)
+                    setLayerGravity(1, Gravity.CENTER_VERTICAL)
+                }
             }
             thumb = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.argb(255, 198, 255, 61))
-                setSize(dpi(14), dpi(14))
+                setSize(dpi(12), dpi(12))
             }
-            setPadding(dpi(4), dpi(6), dpi(4), dpi(2))
+            setPadding(dpi(2), dpi(4), dpi(2), dpi(4))
             controls.add(this)
         }
         var seeking = false
@@ -469,7 +521,8 @@ class IslandService : Service() {
             val t = (ms / 1000).coerceAtLeast(0)
             return "%d:%02d".format(t / 60, t % 60)
         }
-        val seekTimes = label(11f, 170).apply { gravity = Gravity.CENTER }
+        val seekPos = label(11f, 170)
+        val seekDur = label(11f, 170).apply { gravity = Gravity.END }
         val expanded = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // panel body starts below the status bar, like Tepi's frame
@@ -485,14 +538,18 @@ class IslandService : Service() {
                 addView(control("✕") { Island.onClose(); stopSelf() }.apply { textSize = 16f })
             })
             addView(seek, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dpi(28),
-            ).apply { topMargin = dpi(8) })
-            addView(seekTimes)
+                LinearLayout.LayoutParams.MATCH_PARENT, dpi(20),
+            ).apply { topMargin = dpi(6) })
+            addView(LinearLayout(this@IslandService).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(seekPos, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(seekDur, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            })
             addView(LinearLayout(this@IslandService).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-                addView(roundButton("⏮", 48, filled = false) { Island.onPrevious() })
+                addView(iconButton("prev", ISLAND_ICON_DP) { Island.onPrevious() })
                 addView(playPause)
-                addView(roundButton("⏭", 48, filled = false) { Island.onNext() })
+                addView(iconButton("next", ISLAND_ICON_DP) { Island.onNext() })
                 addView(mic)
             }.apply { setPadding(0, dpi(6), 0, dpi(2)) })
             addView(line.apply {
@@ -676,7 +733,8 @@ class IslandService : Service() {
         fun scheduleRest() {
             restJob?.cancel()
             val wait = when (mode) {
-                IslandMode.Pill -> ISLAND_REST_MS
+                // lyric row stays up the whole song; rests 20s after pause
+                IslandMode.Pill -> islandPillRestsAfterMs(Island.ui.value.playing) ?: return
                 IslandMode.Expanded -> ISLAND_PANEL_REST_MS
                 IslandMode.Rest -> return
             }
@@ -771,9 +829,11 @@ class IslandService : Service() {
                     if (animatorsEnabled()) {
                         press.to(0.965f, 1400f, 60f); kick()
                     }
-                    // intercept only once a vertical drag is proven; taps on
-                    // controls must still reach them
-                    false
+                    // Intercept only once a vertical drag is proven; taps on
+                    // controls must still reach them. At the root we MUST
+                    // claim the DOWN, else no child consumed it and Android
+                    // ends the gesture stream — Rest/Pill taps died that way.
+                    !intercept
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (!pressed) return@handler false
@@ -892,16 +952,12 @@ class IslandService : Service() {
                 line.visibility = if (shownLine.isNullOrBlank()) View.INVISIBLE else View.VISIBLE
                 nextLine.text = shownNext.orEmpty()
                 nextLine.visibility = if (shownNext.isNullOrBlank()) View.INVISIBLE else View.VISIBLE
-                playPause.text = if (ui.playing) "⏸" else "▶"
-                mic.setTextColor(if (ui.micOn) Color.rgb(16, 16, 20) else Color.WHITE)
-                (mic.background as? GradientDrawable)?.setColor(
-                    if (ui.micOn) Color.argb(255, 198, 255, 61)
-                    else Color.argb(36, 255, 255, 255)
-                )
+                playPause.playingIcon = ui.playing
+                mic.tint = if (ui.micOn) Color.argb(255, 198, 255, 61) else Color.WHITE
                 if (!seeking && ui.durationMs > 0) {
                     seek.progress = (ui.positionMs * 1000 / ui.durationMs).toInt().coerceIn(0, 1000)
                 }
-                seekTimes.text = clock(ui.positionMs) + " / " + clock(ui.durationMs)
+                seekPos.text = clock(ui.positionMs); seekDur.text = clock(ui.durationMs)
                 restDot.visibility = if (ui.playing) View.VISIBLE else View.INVISIBLE
                 pillDot.visibility = restDot.visibility
                 if (ui.coverUrl != coverFor) {
@@ -925,6 +981,7 @@ class IslandService : Service() {
                 when {
                     songChanged -> goTo(islandSongChanged(mode))
                     lineChanged && ui.playing -> goTo(islandLineChanged(mode))
+                    mode == IslandMode.Pill -> scheduleRest() // playing cancels, pause arms 20s
                     mode == IslandMode.Pill -> placeWindow() // fixed size: lyric fits, island stays
                     else -> placeWindow()
                 }

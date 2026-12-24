@@ -67,4 +67,14 @@ class IslandTest {
         assertEquals(IslandStartDecision.Stop, islandStartDecision(enabled = false, canDraw = false))
     }
 
+    @Test
+    fun lyricRowStaysUpWhilePlaying() {
+        assertEquals(null, islandPillRestsAfterMs(playing = true))
+        assertEquals(20_000L, islandPillRestsAfterMs(playing = false))
+        // Tepi panel sizes
+        assertEquals(4, ISLAND_SEEK_TRACK_DP)
+        assertEquals(22, ISLAND_ICON_DP)
+        assertEquals(28, ISLAND_PLAY_ICON_DP)
+        assertEquals(64, ISLAND_BUTTON_GAP_DP)
+    }
 }
